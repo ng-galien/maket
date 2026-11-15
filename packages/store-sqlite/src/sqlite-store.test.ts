@@ -331,6 +331,41 @@ describe("SQLiteStore", () => {
 			await store.close();
 		});
 
+		it("keeps a second transaction out of a failing transaction launched with it", async () => {
+			const store = createSQLiteStore(":memory:");
+			const opened = signal();
+			const seen: Array<string | null> = [];
+			const first = store.transaction(async () => {
+				await store.saveDoc(makeDoc("first"));
+				opened.fire();
+				await realWait();
+				expect(await store.loadOne("second")).toBeNull();
+				throw new Error("first abandoned");
+			});
+			const second = store.transaction(async () => {
+				seen.push((await store.loadOne("first"))?.name ?? null);
+				await store.saveDoc(makeDoc("second"));
+				return "second committed";
+			});
+			await opened.fired;
+			const [firstOutcome, secondOutcome] = await Promise.allSettled([
+				first,
+				second,
+			]);
+			expect(firstOutcome).toMatchObject({
+				status: "rejected",
+				reason: expect.objectContaining({ message: "first abandoned" }),
+			});
+			expect(secondOutcome).toEqual({
+				status: "fulfilled",
+				value: "second committed",
+			});
+			expect(seen).toEqual([null]);
+			expect(await store.loadOne("first")).toBeNull();
+			expect((await store.loadOne("second"))?.name).toBe("second");
+			await store.close();
+		});
+
 		it("treats a call left behind by a finished transaction as an outside call", async () => {
 			const store = createSQLiteStore(":memory:");
 			const late = signal();
