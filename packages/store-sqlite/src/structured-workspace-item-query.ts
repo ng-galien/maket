@@ -11,32 +11,16 @@
  */
 
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
-import type {
-	StoredItemKey,
-	StoredItemQuery,
-	StoredItemQueryResult,
-	StoredItemQueryRow,
+import {
+	type StoredItemKey,
+	type StoredItemQuery,
+	type StoredItemQueryResult,
+	type StoredItemQueryRow,
+	searchText,
 } from "@maket/store";
 
 export const sortTextFunction = "maket_sort_text";
 export const searchTextFunction = "maket_search_text";
-
-/** Text as search compares it: lower case, accents removed. */
-export function searchText(value: unknown): string {
-	return String(value)
-		.normalize("NFD")
-		.replace(/\p{M}+/gu, "")
-		.toLowerCase();
-}
-
-/** Text as the index orders it: case folded, digit runs compared by value. */
-export function sortText(value: unknown): string {
-	return String(value)
-		.toLocaleLowerCase()
-		.replace(/\d+/g, (digits) =>
-			digits.replace(/^0+(?=\d)/, "").padStart(20, "0"),
-		);
-}
 
 /** The SQLite JSON path of a JSON Pointer. */
 export function jsonPath(pointer: string): string {

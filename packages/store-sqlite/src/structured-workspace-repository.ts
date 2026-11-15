@@ -4,15 +4,15 @@ import type {
 	StructuredWorkspaceItemReference,
 	StructuredWorkspaceRepresentationSchema,
 } from "@maket/shared";
-import type {
-	StoredStructuredWorkspaceItem,
-	StructuredWorkspaceRepository,
+import {
+	type StoredStructuredWorkspaceItem,
+	type StructuredWorkspaceRepository,
+	searchText,
+	sortText,
 } from "@maket/store";
 import {
 	queryStoredItems,
-	searchText,
 	searchTextFunction,
-	sortText,
 	sortTextFunction,
 } from "./structured-workspace-item-query.js";
 import type { Synchronous } from "./synchronous.js";

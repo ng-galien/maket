@@ -19,6 +19,8 @@ components = [
   "desktop",
   "store",
   "store-sqlite",
+  "store-postgres",
+  "store-contract-suite",
 ]
 
 [exclude]
@@ -65,6 +67,17 @@ store_sqlite_target = """
 """
 store_source = "source ~ '**/dir:packages/dir:store/dir:src/**'"
 node_sqlite_target = "target ~ '**/path:node:sqlite/**'"
+store_postgres_target = """
+  target.segment('external_pkg') = '@maket/store-postgres'
+  OR target ~ '**/dir:packages/dir:store-postgres/**'
+"""
+pg_driver_target = """
+  target.segment('external_pkg') = 'pg'
+  OR target ~ '**/external_pkg:pg/**'
+"""
+store_sqlite_source = "source ~ '**/dir:packages/dir:store-sqlite/**'"
+store_postgres_source = "source ~ '**/dir:packages/dir:store-postgres/**'"
+store_contract_suite_source = "source ~ '**/dir:packages/dir:store-contract-suite/**'"
 tools_at_mcp_source = "source ~ '**/dir:packages/dir:server/dir:src/dir:tools/**'"
 routes_at_http_target = "target ~ '**/dir:packages/dir:server/dir:src/dir:routes/**'"
 store_at_client_source = "source ~ '**/dir:packages/dir:client/dir:src/dir:store/**'"
@@ -123,8 +136,42 @@ message   = "`packages/server/src` must import `@maket/store-sqlite` only from `
 id        = "store-dependency-stays-driver-free"
 severity  = "error"
 rationale = "The Store contract is implemented by several storage adapters; importing a database driver or an adapter ties it to one of them."
-expr      = "$store_source AND $dependency_import_ref => NOT ($node_sqlite_target OR $store_sqlite_target)"
-message   = "`packages/store` must not import `node:sqlite` or `@maket/store-sqlite`; the SQLite driver and implementation belong to `@maket/store-sqlite`."
+expr      = "$store_source AND $dependency_import_ref => NOT ($node_sqlite_target OR $store_sqlite_target OR $pg_driver_target OR $store_postgres_target)"
+message   = "`packages/store` must not import `node:sqlite`, `pg`, `@maket/store-sqlite` or `@maket/store-postgres`; each driver and implementation belongs to its adapter package."
+
+[[refs.where]]
+id        = "store-postgres-dependency-keeps-pg-driver-in-its-adapter"
+severity  = "error"
+rationale = "The PostgreSQL driver is a detail of one storage adapter; anywhere else it would bind that code to PostgreSQL."
+expr      = "$dependency_import_ref AND NOT $store_postgres_source => NOT $pg_driver_target"
+message   = "Only `packages/store-postgres` may import the `pg` driver."
+
+[[refs.where]]
+id        = "server-store-postgres-dependency-stays-out-of-server"
+severity  = "error"
+rationale = "The server depends on the Store contract; it does not compose the PostgreSQL adapter yet, so no server module imports it."
+expr      = "$server_source AND $dependency_import_ref => NOT $store_postgres_target"
+message   = "`packages/server/src` must not import `@maket/store-postgres`; depend on the `Store` contract from `@maket/store`."
+
+[[refs.where]]
+id        = "store-contract-suite-dependency-stays-adapter-free"
+severity  = "error"
+rationale = "The contract suite runs unchanged on every adapter through the factory it receives; importing a driver or an adapter would make it test one of them."
+expr      = "$store_contract_suite_source AND $dependency_import_ref => NOT ($node_sqlite_target OR $pg_driver_target OR $store_sqlite_target OR $store_postgres_target)"
+message   = "`packages/store-contract-suite` must not import a database driver or a Store adapter."
+
+[[refs.where]]
+id        = "store-sqlite-store-postgres-dependency-keeps-adapters-apart"
+severity  = "error"
+rationale = "Each adapter implements the contract on its own database; one importing the other or its driver would couple the two modalities."
+expr      = """
+  ($store_sqlite_source OR $store_postgres_source) AND $dependency_import_ref
+  => NOT (
+    ($store_sqlite_source AND ($store_postgres_target OR $pg_driver_target))
+    OR ($store_postgres_source AND ($store_sqlite_target OR $node_sqlite_target))
+  )
+"""
+message   = "`@maket/store-sqlite` and `@maket/store-postgres` must not import each other or each other's driver."
 
 [[refs.where]]
 id        = "tools@mcp-routes@http-dependency-does-not-import-routes"

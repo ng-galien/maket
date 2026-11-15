@@ -1,0 +1,19 @@
+{
+	"name": "@maket/store-postgres",
+	"version": "2.3.2",
+	"type": "module",
+	"main": "src/index.ts",
+	"types": "src/index.ts",
+	"license": "MIT",
+	"private": true,
+	"dependencies": {
+		"@maket/shared": "*",
+		"@maket/store": "*",
+		"pg": "^8.23.1"
+	},
+	"devDependencies": {
+		"@maket/store-contract-suite": "*",
+		"@types/node": "^26.1.2",
+		"@types/pg": "^8.23.1"
+	}
+}

@@ -1,0 +1,16 @@
+{
+	"name": "@maket/store-contract-suite",
+	"version": "2.3.2",
+	"type": "module",
+	"main": "src/index.ts",
+	"types": "src/index.ts",
+	"license": "MIT",
+	"private": true,
+	"dependencies": {
+		"@maket/shared": "*",
+		"@maket/store": "*"
+	},
+	"devDependencies": {
+		"@types/node": "^26.1.2"
+	}
+}

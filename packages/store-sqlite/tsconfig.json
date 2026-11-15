@@ -19,6 +19,10 @@
 		"noFallthroughCasesInSwitch": true,
 		"noUncheckedIndexedAccess": true
 	},
-	"references": [{ "path": "../shared" }, { "path": "../store" }],
+	"references": [
+		{ "path": "../shared" },
+		{ "path": "../store" },
+		{ "path": "../store-contract-suite" }
+	],
 	"include": ["src/**/*.ts"]
 }

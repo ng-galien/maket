@@ -1,5 +1,30 @@
 import type { StructuredWorkspaceGroupValue } from "@maket/shared";
 
+/** Text as search compares it: lower case, accents removed. */
+export function searchText(value: unknown): string {
+	return String(value)
+		.normalize("NFD")
+		.replace(/\p{M}+/gu, "")
+		.toLowerCase();
+}
+
+/**
+ * Text as the index orders it: case folded, digit runs compared by value.
+ *
+ * Without `locale`, case folding follows the locale of the process: the
+ * SQLite adapter folds this way at every query. With `"und"`, folding does
+ * not depend on the process: the PostgreSQL adapter folds this way for the
+ * value it stores. The two orders differ only under a Turkish, Azerbaijani
+ * or Lithuanian process locale.
+ */
+export function sortText(value: unknown, locale?: string): string {
+	return String(value)
+		.toLocaleLowerCase(locale)
+		.replace(/\d+/g, (digits) =>
+			digits.replace(/^0+(?=\d)/, "").padStart(20, "0"),
+		);
+}
+
 export interface StoredItemQuery {
 	workspaceId: string;
 	collectionId: string;
