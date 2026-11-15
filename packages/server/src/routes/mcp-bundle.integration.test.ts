@@ -44,7 +44,7 @@ describe("bundle export/import through Streamable HTTP MCP", () => {
 		for (const runtime of runtimes.splice(0).reverse()) {
 			await runtime.close();
 			await runtime.container.dispose();
-			runtime.store.close();
+			await runtime.store.close();
 			rmSync(runtime.dir, { recursive: true, force: true });
 		}
 	});
@@ -68,9 +68,9 @@ describe("bundle export/import through Streamable HTTP MCP", () => {
 				},
 			],
 		});
-		source.store.saveDoc(document);
+		await source.store.saveDoc(document);
 		writeFileSync(join(source.config.ASSETS_DIR, "logo.png"), "bundle-logo");
-		source.documents.loadAll();
+		await source.documents.loadAll();
 
 		const exportResult = await callMcp(source, "maket_doc", {
 			action: "export",
@@ -90,9 +90,9 @@ describe("bundle export/import through Streamable HTTP MCP", () => {
 		expect(
 			readFileSync(join(target.config.ASSETS_DIR, "logo.png"), "utf8"),
 		).toBe("bundle-logo");
-		expect(target.documents.resolveOrLoad("asset-poster")?.pages[0]?.html).toBe(
-			'<img src="/assets/logo.png">',
-		);
+		expect(
+			(await target.documents.resolveOrLoad("asset-poster"))?.pages[0]?.html,
+		).toBe('<img src="/assets/logo.png">');
 
 		writeFileSync(join(target.config.ASSETS_DIR, "logo.png"), "local-logo");
 		const collisionImport = await callMcp(target, "maket_doc", {
@@ -122,13 +122,13 @@ describe("bundle export/import through Streamable HTTP MCP", () => {
 		expect(resultText(result)).toContain(
 			`Imported from ${bundlePath} (bundle v1`,
 		);
-		expect(target.documents.resolveOrLoad("legacy-poster")).toEqual(
+		expect(await target.documents.resolveOrLoad("legacy-poster")).toEqual(
 			expect.objectContaining({
 				name: "legacy-poster",
 				category: "archive",
 			}),
 		);
-		expect(target.store.loadCharte("legacy-brand")).toEqual(
+		expect(await target.store.loadCharte("legacy-brand")).toEqual(
 			expect.objectContaining({
 				name: "legacy-brand",
 				tokens: { color: { primary: "#112233" } },
@@ -174,7 +174,7 @@ async function createRuntime(prefix: string): Promise<TestRuntime> {
 	});
 	registerToolPacks(container, { packs: { documents: {} } }, [documentsPack]);
 	const documents = container.resolve<Documents>("documents");
-	documents.loadAll();
+	await documents.loadAll();
 
 	const app = express();
 	app.use(express.json());

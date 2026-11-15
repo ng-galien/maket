@@ -38,7 +38,7 @@ let store: Store;
 let workspaces: StructuredWorkspaces;
 let workspaceId: string;
 
-beforeEach(() => {
+beforeEach(async () => {
 	tmp = mkdtempSync(join(tmpdir(), "maket-scale-"));
 	store = createSQLiteStore(":memory:");
 	const container = createAppContainer({
@@ -50,20 +50,22 @@ beforeEach(() => {
 			homedir: () => "/nowhere",
 		}),
 	});
-	container.resolve<Documents>("documents").loadAll();
+	await container.resolve<Documents>("documents").loadAll();
 	workspaces = container.resolve<StructuredWorkspaces>("structuredWorkspaces");
-	workspaceId = workspaces.create({
-		name: "Large",
-		dataSchema: schema,
-		representationSchema: {
-			version: 1,
-			collections: { items: { name: "Items", identity: "/code" } },
-		},
-	}).id;
-	store.transaction(() => {
+	workspaceId = (
+		await workspaces.create({
+			name: "Large",
+			dataSchema: schema,
+			representationSchema: {
+				version: 1,
+				collections: { items: { name: "Items", identity: "/code" } },
+			},
+		})
+	).id;
+	await store.transaction(async () => {
 		for (let index = 1; index <= ITEMS; index += 1) {
 			const code = `item-${String(index).padStart(4, "0")}`;
-			store.addStructuredWorkspaceItem(workspaceId, {
+			await store.addStructuredWorkspaceItem(workspaceId, {
 				id: code,
 				collectionId: "items",
 				bindingId: "item",
@@ -75,9 +77,9 @@ beforeEach(() => {
 	});
 });
 
-afterEach(() => {
+afterEach(async () => {
 	vi.restoreAllMocks();
-	store.close();
+	await store.close();
 	rmSync(tmp, { recursive: true, force: true });
 });
 
@@ -91,19 +93,21 @@ const fullRead = [
 ];
 
 /** The item rows each store read loads while `run` runs. */
-function rowReads(run: () => void): { calls: number[]; single: number } {
+async function rowReads(
+	run: () => Promise<void>,
+): Promise<{ calls: number[]; single: number }> {
 	const batch = store.loadStructuredWorkspaceItemBatch.bind(store);
 	const calls: number[] = [];
 	const batches = vi
 		.spyOn(store, "loadStructuredWorkspaceItemBatch")
-		.mockImplementation((query) => {
-			const result = batch(query);
+		.mockImplementation(async (query) => {
+			const result = await batch(query);
 			calls.push(result.rows.length);
 			return result;
 		});
 	const single = vi.spyOn(store, "loadStructuredWorkspaceItem");
 	try {
-		run();
+		await run();
 		return { calls, single: single.mock.calls.length };
 	} finally {
 		batches.mockRestore();
@@ -112,27 +116,29 @@ function rowReads(run: () => void): { calls: number[]; single: number } {
 }
 
 describe("Structured Workspaces over 2 000 items", () => {
-	it("lists views from the definition and the counts, without reading an item row", () => {
-		const reads = rowReads(() => {
-			const [view] = workspaces.listViews();
+	it("lists views from the definition and the counts, without reading an item row", async () => {
+		const reads = await rowReads(async () => {
+			const [view] = await workspaces.listViews();
 			expect(view?.itemCounts).toEqual({ items: ITEMS });
 			expect(view).not.toHaveProperty("items");
 		});
 		expect(reads).toEqual({ calls: [], single: 0 });
-		expect(store.loadStructuredWorkspace(workspaceId)).not.toHaveProperty(
+		expect(await store.loadStructuredWorkspace(workspaceId)).not.toHaveProperty(
 			"items",
 		);
 	});
 
-	it("checks every item by batches of at most structuredWorkspaceMaxBatch rows", () => {
-		store.putStructuredWorkspaceItem(workspaceId, "item-1500", 1, {
+	it("checks every item by batches of at most structuredWorkspaceMaxBatch rows", async () => {
+		await store.putStructuredWorkspaceItem(workspaceId, "item-1500", 1, {
 			code: "item-1500",
 			title: "Item 1500",
 			status: "lost",
 		});
-		let findings: ReturnType<StructuredWorkspaces["check"]>["findings"] = [];
-		const reads = rowReads(() => {
-			findings = workspaces.check(workspaceId).findings;
+		let findings: Awaited<
+			ReturnType<StructuredWorkspaces["check"]>
+		>["findings"] = [];
+		const reads = await rowReads(async () => {
+			findings = (await workspaces.check(workspaceId)).findings;
 		});
 		expect(findings).toEqual([
 			expect.objectContaining({ path: 'item "item-1500" /status' }),
@@ -140,11 +146,11 @@ describe("Structured Workspaces over 2 000 items", () => {
 		expect(reads).toEqual({ calls: fullRead, single: 0 });
 	});
 
-	it("validates a new definition by batches, every row when it holds, and stops after the first breaches it reports", () => {
-		const workspace = workspaces.get(workspaceId);
+	it("validates a new definition by batches, every row when it holds, and stops after the first breaches it reports", async () => {
+		const workspace = await workspaces.get(workspaceId);
 		if (!workspace) throw new Error("Workspace missing.");
-		const accepted = rowReads(() => {
-			workspaces.updateDefinition({
+		const accepted = await rowReads(async () => {
+			await workspaces.updateDefinition({
 				workspace: workspaceId,
 				expectedRevision: workspace.revision,
 				dataSchema: {
@@ -155,12 +161,12 @@ describe("Structured Workspaces over 2 000 items", () => {
 		});
 		expect(accepted.calls).toEqual(fullRead);
 
-		const updated = workspaces.get(workspaceId);
+		const updated = await workspaces.get(workspaceId);
 		if (!updated) throw new Error("Workspace missing.");
 		let refusal: unknown;
-		const refused = rowReads(() => {
+		const refused = await rowReads(async () => {
 			try {
-				workspaces.updateDefinition({
+				await workspaces.updateDefinition({
 					workspace: workspaceId,
 					expectedRevision: updated.revision,
 					dataSchema: {
@@ -177,6 +183,8 @@ describe("Structured Workspaces over 2 000 items", () => {
 		expect(refusal.findings).toHaveLength(20);
 		expect(refusal.message).toContain("20 or more item breach(es)");
 		expect(refused.calls).toEqual([structuredWorkspaceMaxBatch + 1]);
-		expect(workspaces.get(workspaceId)?.revision).toBe(updated.revision);
+		expect((await workspaces.get(workspaceId))?.revision).toBe(
+			updated.revision,
+		);
 	});
 });

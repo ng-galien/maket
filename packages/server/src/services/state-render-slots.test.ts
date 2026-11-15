@@ -34,31 +34,39 @@ function charte(accent: string, bg = "#0F172A"): Charte {
 }
 
 describe("StateRenderSlots", () => {
-	it("draws a Mermaid source as SVG with the document's charte", () => {
+	it("draws a Mermaid source as SVG with the document's charte", async () => {
 		const slots = createStateRenderSlots({
-			documents: { charte: () => charte("#2563EB") },
+			documents: { charte: async () => charte("#2563EB") },
 		});
-		const svg = slots.forDocument(doc)(slot("flowchart LR\n  A --> B"));
+		const svg = (await slots.forDocument(doc))(slot("flowchart LR\n  A --> B"));
 		expect(svg).toMatch(/^<svg[^>]*>/);
 		expect(svg).toContain("#0F172A");
 	});
 
-	it("draws each source and charte once, and follows a charte change without any refresh", () => {
+	it("draws each source and charte once, and follows a charte change without any refresh", async () => {
 		let current = charte("#2563EB", "#0F172A");
-		const charteOf = vi.fn(() => current);
+		const charteOf = vi.fn(async () => current);
 		const slots = createStateRenderSlots({ documents: { charte: charteOf } });
-		const first = slots.forDocument(doc)(slot("flowchart LR\n  A --> B"));
-		expect(slots.forDocument(doc)(slot("flowchart LR\n  A --> B"))).toBe(first);
+		const first = (await slots.forDocument(doc))(
+			slot("flowchart LR\n  A --> B"),
+		);
+		expect(
+			(await slots.forDocument(doc))(slot("flowchart LR\n  A --> B")),
+		).toBe(first);
 		current = charte("#2563EB", "#F8FAFC");
-		const recoloured = slots.forDocument(doc)(slot("flowchart LR\n  A --> B"));
+		const recoloured = (await slots.forDocument(doc))(
+			slot("flowchart LR\n  A --> B"),
+		);
 		expect(recoloured).not.toBe(first);
 		expect(recoloured).toContain("#F8FAFC");
 		expect(recoloured).not.toContain("#0F172A");
 	});
 
-	it("produces no active element from a source carrying script or event handlers", () => {
-		const slots = createStateRenderSlots({ documents: { charte: () => null } });
-		const svg = slots.forDocument(doc)(
+	it("produces no active element from a source carrying script or event handlers", async () => {
+		const slots = createStateRenderSlots({
+			documents: { charte: async () => null },
+		});
+		const svg = (await slots.forDocument(doc))(
 			slot(
 				'flowchart TD\n  A["<script>alert(1)</script>"] --> B["<img src=x onerror=alert(1)>"]',
 			),
@@ -70,10 +78,12 @@ describe("StateRenderSlots", () => {
 		).toHaveLength(0);
 	});
 
-	it("shows a source it cannot draw as text instead of failing the render", () => {
-		const slots = createStateRenderSlots({ documents: { charte: () => null } });
+	it("shows a source it cannot draw as text instead of failing the render", async () => {
+		const slots = createStateRenderSlots({
+			documents: { charte: async () => null },
+		});
 		expect(
-			slots.forDocument(doc)(slot("flowchart TD\n  style A fill:#f00")),
+			(await slots.forDocument(doc))(slot("flowchart TD\n  style A fill:#f00")),
 		).toBe(
 			'<p class="maket-render-error">Diagram error: Mermaid styling directives are not supported. Use charte tokens, tokenRefs, or safe diagram options instead.</p>',
 		);
@@ -128,10 +138,12 @@ describe("render slot injection probe", () => {
 			],
 		});
 		documents.all().set(inTextarea.name, inTextarea);
-		documents.persist(inTextarea.name);
-		expect(() =>
+		await documents.persist(inTextarea.name);
+		await expect(
 			documentStates.initialize(inTextarea.name, schema, { probe }),
-		).toThrow("A render slot cannot be placed inside a <textarea> element");
+		).rejects.toThrow(
+			"A render slot cannot be placed inside a <textarea> element",
+		);
 
 		const doc = createDocument({
 			name: "Probe",
@@ -145,11 +157,11 @@ describe("render slot injection probe", () => {
 			],
 		});
 		documents.all().set(doc.name, doc);
-		documents.persist(doc.name);
-		documentStates.initialize(doc.name, schema, { probe });
-		documents.persist(doc.name);
+		await documents.persist(doc.name);
+		await documentStates.initialize(doc.name, schema, { probe });
+		await documents.persist(doc.name);
 		const documentRenderer = createDocumentRenderer({
-			collectionRenderer: { render: (value) => value },
+			collectionRenderer: { render: async (value) => value },
 			stateRenderer: createStateRenderer({ documentStates, stateRenderSlots }),
 			structuredWorkspaces: {
 				renderCollection: () => {
@@ -157,7 +169,10 @@ describe("render slot injection probe", () => {
 				},
 			},
 		});
-		assertInert(documentRenderer.render(doc).pages[0]?.html ?? "", "page");
+		assertInert(
+			(await documentRenderer.render(doc)).pages[0]?.html ?? "",
+			"page",
+		);
 
 		const tmp = mkdtempSync(join(tmpdir(), "maket-probe-"));
 		try {
@@ -215,7 +230,7 @@ describe("render slot injection probe", () => {
 			);
 		} finally {
 			rmSync(tmp, { recursive: true, force: true });
-			store.close();
+			await store.close();
 		}
 	});
 });

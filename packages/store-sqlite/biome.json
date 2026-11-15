@@ -11,7 +11,8 @@
 				"noAssignInExpressions": "error"
 			},
 			"complexity": {
-				"noBannedTypes": "error"
+				"noBannedTypes": "error",
+				"noVoid": "error"
 			},
 			"style": {
 				"noNonNullAssertion": "warn",
@@ -24,6 +25,9 @@
 			},
 			"security": {
 				"noDangerouslySetInnerHtml": "off"
+			},
+			"nursery": {
+				"noFloatingPromises": "error"
 			}
 		}
 	}

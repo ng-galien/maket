@@ -16,19 +16,23 @@ const clientSchema = {
 	additionalProperties: false,
 };
 
-function fixture() {
+async function fixture() {
 	const store = createSQLiteStore(":memory:");
 	const bus = createBus();
 	const documents = createDocuments({ store });
 	const collections = createCollections({ store, bus, documents });
-	const collectionCursors = createCollectionCursors({ bus, documents, store });
+	const collectionCursors = createCollectionCursors({
+		bus,
+		documents,
+		store,
+	});
 	return {
 		store,
 		documents,
 		collections,
 		collectionCursors,
 		tool: createMaketCollectionTool({ collections, collectionCursors }),
-		cleanup: () => store.close(),
+		cleanup: async () => await store.close(),
 	};
 }
 
@@ -52,7 +56,7 @@ describe("collectionsPack", () => {
 
 describe("maket_collection", () => {
 	it("creates a collection and edits rows through business actions", async () => {
-		const { store, tool, cleanup } = fixture();
+		const { store, tool, cleanup } = await fixture();
 
 		const createRes = await tool.handler(
 			{ action: "create", name: "clients", schema: clientSchema },
@@ -79,7 +83,7 @@ describe("maket_collection", () => {
 			},
 			NO_EXTRA,
 		);
-		expect(store.loadCollection("clients")?.members[0]?.data).toEqual({
+		expect((await store.loadCollection("clients"))?.members[0]?.data).toEqual({
 			client_name: "Globex",
 		});
 
@@ -87,12 +91,12 @@ describe("maket_collection", () => {
 			{ action: "delete_row", name: "clients", row: "member_1" },
 			NO_EXTRA,
 		);
-		expect(store.loadCollection("clients")?.members).toEqual([]);
-		cleanup();
+		expect((await store.loadCollection("clients"))?.members).toEqual([]);
+		await cleanup();
 	});
 
 	it("returns schema validation errors without applying the schema", async () => {
-		const { store, tool, cleanup } = fixture();
+		const { store, tool, cleanup } = await fixture();
 		await tool.handler(
 			{ action: "create", name: "clients", schema: clientSchema },
 			NO_EXTRA,
@@ -122,12 +126,14 @@ describe("maket_collection", () => {
 
 		expect(res.isError).toBe(true);
 		expect(body(res)).toMatch(/Schema rejected/);
-		expect(store.loadCollection("clients")?.schema).toEqual(clientSchema);
-		cleanup();
+		expect((await store.loadCollection("clients"))?.schema).toEqual(
+			clientSchema,
+		);
+		await cleanup();
 	});
 
 	it("checks schemas without saving them", async () => {
-		const { store, tool, cleanup } = fixture();
+		const { store, tool, cleanup } = await fixture();
 		await tool.handler(
 			{ action: "create", name: "clients", schema: clientSchema },
 			NO_EXTRA,
@@ -153,15 +159,17 @@ describe("maket_collection", () => {
 		);
 
 		expect(body(res)).toMatch(/validates existing rows/);
-		expect(store.loadCollection("clients")?.schema).toEqual(clientSchema);
-		cleanup();
+		expect((await store.loadCollection("clients"))?.schema).toEqual(
+			clientSchema,
+		);
+		await cleanup();
 	});
 });
 
 describe("maket_collection — action=cursor", () => {
-	function boundFixture() {
-		const f = fixture();
-		f.collections.save({
+	async function boundFixture() {
+		const f = await fixture();
+		await f.collections.save({
 			name: "clients",
 			schema: clientSchema,
 			members: [
@@ -187,13 +195,13 @@ describe("maket_collection — action=cursor", () => {
 				},
 			],
 		});
-		f.store.saveDoc(doc);
-		f.documents.loadAll();
+		await f.store.saveDoc(doc);
+		await f.documents.loadAll();
 		return f;
 	}
 
 	it("reads the default cursor of a bound page", async () => {
-		const { tool, cleanup } = boundFixture();
+		const { tool, cleanup } = await boundFixture();
 		const res = await tool.handler(
 			{ action: "cursor", doc: "poster", page: 1 },
 			NO_EXTRA,
@@ -201,11 +209,11 @@ describe("maket_collection — action=cursor", () => {
 		expect(res.isError).toBeUndefined();
 		expect(body(res)).toMatch(/mode rendered/);
 		expect(body(res)).toMatch(/row 1\/2/);
-		cleanup();
+		await cleanup();
 	});
 
 	it("moves mode and row, accepting a 1-based row number", async () => {
-		const { tool, collectionCursors, cleanup } = boundFixture();
+		const { tool, collectionCursors, cleanup } = await boundFixture();
 		const res = await tool.handler(
 			{ action: "cursor", doc: "poster", page: 1, mode: "rendered", row: "2" },
 			NO_EXTRA,
@@ -214,14 +222,14 @@ describe("maket_collection — action=cursor", () => {
 		expect(body(res)).toMatch(/mode rendered/);
 		expect(body(res)).toMatch(/row 2\/2/);
 		expect(body(res)).toMatch(/Globex/);
-		expect(collectionCursors.resolve("poster", 0)).toEqual(
+		expect(await collectionCursors.resolve("poster", 0)).toEqual(
 			expect.objectContaining({ mode: "rendered", memberId: "member_2" }),
 		);
-		cleanup();
+		await cleanup();
 	});
 
 	it("accepts a member id as row and rejects unknown rows", async () => {
-		const { tool, cleanup } = boundFixture();
+		const { tool, cleanup } = await boundFixture();
 		const byId = await tool.handler(
 			{ action: "cursor", doc: "poster", page: 1, row: "member_2" },
 			NO_EXTRA,
@@ -234,11 +242,11 @@ describe("maket_collection — action=cursor", () => {
 		);
 		expect(unknown.isError).toBe(true);
 		expect(body(unknown)).toMatch(/"ghost" not found/);
-		cleanup();
+		await cleanup();
 	});
 
 	it("reports unbound pages with a bind hint", async () => {
-		const { tool, store, documents, cleanup } = boundFixture();
+		const { tool, store, documents, cleanup } = await boundFixture();
 		const doc = createDocument({
 			name: "plain",
 			canvas: {
@@ -249,13 +257,13 @@ describe("maket_collection — action=cursor", () => {
 				bg: "#fff",
 			},
 		});
-		store.saveDoc(doc);
-		documents.loadAll();
+		await store.saveDoc(doc);
+		await documents.loadAll();
 		const res = await tool.handler(
 			{ action: "cursor", doc: "plain", page: 1 },
 			NO_EXTRA,
 		);
 		expect(body(res)).toMatch(/has no data source/);
-		cleanup();
+		await cleanup();
 	});
 });

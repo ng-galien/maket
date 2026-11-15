@@ -33,31 +33,31 @@ export interface DocumentStates {
 		docName: string,
 		schema: DocumentStateSchema,
 		data: DocumentStateData,
-	): DocumentStateView;
-	get(docName: string): DocumentStateView | null;
+	): Promise<DocumentStateView>;
+	get(docName: string): Promise<DocumentStateView | null>;
 	/** The current revision alone, frozen and shared between callers: read
 	 * it, never mutate it. Null when the document has no state. */
-	current(docName: string): DocumentStateRevision | null;
+	current(docName: string): Promise<DocumentStateRevision | null>;
 	update(
 		docName: string,
 		expectedRevision: number,
 		data: DocumentStateData,
-	): DocumentStateRevision;
+	): Promise<DocumentStateRevision>;
 	patch(
 		docName: string,
 		expectedRevision: number,
 		operations: JsonPatchOperation[],
-	): DocumentStateRevision;
+	): Promise<DocumentStateRevision>;
 	patchTerminal(
 		docName: string,
 		expectedRevision: number,
 		operation: Extract<JsonPatchOperation, { op: "replace" | "add" }>,
-	): DocumentStateRevision;
+	): Promise<DocumentStateRevision>;
 	/** The refusals of `patchTerminal`, without writing. */
 	checkTerminal(
 		docName: string,
 		operation: Extract<JsonPatchOperation, { op: "replace" | "add" }>,
-	): void;
+	): Promise<void>;
 	/**
 	 * Make the state a mirror of an item held elsewhere: one revision numbered
 	 * like the source revision, no history. Nothing is written, and nothing
@@ -69,30 +69,33 @@ export interface DocumentStates {
 		schema: DocumentStateSchema,
 		data: DocumentStateData,
 		options?: { announce?: boolean },
-	): DocumentStateRevision;
+	): Promise<DocumentStateRevision>;
 	changeSchema(
 		docName: string,
 		expectedRevision: number,
 		schema: DocumentStateSchema,
 		data?: DocumentStateData,
-	): DocumentStateRevision;
+	): Promise<DocumentStateRevision>;
 	validateSchema(
 		docName: string,
 		schema: DocumentStateSchema,
 		data?: DocumentStateData,
-	): void;
-	history(docName: string): DocumentStateRevision[];
-	revision(docName: string, revision: number): DocumentStateRevision | null;
+	): Promise<void>;
+	history(docName: string): Promise<DocumentStateRevision[]>;
+	revision(
+		docName: string,
+		revision: number,
+	): Promise<DocumentStateRevision | null>;
 	restore(
 		docName: string,
 		revision: number,
 		expectedRevision: number,
-	): DocumentStateRevision;
+	): Promise<DocumentStateRevision>;
 	/** Keep `retention` previous revisions besides the current one; null keeps all. */
 	setRetention(
 		docName: string,
 		retention: number | null,
-	): DocumentStateRetentionChange;
+	): Promise<DocumentStateRetentionChange>;
 }
 
 export interface DocumentStatesDeps {
@@ -102,11 +105,11 @@ export interface DocumentStatesDeps {
 }
 
 /** Validate one prospective page before any state-template HTML is persisted. */
-export function validateStateTemplateUpdate(
+export async function validateStateTemplateUpdate(
 	doc: Document,
 	store: DocumentStateRepository,
 	page: Page,
-): void {
+): Promise<void> {
 	if (doc.dataModel !== "state") {
 		if (page.html !== undefined && page.jsonForms !== undefined) {
 			throw new Error(
@@ -115,8 +118,8 @@ export function validateStateTemplateUpdate(
 		}
 		return;
 	}
-	const definition = store.loadDocumentState(doc.id);
-	const current = store.loadCurrentDocumentState(doc.id);
+	const definition = await store.loadDocumentState(doc.id);
+	const current = await store.loadCurrentDocumentState(doc.id);
 	if (!definition || !current) {
 		throw new MessageError(
 			`Document "${doc.name}" has no state.`,
@@ -130,40 +133,53 @@ export function validateStateTemplateUpdate(
 
 export function createDocumentStates(deps: DocumentStatesDeps): DocumentStates {
 	const currents = new Map<string, DocumentStateRevision>();
-	function currentRevision(documentId: string): DocumentStateRevision | null {
+	async function currentRevision(
+		documentId: string,
+	): Promise<DocumentStateRevision | null> {
 		const number =
-			deps.store.loadCurrentDocumentStateRevisionNumber(documentId);
+			await deps.store.loadCurrentDocumentStateRevisionNumber(documentId);
 		if (number === null) {
 			currents.delete(documentId);
 			return null;
 		}
 		const cached = currents.get(documentId);
 		if (cached?.revision === number) return cached;
-		const current = deps.store.loadCurrentDocumentState(documentId);
+		const current = await deps.store.loadCurrentDocumentState(documentId);
 		if (current) currents.set(documentId, deepFreeze(current));
 		else currents.delete(documentId);
 		return current;
 	}
 	return {
-		initialize(docName, schema, data) {
-			const doc = requiredDocument(deps.documents, docName);
+		async initialize(docName, schema, data) {
+			const doc = await requiredDocument(deps.documents, docName);
 			assertInitializableState(doc, schema, data);
-			const current = deps.store.initializeDocumentState(doc.id, schema, data);
+			const current = await deps.store.initializeDocumentState(
+				doc.id,
+				schema,
+				data,
+			);
 			doc.dataModel = "state";
-			emitStateChanged(deps.bus, doc.name, current.revision, [""], true, true);
-			const definition = deps.store.loadDocumentState(doc.id);
+			await emitStateChanged(
+				deps.bus,
+				doc.name,
+				current.revision,
+				[""],
+				true,
+				true,
+			);
+			const definition = await deps.store.loadDocumentState(doc.id);
 			if (!definition) throw new Error("Document state was not persisted.");
 			return { definition, current };
 		},
-		current(docName) {
-			const doc = requiredDocument(deps.documents, docName);
-			return doc.dataModel === "state" ? currentRevision(doc.id) : null;
+		async current(docName) {
+			const doc = await requiredDocument(deps.documents, docName);
+			return doc.dataModel === "state" ? await currentRevision(doc.id) : null;
 		},
-		get(docName) {
-			const doc = requiredDocument(deps.documents, docName);
-			const definition = deps.store.loadDocumentState(doc.id);
+		async get(docName) {
+			const doc = await requiredDocument(deps.documents, docName);
+			const definition = await deps.store.loadDocumentState(doc.id);
 			if (!definition) return null;
-			const current = currentRevision(doc.id);
+			const current = await currentRevision(doc.id);
 			if (!current)
 				throw new MessageError(
 					"Document state has no revision.",
@@ -172,33 +188,33 @@ export function createDocumentStates(deps: DocumentStatesDeps): DocumentStates {
 				);
 			return { definition, current };
 		},
-		update(docName, expectedRevision, data) {
-			const { doc, current } = requiredState(deps, docName);
+		async update(docName, expectedRevision, data) {
+			const { doc, current } = await requiredState(deps, docName);
 			assertValidState(current.schema, data);
 			assertStateMermaidSources(current.schema, data, current.data);
 			assertRenderableStateTemplates(doc, current.schema, data);
-			const revision = deps.store.appendDocumentStateRevision(
+			const revision = await deps.store.appendDocumentStateRevision(
 				doc.id,
 				expectedRevision,
 				data,
 			);
-			emitStateChanged(deps.bus, doc.name, revision.revision, [""]);
+			await emitStateChanged(deps.bus, doc.name, revision.revision, [""]);
 			return revision;
 		},
-		patch(docName, expectedRevision, operations) {
-			return patchState(deps, docName, expectedRevision, operations);
+		async patch(docName, expectedRevision, operations) {
+			return await patchState(deps, docName, expectedRevision, operations);
 		},
-		patchTerminal(docName, expectedRevision, operation) {
-			assertTerminalPatch(deps, docName, operation);
-			return patchState(deps, docName, expectedRevision, [operation]);
+		async patchTerminal(docName, expectedRevision, operation) {
+			await assertTerminalPatch(deps, docName, operation);
+			return await patchState(deps, docName, expectedRevision, [operation]);
 		},
-		checkTerminal(docName, operation) {
-			assertTerminalPatch(deps, docName, operation);
+		async checkTerminal(docName, operation) {
+			await assertTerminalPatch(deps, docName, operation);
 		},
-		mirror(docName, revision, schema, data, options) {
-			const doc = requiredDocument(deps.documents, docName);
+		async mirror(docName, revision, schema, data, options) {
+			const doc = await requiredDocument(deps.documents, docName);
 			const current =
-				doc.dataModel === "state" ? currentRevision(doc.id) : null;
+				doc.dataModel === "state" ? await currentRevision(doc.id) : null;
 			if (
 				current?.revision === revision &&
 				JSON.stringify(current.schema) === JSON.stringify(schema) &&
@@ -206,7 +222,7 @@ export function createDocumentStates(deps: DocumentStatesDeps): DocumentStates {
 			)
 				return current;
 			const attached = doc.dataModel !== "state";
-			const mirrored = deps.store.mirrorDocumentState(
+			const mirrored = await deps.store.mirrorDocumentState(
 				doc.id,
 				revision,
 				schema,
@@ -215,7 +231,7 @@ export function createDocumentStates(deps: DocumentStatesDeps): DocumentStates {
 			currents.delete(doc.id);
 			doc.dataModel = "state";
 			if (options?.announce === false) return mirrored;
-			emitStateChanged(
+			await emitStateChanged(
 				deps.bus,
 				doc.name,
 				mirrored.revision,
@@ -225,39 +241,42 @@ export function createDocumentStates(deps: DocumentStatesDeps): DocumentStates {
 			);
 			return mirrored;
 		},
-		changeSchema(docName, expectedRevision, schema, data) {
-			const { doc, current } = requiredState(deps, docName);
+		async changeSchema(docName, expectedRevision, schema, data) {
+			const { doc, current } = await requiredState(deps, docName);
 			const nextData = data ?? current.data;
 			assertValidState(schema, nextData);
 			assertStateMermaidSources(schema, nextData);
 			assertRenderableStateTemplates(doc, schema, nextData);
-			const revision = deps.store.replaceDocumentStateSchema(
+			const revision = await deps.store.replaceDocumentStateSchema(
 				doc.id,
 				expectedRevision,
 				schema,
 				nextData,
 			);
-			emitStateChanged(deps.bus, doc.name, revision.revision, [""], true);
+			await emitStateChanged(deps.bus, doc.name, revision.revision, [""], true);
 			return revision;
 		},
-		validateSchema(docName, schema, data) {
-			const { doc, current } = requiredState(deps, docName);
+		async validateSchema(docName, schema, data) {
+			const { doc, current } = await requiredState(deps, docName);
 			const nextData = data ?? current.data;
 			assertValidState(schema, nextData);
 			assertStateMermaidSources(schema, nextData);
 			assertRenderableStateTemplates(doc, schema, nextData);
 		},
-		history(docName) {
-			const { doc } = requiredState(deps, docName);
-			return deps.store.loadDocumentStateHistory(doc.id);
+		async history(docName) {
+			const { doc } = await requiredState(deps, docName);
+			return await deps.store.loadDocumentStateHistory(doc.id);
 		},
-		revision(docName, revision) {
-			const { doc } = requiredState(deps, docName);
-			return deps.store.loadDocumentStateRevision(doc.id, revision);
+		async revision(docName, revision) {
+			const { doc } = await requiredState(deps, docName);
+			return await deps.store.loadDocumentStateRevision(doc.id, revision);
 		},
-		restore(docName, revision, expectedRevision) {
-			const { doc } = requiredState(deps, docName);
-			const source = deps.store.loadDocumentStateRevision(doc.id, revision);
+		async restore(docName, revision, expectedRevision) {
+			const { doc } = await requiredState(deps, docName);
+			const source = await deps.store.loadDocumentStateRevision(
+				doc.id,
+				revision,
+			);
 			if (!source) {
 				throw new MessageError(
 					`Document state revision ${revision} not found for "${doc.name}".`,
@@ -268,17 +287,17 @@ export function createDocumentStates(deps: DocumentStatesDeps): DocumentStates {
 			assertValidState(source.schema, source.data);
 			assertStateMermaidSources(source.schema, source.data);
 			assertRenderableStateTemplates(doc, source.schema, source.data);
-			const restored = deps.store.replaceDocumentStateSchema(
+			const restored = await deps.store.replaceDocumentStateSchema(
 				doc.id,
 				expectedRevision,
 				source.schema,
 				source.data,
 			);
-			emitStateChanged(deps.bus, doc.name, restored.revision, [""], true);
+			await emitStateChanged(deps.bus, doc.name, restored.revision, [""], true);
 			return restored;
 		},
-		setRetention(docName, retention) {
-			const { doc } = requiredState(deps, docName);
+		async setRetention(docName, retention) {
+			const { doc } = await requiredState(deps, docName);
 			if (
 				retention !== null &&
 				(!Number.isInteger(retention) || retention < 0)
@@ -288,8 +307,11 @@ export function createDocumentStates(deps: DocumentStatesDeps): DocumentStates {
 					"msg_state_invalid",
 				);
 			}
-			const change = deps.store.setDocumentStateRetention(doc.id, retention);
-			deps.bus.emit("document-state:retention-changed", {
+			const change = await deps.store.setDocumentStateRetention(
+				doc.id,
+				retention,
+			);
+			await deps.bus.emit("document-state:retention-changed", {
 				docName: doc.name,
 				retention: change.state.retention,
 				pruned: change.pruned,
@@ -299,18 +321,18 @@ export function createDocumentStates(deps: DocumentStatesDeps): DocumentStates {
 	};
 }
 
-function assertTerminalPatch(
+async function assertTerminalPatch(
 	deps: DocumentStatesDeps,
 	docName: string,
 	operation: Extract<JsonPatchOperation, { op: "replace" | "add" }>,
-): void {
+): Promise<void> {
 	if (operation.path === "") {
 		throw new MessageError(
 			"The document-state root is not an editable terminal.",
 			"msg_state_root_not_terminal",
 		);
 	}
-	const { doc, current } = requiredState(deps, docName);
+	const { doc, current } = await requiredState(deps, docName);
 	const previous =
 		operation.op === "add"
 			? missingTerminal(current.data, operation.path)
@@ -333,27 +355,27 @@ function assertTerminalPatch(
 	}
 }
 
-function patchState(
+async function patchState(
 	deps: DocumentStatesDeps,
 	docName: string,
 	expectedRevision: number,
 	operations: JsonPatchOperation[],
-): DocumentStateRevision {
+): Promise<DocumentStateRevision> {
 	if (operations.length === 0) {
 		throw new Error("At least one JSON Patch operation is required.");
 	}
-	const { doc, current } = requiredState(deps, docName);
+	const { doc, current } = await requiredState(deps, docName);
 	const data = applyJsonPatch(current.data, operations);
 	assertStateObject(data);
 	assertValidState(current.schema, data);
 	assertStateMermaidSources(current.schema, data, current.data);
 	assertRenderableStateTemplates(doc, current.schema, data);
-	const revision = deps.store.appendDocumentStateRevision(
+	const revision = await deps.store.appendDocumentStateRevision(
 		doc.id,
 		expectedRevision,
 		data,
 	);
-	emitStateChanged(
+	await emitStateChanged(
 		deps.bus,
 		doc.name,
 		revision.revision,
@@ -369,8 +391,8 @@ function deepFreeze<T>(value: T): T {
 	return Object.freeze(value);
 }
 
-function requiredDocument(documents: Documents, docName: string) {
-	const doc = documents.resolveOrLoad(docName);
+async function requiredDocument(documents: Documents, docName: string) {
+	const doc = await documents.resolveOrLoad(docName);
 	if (!doc)
 		throw new MessageError(
 			`Document "${docName}" not found.`,
@@ -380,8 +402,8 @@ function requiredDocument(documents: Documents, docName: string) {
 	return doc;
 }
 
-function requiredState(deps: DocumentStatesDeps, docName: string) {
-	const doc = requiredDocument(deps.documents, docName);
+async function requiredState(deps: DocumentStatesDeps, docName: string) {
+	const doc = await requiredDocument(deps.documents, docName);
 	if (doc.dataModel !== "state") {
 		throw new MessageError(
 			`Document "${doc.name}" has no state.`,
@@ -389,14 +411,14 @@ function requiredState(deps: DocumentStatesDeps, docName: string) {
 			{ name: doc.name },
 		);
 	}
-	const definition = deps.store.loadDocumentState(doc.id);
+	const definition = await deps.store.loadDocumentState(doc.id);
 	if (!definition)
 		throw new MessageError(
 			`Document "${doc.name}" has no state.`,
 			"msg_document_no_state",
 			{ name: doc.name },
 		);
-	const current = deps.store.loadCurrentDocumentState(doc.id);
+	const current = await deps.store.loadCurrentDocumentState(doc.id);
 	if (!current)
 		throw new MessageError(
 			`Document "${doc.name}" has no state revision.`,
@@ -489,15 +511,15 @@ function changedPointers(operations: JsonPatchOperation[]): string[] {
 	];
 }
 
-function emitStateChanged(
+async function emitStateChanged(
 	bus: Bus,
 	docName: string,
 	revision: number,
 	paths: string[],
 	schemaChanged = false,
 	attached = false,
-): void {
-	bus.emit("document-state:changed", {
+): Promise<void> {
+	await bus.emit("document-state:changed", {
 		docName,
 		revision,
 		paths,

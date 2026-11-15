@@ -134,7 +134,8 @@ export function createMaketPreviewTool(deps: PreviewDeps): ToolHandler {
 		handler: async (rawArgs) => {
 			const args = MaketPreviewSchema.parse(rawArgs);
 			if (args.action === "open") return runOpen(config);
-			if (args.action === "show") return runShow(args, { documents, config });
+			if (args.action === "show")
+				return await runShow(args, { documents, config });
 			return runSnapshot(args, {
 				documents,
 				config,
@@ -163,7 +164,7 @@ async function runOpen(config: Config): Promise<CallToolResult> {
 	return text(`Opened ${previewUrl} in browser`);
 }
 
-function renderSnapshotDocument(
+async function renderSnapshotDocument(
 	document: Document,
 	{
 		documentRenderer,
@@ -171,8 +172,10 @@ function renderSnapshotDocument(
 	}: Pick<PreviewDeps, "documentRenderer" | "collectionCursors">,
 ): Promise<Document> {
 	return renderDocumentSettled(documentRenderer, document, {
-		collection: cursorRenderOptions(document, (docName, pageIndex) =>
-			collectionCursors.resolve(docName, pageIndex),
+		collection: await cursorRenderOptions(
+			document,
+			async (docName, pageIndex) =>
+				await collectionCursors.resolve(docName, pageIndex),
 		),
 	});
 }
@@ -194,7 +197,7 @@ async function runSnapshot(
 	if (!args.doc) return text("doc is required for action=snapshot", true);
 	if (args.page == null)
 		return text("page is required for action=snapshot", true);
-	const d = documents.resolveOrLoad(args.doc);
+	const d = await documents.resolveOrLoad(args.doc);
 	if (!d) return text(`Document "${args.doc}" not found`, true);
 	const rendered = await renderSnapshotDocument(d, {
 		documentRenderer,
@@ -219,14 +222,14 @@ async function runSnapshot(
 			dpi,
 			mimeFromExt: (p) => assets.mimeFromExt(p),
 		});
-	const surfaceOf = (pageHtml: string) =>
+	const surfaceOf = async (pageHtml: string) =>
 		buildRenderSurfaceHtml({
 			canvas: rendered.canvas,
 			pageHtmls: [pageHtml],
-			charteCss: documents.charteCss(rendered),
+			charteCss: await documents.charteCss(rendered),
 			surface: { kind: "snapshot" },
 		});
-	const fullHtml = surfaceOf(await inlined(96));
+	const fullHtml = await surfaceOf(await inlined(96));
 
 	const browser = await browserPool.get();
 	const p = await browser.newPage();
@@ -349,12 +352,12 @@ function showDisplay(args: Args, pageCount: number): ReaderDisplay | string {
 	};
 }
 
-function runShow(
+async function runShow(
 	args: Args,
 	{ documents, config }: Pick<PreviewDeps, "documents" | "config">,
-): CallToolResult {
+): Promise<CallToolResult> {
 	if (!args.doc) return text("doc is required for action=show", true);
-	const d = documents.resolveOrLoad(args.doc);
+	const d = await documents.resolveOrLoad(args.doc);
 	if (!d) return text(`Document "${args.doc}" not found`, true);
 	if (d.pages.length === 0)
 		return text(`Document "${d.name}" has no page to show`, true);

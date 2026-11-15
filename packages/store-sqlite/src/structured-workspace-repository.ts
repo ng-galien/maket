@@ -15,6 +15,7 @@ import {
 	sortText,
 	sortTextFunction,
 } from "./structured-workspace-item-query.js";
+import type { Synchronous } from "./synchronous.js";
 
 interface WorkspaceRow {
 	id: string;
@@ -70,7 +71,7 @@ type Statements = {
 
 export function createStructuredWorkspaceRepository(
 	db: DatabaseSync,
-): StructuredWorkspaceRepository {
+): Synchronous<StructuredWorkspaceRepository> {
 	db.function(sortTextFunction, { deterministic: true }, (value) =>
 		value === null ? null : sortText(value),
 	);

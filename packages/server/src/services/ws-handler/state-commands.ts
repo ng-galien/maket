@@ -7,12 +7,12 @@ import { localizedOf } from "@maket/shared";
 import type WebSocket from "ws";
 import type { WsHandlerContext } from "./context.js";
 
-export function handleStatePatch(
+export async function handleStatePatch(
 	ctx: WsHandlerContext,
 	msg: Extract<WorkspaceCommand, { type: "state_patch" }>,
 	ws: WebSocket,
-): void {
-	const doc = ctx.documents.resolveOrLoad(msg.docName);
+): Promise<void> {
+	const doc = await ctx.documents.resolveOrLoad(msg.docName);
 	if (!doc) {
 		sendResult(ws, msg.requestId, false, undefined, {
 			key: "msg_document_not_found",
@@ -21,15 +21,15 @@ export function handleStatePatch(
 		return;
 	}
 	if (doc.meta?.locked === true) {
-		ctx.broadcastState(doc);
+		await ctx.broadcastState(doc);
 		sendResult(ws, msg.requestId, false, undefined, {
 			key: "msg_document_locked",
 			params: { name: doc.name },
 		});
 		return;
 	}
-	const refused = (error: unknown) => {
-		ctx.broadcastState(doc);
+	const refused = async (error: unknown) => {
+		await ctx.broadcastState(doc);
 		sendResult(ws, msg.requestId, false, undefined, localizedOf(error));
 	};
 	ctx.documentStateMutations

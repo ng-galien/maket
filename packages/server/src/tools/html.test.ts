@@ -22,7 +22,7 @@ import {
 } from "./html.js";
 
 /** The tool wired to the real renderers over the test's store and documents. */
-function createMaketHtmlTool(
+async function createMaketHtmlTool(
 	deps: Omit<HtmlDeps, "documentRenderer" | "collectionCursors"> &
 		Partial<Pick<HtmlDeps, "collectionCursors">>,
 ) {
@@ -113,10 +113,15 @@ describe("htmlPack — registration", () => {
 describe("maket_html — action=set", () => {
 	it("replaces page html, normalizes image src and invokes layout.measure", async () => {
 		const { store, documents, layout, assets } = fixture();
-		store.saveDoc(makeDoc("d"));
-		documents.loadAll();
+		await store.saveDoc(makeDoc("d"));
+		await documents.loadAll();
 
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 		const res = await tool.handler(
 			{
 				action: "set",
@@ -130,7 +135,7 @@ describe("maket_html — action=set", () => {
 		const page = documents.resolve("d")?.pages[0];
 		expect(page?.html).toMatch(/src="\/assets\/logo\.png"/);
 		expect(layout.measure).toHaveBeenCalledOnce();
-		store.close();
+		await store.close();
 	});
 
 	it("rejects writes to a Structured Workspace template-controlled page", async () => {
@@ -144,9 +149,14 @@ describe("maket_html — action=set", () => {
 			templateDocumentId: "template-1",
 			templatePageId: "template-page-1",
 		};
-		store.saveDoc(doc);
-		documents.loadAll();
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		await store.saveDoc(doc);
+		await documents.loadAll();
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 
 		const result = await tool.handler(
 			{
@@ -161,14 +171,19 @@ describe("maket_html — action=set", () => {
 		expect(result.isError).toBe(true);
 		expect(documents.resolve("instance")?.pages[0]?.html).toContain("Original");
 		expect(layout.measure).not.toHaveBeenCalled();
-		store.close();
+		await store.close();
 	});
 
 	it("rejects layout-ignore overrides in a full set", async () => {
 		const { store, documents, layout, assets } = fixture();
-		store.saveDoc(makeDoc("d", `<div data-id="a">original</div>`));
-		documents.loadAll();
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		await store.saveDoc(makeDoc("d", `<div data-id="a">original</div>`));
+		await documents.loadAll();
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 
 		const res = await tool.handler(
 			{
@@ -186,7 +201,7 @@ describe("maket_html — action=set", () => {
 		);
 		expect(documents.resolve("d")?.pages[0]?.html).toContain("original");
 		expect(layout.measure).not.toHaveBeenCalled();
-		store.close();
+		await store.close();
 	});
 
 	it("keeps a layout exemption the stored page already grants to the same data-id", async () => {
@@ -196,9 +211,14 @@ describe("maket_html — action=set", () => {
 			'<img data-id="image-1" data-noedit="" data-maket-layout="ignore" src="/assets/photo.png" alt="" style="position:absolute;left:100mm;top:10mm;width:60mm;height:40mm">',
 			'<div data-id="text-1" style="position:absolute;left:15mm;top:15mm;width:70mm;height:15mm">Hello</div>',
 		].join("");
-		store.saveDoc(makeDoc("hand", stored));
-		documents.loadAll();
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		await store.saveDoc(makeDoc("hand", stored));
+		await documents.loadAll();
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 
 		const res = await tool.handler(
 			{
@@ -217,7 +237,7 @@ describe("maket_html — action=set", () => {
 		expect(html).toContain("Bonjour");
 		expect(html).toContain("left:20mm");
 		expect(html.match(/data-maket-layout="ignore"/g)).toHaveLength(2);
-		store.close();
+		await store.close();
 	});
 
 	it.each([
@@ -242,9 +262,14 @@ describe("maket_html — action=set", () => {
 		const { store, documents, layout, assets } = fixture();
 		const stored =
 			'<div data-id="frame-1" data-maket-layout="ignore"></div><div data-id="text-1">Hello</div>';
-		store.saveDoc(makeDoc("hand", stored));
-		documents.loadAll();
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		await store.saveDoc(makeDoc("hand", stored));
+		await documents.loadAll();
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 
 		const res = await tool.handler(
 			{ action: "set", doc: "hand", page: 1, html },
@@ -254,25 +279,30 @@ describe("maket_html — action=set", () => {
 		expect(res.isError).toBe(true);
 		expect(documents.resolve("hand")?.pages[0]?.html).toBe(stored);
 		expect(layout.measure).not.toHaveBeenCalled();
-		store.close();
+		await store.close();
 	});
 
 	it("errors when doc missing", async () => {
 		const { store, documents, layout, assets } = fixture();
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 		const res = await tool.handler(
 			{ action: "set", doc: "ghost", page: 1, html: "<p></p>" },
 			NO_EXTRA,
 		);
 		expect(res.isError).toBe(true);
-		store.close();
+		await store.close();
 	});
 
 	it("rejects an invalid state template before changing the page", async () => {
 		const { store, documents, layout, assets } = fixture();
 		const doc = makeDoc("living", '<div data-id="a">{{ state.title }}</div>');
-		store.saveDoc(doc);
-		store.initializeDocumentState(
+		await store.saveDoc(doc);
+		await store.initializeDocumentState(
 			doc.id,
 			{
 				type: "object",
@@ -281,8 +311,13 @@ describe("maket_html — action=set", () => {
 			},
 			{ title: "Original" },
 		);
-		documents.loadAll();
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		await documents.loadAll();
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 
 		const result = await tool.handler(
 			{
@@ -298,17 +333,17 @@ describe("maket_html — action=set", () => {
 		expect(documents.resolve("living")?.pages[0]?.html).toContain(
 			"{{ state.title }}",
 		);
-		expect(store.loadOne("living")?.pages[0]?.html).toContain(
+		expect((await store.loadOne("living"))?.pages[0]?.html).toContain(
 			"{{ state.title }}",
 		);
-		store.close();
+		await store.close();
 	});
 
 	it("rejects an incompatible state control before changing the page", async () => {
 		const { store, documents, layout, assets } = fixture();
 		const doc = makeDoc("living", '<div data-id="a">{{ state.title }}</div>');
-		store.saveDoc(doc);
-		store.initializeDocumentState(
+		await store.saveDoc(doc);
+		await store.initializeDocumentState(
 			doc.id,
 			{
 				type: "object",
@@ -317,8 +352,13 @@ describe("maket_html — action=set", () => {
 			},
 			{ title: "Original" },
 		);
-		documents.loadAll();
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		await documents.loadAll();
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 
 		const result = await tool.handler(
 			{
@@ -334,17 +374,17 @@ describe("maket_html — action=set", () => {
 		expect(result.content[0]).toMatchObject({
 			text: expect.stringContaining("requires a boolean"),
 		});
-		expect(store.loadOne("living")?.pages[0]?.html).toContain(
+		expect((await store.loadOne("living"))?.pages[0]?.html).toContain(
 			"{{ state.title }}",
 		);
-		store.close();
+		await store.close();
 	});
 
 	it("rejects an incomplete state select before changing the page", async () => {
 		const { store, documents, layout, assets } = fixture();
 		const doc = makeDoc("living", '<div data-id="a">{{ state.status }}</div>');
-		store.saveDoc(doc);
-		store.initializeDocumentState(
+		await store.saveDoc(doc);
+		await store.initializeDocumentState(
 			doc.id,
 			{
 				type: "object",
@@ -356,9 +396,14 @@ describe("maket_html — action=set", () => {
 			{ status: "todo" },
 		);
 		doc.dataModel = "state";
-		store.saveDoc(doc);
-		documents.loadAll();
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		await store.saveDoc(doc);
+		await documents.loadAll();
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 
 		const result = await tool.handler(
 			{
@@ -374,44 +419,59 @@ describe("maket_html — action=set", () => {
 		expect(result.content[0]).toMatchObject({
 			text: expect.stringContaining("exactly one selectable option"),
 		});
-		expect(store.loadOne("living")?.pages[0]?.html).toContain(
+		expect((await store.loadOne("living"))?.pages[0]?.html).toContain(
 			"{{ state.status }}",
 		);
-		store.close();
+		await store.close();
 	});
 
 	it("errors when page out of range", async () => {
 		const { store, documents, layout, assets } = fixture();
-		store.saveDoc(makeDoc("d"));
-		documents.loadAll();
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		await store.saveDoc(makeDoc("d"));
+		await documents.loadAll();
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 		const res = await tool.handler(
 			{ action: "set", doc: "d", page: 99, html: "<p></p>" },
 			NO_EXTRA,
 		);
 		expect(res.isError).toBe(true);
-		store.close();
+		await store.close();
 	});
 
 	it("errors when html is missing", async () => {
 		const { store, documents, layout, assets } = fixture();
-		store.saveDoc(makeDoc("d"));
-		documents.loadAll();
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		await store.saveDoc(makeDoc("d"));
+		await documents.loadAll();
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 		const res = await tool.handler(
 			{ action: "set", doc: "d", page: 1 },
 			NO_EXTRA,
 		);
 		expect(res.isError).toBe(true);
-		store.close();
+		await store.close();
 	});
 
 	it("rejects writes on locked documents", async () => {
 		const { store, documents, layout, assets, cleanupAssets } = fixture();
-		store.saveDoc(makeDoc("d", "", { locked: true }));
-		documents.loadAll();
+		await store.saveDoc(makeDoc("d", "", { locked: true }));
+		await documents.loadAll();
 
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 		const res = await tool.handler(
 			{
 				action: "set",
@@ -425,19 +485,24 @@ describe("maket_html — action=set", () => {
 		expect(res.isError).toBe(true);
 		expect(layout.measure).not.toHaveBeenCalled();
 		cleanupAssets();
-		store.close();
+		await store.close();
 	});
 
 	it("requires a current charte context token when the document has a charte", async () => {
 		const { store, documents, layout, assets, cleanupAssets } = fixture();
-		store.saveCharte({
+		await store.saveCharte({
 			name: "brand",
 			tokens: { color: { primary: "#2563EB" } },
 		});
-		store.saveDoc(makeDoc("d", "", { charte: "brand" }));
-		documents.loadAll();
+		await store.saveDoc(makeDoc("d", "", { charte: "brand" }));
+		await documents.loadAll();
 
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 		const res = await tool.handler(
 			{
 				action: "set",
@@ -451,26 +516,31 @@ describe("maket_html — action=set", () => {
 		expect(res.isError).toBe(true);
 		expect((res.content[0] as any).text).toMatch(/token/i);
 		cleanupAssets();
-		store.close();
+		await store.close();
 	});
 
 	it("rejects charte violations even with a valid context token", async () => {
 		const { store, documents, layout, assets, cleanupAssets } = fixture();
-		store.saveCharte({
+		await store.saveCharte({
 			name: "brand",
 			tokens: { color: { primary: "#2563EB" } },
 		});
-		store.saveDoc(makeDoc("d", "", { charte: "brand" }));
-		documents.loadAll();
+		await store.saveDoc(makeDoc("d", "", { charte: "brand" }));
+		await documents.loadAll();
 
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 		const res = await tool.handler(
 			{
 				action: "set",
 				doc: "d",
 				page: 1,
 				html: `<div data-id="a" style="color:#2563EB">x</div>`,
-				context_token: assets.charteToken(store.loadCharte("brand")),
+				context_token: assets.charteToken(await store.loadCharte("brand")),
 			},
 			NO_EXTRA,
 		);
@@ -480,16 +550,16 @@ describe("maket_html — action=set", () => {
 		expect(documents.resolve("d")?.pages[0]?.html).toBeUndefined();
 		expect(layout.measure).not.toHaveBeenCalled();
 		cleanupAssets();
-		store.close();
+		await store.close();
 	});
 });
 
 describe("maket_html — state values in presentation attributes", () => {
-	function stateFixture() {
+	async function stateFixture() {
 		const context = fixture();
 		const doc = makeDoc("bars", '<div data-id="a">{{ state.label }}</div>');
-		context.store.saveDoc(doc);
-		context.store.initializeDocumentState(
+		await context.store.saveDoc(doc);
+		await context.store.initializeDocumentState(
 			doc.id,
 			{
 				type: "object",
@@ -501,8 +571,8 @@ describe("maket_html — state values in presentation attributes", () => {
 			},
 			{ value: 40, label: "Load" },
 		);
-		context.documents.loadAll();
-		const tool = createMaketHtmlTool({
+		await context.documents.loadAll();
+		const tool = await createMaketHtmlTool({
 			documents: context.documents,
 			store: context.store,
 			layout: context.layout,
@@ -514,16 +584,16 @@ describe("maket_html — state values in presentation attributes", () => {
 	}
 
 	it("persists an SVG bar whose width is a state value", async () => {
-		const { store, set } = stateFixture();
+		const { store, set } = await stateFixture();
 		const result = await set(
 			'<svg data-id="chart" viewBox="0 0 100 10"><rect data-id="bar" height="10" width="{{ state.value }}" style="transition: width 300ms"></rect></svg>',
 		);
 		expect(result.isError).toBeUndefined();
-		expect(store.loadOne("bars")?.pages[0]?.html).toContain(
+		expect((await store.loadOne("bars"))?.pages[0]?.html).toContain(
 			'width="{{ state.value }}"',
 		);
-		expect(store.loadOne("bars")?.pages[0]?.html).toContain("viewBox=");
-		store.close();
+		expect((await store.loadOne("bars"))?.pages[0]?.html).toContain("viewBox=");
+		await store.close();
 	});
 
 	it.each([
@@ -548,99 +618,129 @@ describe("maket_html — state values in presentation attributes", () => {
 			'<rect width> must render a number or a length (number with px, %, em, rem, mm, cm, in, pt…); got "Load"',
 		],
 	])("refuses %s before changing the page", async (_case, html, message) => {
-		const { store, set } = stateFixture();
+		const { store, set } = await stateFixture();
 		const result = await set(html);
 		expect(result.isError).toBe(true);
 		expect(result.content[0]).toMatchObject({
 			text: expect.stringContaining(message),
 		});
-		expect(store.loadOne("bars")?.pages[0]?.html).toContain(
+		expect((await store.loadOne("bars"))?.pages[0]?.html).toContain(
 			"{{ state.label }}",
 		);
-		store.close();
+		await store.close();
 	});
 });
 
 describe("maket_html — action=get", () => {
 	it("returns the full page html", async () => {
 		const { store, documents, layout, assets } = fixture();
-		store.saveDoc(makeDoc("d", `<div data-id="x">body</div>`));
-		documents.loadAll();
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		await store.saveDoc(makeDoc("d", `<div data-id="x">body</div>`));
+		await documents.loadAll();
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 		const res = await tool.handler(
 			{ action: "get", doc: "d", page: 1 },
 			NO_EXTRA,
 		);
 		const text = (res.content[0] as any).text as string;
 		expect(text).toMatch(/<div data-id="x">body<\/div>/);
-		store.close();
+		await store.close();
 	});
 
 	it("filters by data-id", async () => {
 		const { store, documents, layout, assets } = fixture();
-		store.saveDoc(
+		await store.saveDoc(
 			makeDoc("d", `<div data-id="a">A</div><div data-id="b">B</div>`),
 		);
-		documents.loadAll();
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		await documents.loadAll();
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 		const res = await tool.handler(
 			{ action: "get", doc: "d", page: 1, id: "b" },
 			NO_EXTRA,
 		);
 		expect((res.content[0] as any).text).toBe(`<div data-id="b">B</div>`);
-		store.close();
+		await store.close();
 	});
 
 	it("errors for unknown id", async () => {
 		const { store, documents, layout, assets } = fixture();
-		store.saveDoc(makeDoc("d", `<div data-id="a">A</div>`));
-		documents.loadAll();
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		await store.saveDoc(makeDoc("d", `<div data-id="a">A</div>`));
+		await documents.loadAll();
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 		const res = await tool.handler(
 			{ action: "get", doc: "d", page: 1, id: "missing" },
 			NO_EXTRA,
 		);
 		expect(res.isError).toBe(true);
-		store.close();
+		await store.close();
 	});
 
 	it("extracts text format", async () => {
 		const { store, documents, layout, assets } = fixture();
-		store.saveDoc(
+		await store.saveDoc(
 			makeDoc("d", `<style>p{color:red}</style><p>Hello <b>world</b></p>`),
 		);
-		documents.loadAll();
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		await documents.loadAll();
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 		const res = await tool.handler(
 			{ action: "get", doc: "d", page: 1, format: "text" },
 			NO_EXTRA,
 		);
 		expect((res.content[0] as any).text).toBe("Hello world");
 		expect(res.structuredContent).toBeUndefined();
-		store.close();
+		await store.close();
 	});
 
 	it("wraps a text format that parses as a JSON scalar", async () => {
 		const { store, documents, layout, assets } = fixture();
-		store.saveDoc(makeDoc("d", `<p>2026</p>`));
-		documents.loadAll();
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		await store.saveDoc(makeDoc("d", `<p>2026</p>`));
+		await documents.loadAll();
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 		const res = await tool.handler(
 			{ action: "get", doc: "d", page: 1, format: "text" },
 			NO_EXTRA,
 		);
 		expect((res.content[0] as any).text).toBe("2026");
 		expect(res.structuredContent).toEqual({ text: "2026" });
-		store.close();
+		await store.close();
 	});
 });
 
 describe("maket_html — action=patch", () => {
 	it("applies a style op and invokes layout.measure", async () => {
 		const { store, documents, layout, assets } = fixture();
-		store.saveDoc(makeDoc("d", `<div data-id="a">x</div>`));
-		documents.loadAll();
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		await store.saveDoc(makeDoc("d", `<div data-id="a">x</div>`));
+		await documents.loadAll();
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 		const res = await tool.handler(
 			{
 				action: "patch",
@@ -653,14 +753,19 @@ describe("maket_html — action=patch", () => {
 		expect(res.isError).toBeUndefined();
 		expect(documents.resolve("d")?.pages[0]?.html).toMatch(/style="color:red"/);
 		expect(layout.measure).toHaveBeenCalledOnce();
-		store.close();
+		await store.close();
 	});
 
 	it("adds layout-ignore surgically through an attr patch", async () => {
 		const { store, documents, layout, assets } = fixture();
-		store.saveDoc(makeDoc("d", `<div data-id="scrim"></div>`));
-		documents.loadAll();
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		await store.saveDoc(makeDoc("d", `<div data-id="scrim"></div>`));
+		await documents.loadAll();
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 
 		const res = await tool.handler(
 			{
@@ -682,14 +787,19 @@ describe("maket_html — action=patch", () => {
 			'data-maket-layout="ignore"',
 		);
 		expect(layout.measure).toHaveBeenCalledOnce();
-		store.close();
+		await store.close();
 	});
 
 	it("rejects layout-ignore embedded in patch HTML", async () => {
 		const { store, documents, layout, assets } = fixture();
-		store.saveDoc(makeDoc("d", `<div data-id="a">original</div>`));
-		documents.loadAll();
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		await store.saveDoc(makeDoc("d", `<div data-id="a">original</div>`));
+		await documents.loadAll();
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 
 		const res = await tool.handler(
 			{
@@ -711,16 +821,21 @@ describe("maket_html — action=patch", () => {
 		expect((res.content[0] as any).text).toContain("rejected");
 		expect((res.content[0] as any).text).toContain("using attr");
 		expect(documents.resolve("d")?.pages[0]?.html).toContain("original");
-		store.close();
+		await store.close();
 	});
 
 	it.each(["insert", "content"] as const)(
 		"rejects layout-ignore embedded in patch %s HTML",
 		async (field) => {
 			const { store, documents, layout, assets } = fixture();
-			store.saveDoc(makeDoc("d", `<div data-id="a">original</div>`));
-			documents.loadAll();
-			const tool = createMaketHtmlTool({ documents, store, layout, assets });
+			await store.saveDoc(makeDoc("d", `<div data-id="a">original</div>`));
+			await documents.loadAll();
+			const tool = await createMaketHtmlTool({
+				documents,
+				store,
+				layout,
+				assets,
+			});
 
 			const res = await tool.handler(
 				{
@@ -740,15 +855,20 @@ describe("maket_html — action=patch", () => {
 
 			expect((res.content[0] as any).text).toContain("rejected");
 			expect(documents.resolve("d")?.pages[0]?.html).toContain("original");
-			store.close();
+			await store.close();
 		},
 	);
 
 	it("rejects an enabling op mixed with style or other attributes", async () => {
 		const { store, documents, layout, assets } = fixture();
-		store.saveDoc(makeDoc("d", `<div data-id="a">original</div>`));
-		documents.loadAll();
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		await store.saveDoc(makeDoc("d", `<div data-id="a">original</div>`));
+		await documents.loadAll();
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 
 		const res = await tool.handler(
 			{
@@ -775,7 +895,7 @@ describe("maket_html — action=patch", () => {
 		expect(documents.resolve("d")?.pages[0]?.html).not.toContain(
 			"data-maket-layout",
 		);
-		store.close();
+		await store.close();
 	});
 
 	it.each([
@@ -789,9 +909,14 @@ describe("maket_html — action=patch", () => {
 		},
 	])("rejects layout-ignore on a block containing $kind", async ({ html }) => {
 		const { store, documents, layout, assets } = fixture();
-		store.saveDoc(makeDoc("d", html));
-		documents.loadAll();
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		await store.saveDoc(makeDoc("d", html));
+		await documents.loadAll();
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 
 		const res = await tool.handler(
 			{
@@ -815,7 +940,7 @@ describe("maket_html — action=patch", () => {
 			"data-maket-layout",
 		);
 		expect(layout.measure).toHaveBeenCalledOnce();
-		store.close();
+		await store.close();
 	});
 
 	it.each([
@@ -830,9 +955,14 @@ describe("maket_html — action=patch", () => {
 		},
 	])("rejects layout-ignore on a $kind", async ({ html }) => {
 		const { store, documents, layout, assets } = fixture();
-		store.saveDoc(makeDoc("d", html));
-		documents.loadAll();
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		await store.saveDoc(makeDoc("d", html));
+		await documents.loadAll();
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 
 		const res = await tool.handler(
 			{
@@ -855,16 +985,21 @@ describe("maket_html — action=patch", () => {
 		expect(documents.resolve("d")?.pages[0]?.html).not.toContain(
 			"data-maket-layout",
 		);
-		store.close();
+		await store.close();
 	});
 
 	it("rejects making an ignored decoration interactive later", async () => {
 		const { store, documents, layout, assets } = fixture();
-		store.saveDoc(
+		await store.saveDoc(
 			makeDoc("d", `<div data-id="a" data-maket-layout="ignore"></div>`),
 		);
-		documents.loadAll();
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		await documents.loadAll();
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 
 		const res = await tool.handler(
 			{
@@ -880,19 +1015,24 @@ describe("maket_html — action=patch", () => {
 			"Interactive attributes cannot be added",
 		);
 		expect(documents.resolve("d")?.pages[0]?.html).not.toContain("tabindex");
-		store.close();
+		await store.close();
 	});
 
 	it("strips layout-ignore from cloned blocks and descendants", async () => {
 		const { store, documents, layout, assets } = fixture();
-		store.saveDoc(
+		await store.saveDoc(
 			makeDoc(
 				"d",
 				`<div data-id="a" data-maket-layout="ignore"><span data-id="child" data-maket-layout="ignore"></span></div>`,
 			),
 		);
-		documents.loadAll();
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		await documents.loadAll();
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 
 		await tool.handler(
 			{
@@ -909,19 +1049,24 @@ describe("maket_html — action=patch", () => {
 		const clone = document.body.querySelector('[data-id="copy"]');
 		expect(clone?.hasAttribute("data-maket-layout")).toBe(false);
 		expect(clone?.querySelector("[data-maket-layout]")).toBeNull();
-		store.close();
+		await store.close();
 	});
 
 	it("rejects content changes inside an already ignored block", async () => {
 		const { store, documents, layout, assets } = fixture();
-		store.saveDoc(
+		await store.saveDoc(
 			makeDoc(
 				"d",
 				`<div data-id="a" data-maket-layout="ignore">decoration</div>`,
 			),
 		);
-		documents.loadAll();
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		await documents.loadAll();
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 
 		const res = await tool.handler(
 			{
@@ -935,7 +1080,7 @@ describe("maket_html — action=patch", () => {
 
 		expect((res.content[0] as any).text).toContain("Content cannot be changed");
 		expect(documents.resolve("d")?.pages[0]?.html).toContain("decoration");
-		store.close();
+		await store.close();
 	});
 
 	it.each([
@@ -957,9 +1102,14 @@ describe("maket_html — action=patch", () => {
 		},
 	])("rejects batch $kind then layout-ignore", async ({ first }) => {
 		const { store, documents, layout, assets } = fixture();
-		store.saveDoc(makeDoc("d", `<div data-id="a">original</div>`));
-		documents.loadAll();
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		await store.saveDoc(makeDoc("d", `<div data-id="a">original</div>`));
+		await documents.loadAll();
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 
 		const res = await tool.handler(
 			{
@@ -985,16 +1135,21 @@ describe("maket_html — action=patch", () => {
 			`<div data-id="a">original</div>`,
 		);
 		expect(layout.measure).not.toHaveBeenCalled();
-		store.close();
+		await store.close();
 	});
 
 	it("removes an element", async () => {
 		const { store, documents, layout, assets } = fixture();
-		store.saveDoc(
+		await store.saveDoc(
 			makeDoc("d", `<div data-id="a">a</div><div data-id="b">b</div>`),
 		);
-		documents.loadAll();
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		await documents.loadAll();
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 		await tool.handler(
 			{
 				action: "patch",
@@ -1005,14 +1160,19 @@ describe("maket_html — action=patch", () => {
 			NO_EXTRA,
 		);
 		expect(documents.resolve("d")?.pages[0]?.html).not.toMatch(/data-id="a"/);
-		store.close();
+		await store.close();
 	});
 
 	it("reports not-found for unknown ids without failing", async () => {
 		const { store, documents, layout, assets } = fixture();
-		store.saveDoc(makeDoc("d", `<div data-id="a">a</div>`));
-		documents.loadAll();
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		await store.saveDoc(makeDoc("d", `<div data-id="a">a</div>`));
+		await documents.loadAll();
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 		const res = await tool.handler(
 			{
 				action: "patch",
@@ -1024,36 +1184,46 @@ describe("maket_html — action=patch", () => {
 		);
 		expect(res.isError).toBeUndefined();
 		expect((res.content[0] as any).text).toMatch(/ghost not found/);
-		store.close();
+		await store.close();
 	});
 
 	it("errors when ops is missing", async () => {
 		const { store, documents, layout, assets } = fixture();
-		store.saveDoc(makeDoc("d", `<div data-id="a">a</div>`));
-		documents.loadAll();
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		await store.saveDoc(makeDoc("d", `<div data-id="a">a</div>`));
+		await documents.loadAll();
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 		const res = await tool.handler(
 			{ action: "patch", doc: "d", page: 1 },
 			NO_EXTRA,
 		);
 		expect(res.isError).toBe(true);
-		store.close();
+		await store.close();
 	});
 
 	it("rolls back only the violating op when a charte check fails", async () => {
 		const { store, documents, layout, assets, cleanupAssets } = fixture();
-		store.saveCharte({
+		await store.saveCharte({
 			name: "brand",
 			tokens: { color: { primary: "#2563EB" } },
 		});
-		store.saveDoc(
+		await store.saveDoc(
 			makeDoc("d", `<div data-id="a">a</div><div data-id="b">b</div>`, {
 				charte: "brand",
 			}),
 		);
-		documents.loadAll();
+		await documents.loadAll();
 
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 		const res = await tool.handler(
 			{
 				action: "patch",
@@ -1074,15 +1244,20 @@ describe("maket_html — action=patch", () => {
 		expect(html).toContain(`data-id="b"`);
 		expect(html).toContain(`style="color:#00ff00"`);
 		cleanupAssets();
-		store.close();
+		await store.close();
 	});
 
 	it("sanitizes inserted active HTML and normalizes relative image sources", async () => {
 		const { store, documents, layout, assets, cleanupAssets } = fixture();
-		store.saveDoc(makeDoc("d", `<div data-id="a">a</div>`));
-		documents.loadAll();
+		await store.saveDoc(makeDoc("d", `<div data-id="a">a</div>`));
+		await documents.loadAll();
 
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 		await tool.handler(
 			{
 				action: "patch",
@@ -1105,7 +1280,7 @@ describe("maket_html — action=patch", () => {
 		expect(html).not.toContain("onerror=");
 		expect(html).not.toContain("<script");
 		cleanupAssets();
-		store.close();
+		await store.close();
 	});
 });
 
@@ -1127,9 +1302,14 @@ describe("maket_html — action=check", () => {
 			overflowIds: ["diagram"],
 			overlapIds: [],
 		});
-		store.saveDoc(makeDoc("d", `<div data-id="x">x</div>`));
-		documents.loadAll();
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		await store.saveDoc(makeDoc("d", `<div data-id="x">x</div>`));
+		await documents.loadAll();
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 		const res = await tool.handler(
 			{ action: "check", doc: "d", page: 1 },
 			NO_EXTRA,
@@ -1142,7 +1322,7 @@ describe("maket_html — action=check", () => {
 		).toBe(true);
 		expect((res.content[0] as any).text).toContain("canvas: bottom +20px");
 		expect(layout.check).toHaveBeenCalled();
-		store.close();
+		await store.close();
 	});
 
 	it("reports page links to a missing page", async () => {
@@ -1152,9 +1332,14 @@ describe("maket_html — action=check", () => {
 			'<nav data-id="nav"><a data-id="to-p1" href="#page=1">P1</a><a data-id="to-summary" href="#page:Summary">Summary</a><a data-id="to-p4" href="#page=4">P4</a><a href="#page:Missing">x</a><a data-id="to-n" href="#page={{n}}">n</a></nav>',
 		);
 		doc.pages.push({ id: "summary", name: "Summary", elements: [], html: "" });
-		store.saveDoc(doc);
-		documents.loadAll();
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		await store.saveDoc(doc);
+		await documents.loadAll();
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 		const res = await tool.handler(
 			{ action: "check", doc: "d", page: 1 },
 			NO_EXTRA,
@@ -1172,14 +1357,19 @@ describe("maket_html — action=check", () => {
 		expect(output).not.toContain("`#page=1`");
 		expect(output).not.toContain("`#page:Summary`");
 		expect(output).toContain("fix page links: to-p4, nav, to-n");
-		store.close();
+		await store.close();
 	});
 
 	it("refuses Mustache in a page link on set and patch", async () => {
 		const { store, documents, layout, assets } = fixture();
-		store.saveDoc(makeDoc("d", '<div data-id="root">x</div>'));
-		documents.loadAll();
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		await store.saveDoc(makeDoc("d", '<div data-id="root">x</div>'));
+		await documents.loadAll();
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 		const set = await tool.handler(
 			{
 				action: "set",
@@ -1211,20 +1401,25 @@ describe("maket_html — action=check", () => {
 		expect(documents.resolve("d")?.pages[0]?.html).toBe(
 			'<div data-id="root">x</div>',
 		);
-		store.close();
+		await store.close();
 	});
 
 	it("errors when the page has no html", async () => {
 		const { store, documents, layout, assets } = fixture();
-		store.saveDoc(makeDoc("d"));
-		documents.loadAll();
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		await store.saveDoc(makeDoc("d"));
+		await documents.loadAll();
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 		const res = await tool.handler(
 			{ action: "check", doc: "d", page: 1 },
 			NO_EXTRA,
 		);
 		expect(res.isError).toBe(true);
-		store.close();
+		await store.close();
 	});
 });
 
@@ -1250,22 +1445,32 @@ describe("maket_html — layout signal → next: hints", () => {
 
 	it("keeps the response clean when layout is ok (no next: block)", async () => {
 		const { store, documents, layout, assets } = fixture(OK_RESULT);
-		store.saveDoc(makeDoc("d", `<div data-id="x">x</div>`));
-		documents.loadAll();
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		await store.saveDoc(makeDoc("d", `<div data-id="x">x</div>`));
+		await documents.loadAll();
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 		const res = await tool.handler(
 			{ action: "check", doc: "d", page: 1 },
 			NO_EXTRA,
 		);
 		expect((res.content[0] as any).text).not.toMatch(/^next:/m);
-		store.close();
+		await store.close();
 	});
 
 	it("ends set and patch on a page that fits with a snapshot hint and no image", async () => {
 		const { store, documents, layout, assets } = fixture(OK_RESULT);
-		store.saveDoc(makeDoc("d", `<div data-id="x">x</div>`));
-		documents.loadAll();
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		await store.saveDoc(makeDoc("d", `<div data-id="x">x</div>`));
+		await documents.loadAll();
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 		for (const args of [
 			{ action: "set", doc: "d", page: 1, html: `<div data-id="x">y</div>` },
 			{
@@ -1282,14 +1487,19 @@ describe("maket_html — layout signal → next: hints", () => {
 				/next:\n {2}- maket_preview action=snapshot doc=d page=1 {2}# visual check of the page$/,
 			);
 		}
-		store.close();
+		await store.close();
 	});
 
 	it("appends snapshot + patch hints on tight (no specific ids)", async () => {
 		const { store, documents, layout, assets } = fixture(TIGHT);
-		store.saveDoc(makeDoc("d", `<div data-id="x">x</div>`));
-		documents.loadAll();
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		await store.saveDoc(makeDoc("d", `<div data-id="x">x</div>`));
+		await documents.loadAll();
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 		const res = await tool.handler(
 			{ action: "check", doc: "d", page: 1 },
 			NO_EXTRA,
@@ -1300,14 +1510,19 @@ describe("maket_html — layout signal → next: hints", () => {
 		expect(body).toMatch(/maket_preview action=snapshot doc=d page=1/);
 		expect(body).toMatch(/maket_html action=patch doc=d page=1/);
 		expect(body).toMatch(/reduce paddings\/margins/);
-		store.close();
+		await store.close();
 	});
 
 	it("targets overflowing ids in the patch hint on overflow", async () => {
 		const { store, documents, layout, assets } = fixture(OVERFLOW);
-		store.saveDoc(makeDoc("d", `<div data-id="x">x</div>`));
-		documents.loadAll();
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		await store.saveDoc(makeDoc("d", `<div data-id="x">x</div>`));
+		await documents.loadAll();
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 		const res = await tool.handler(
 			{ action: "check", doc: "d", page: 1 },
 			NO_EXTRA,
@@ -1318,14 +1533,19 @@ describe("maket_html — layout signal → next: hints", () => {
 		expect(body).toMatch(
 			/maket_html action=patch doc=d page=1.*# target: footer, p3-footer-left/,
 		);
-		store.close();
+		await store.close();
 	});
 
 	it("keeps unchecked diagnostic-only without a blind retry loop", async () => {
 		const { store, documents, layout, assets } = fixture(UNCHECKED);
-		store.saveDoc(makeDoc("d", `<div data-id="x">x</div>`));
-		documents.loadAll();
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		await store.saveDoc(makeDoc("d", `<div data-id="x">x</div>`));
+		await documents.loadAll();
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 		const res = await tool.handler(
 			{ action: "check", doc: "d", page: 1 },
 			NO_EXTRA,
@@ -1335,14 +1555,19 @@ describe("maket_html — layout signal → next: hints", () => {
 		expect(body).not.toMatch(/next:/);
 		expect(body).not.toMatch(/maket_preview/);
 		expect(body).not.toMatch(/action=patch/);
-		store.close();
+		await store.close();
 	});
 
 	it("wires hints through action=set so agents see them after writing", async () => {
 		const { store, documents, layout, assets } = fixture(OVERFLOW);
-		store.saveDoc(makeDoc("d"));
-		documents.loadAll();
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		await store.saveDoc(makeDoc("d"));
+		await documents.loadAll();
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 		const res = await tool.handler(
 			{
 				action: "set",
@@ -1356,14 +1581,19 @@ describe("maket_html — layout signal → next: hints", () => {
 		expect(body).toMatch(/Layout overflow/);
 		expect(body).toMatch(/next:/);
 		expect(body).toMatch(/maket_preview action=snapshot doc=d page=1/);
-		store.close();
+		await store.close();
 	});
 
 	it("wires hints through action=patch so agents see them after edits", async () => {
 		const { store, documents, layout, assets } = fixture(TIGHT);
-		store.saveDoc(makeDoc("d", `<div data-id="a">x</div>`));
-		documents.loadAll();
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		await store.saveDoc(makeDoc("d", `<div data-id="a">x</div>`));
+		await documents.loadAll();
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 		const res = await tool.handler(
 			{
 				action: "patch",
@@ -1377,7 +1607,7 @@ describe("maket_html — layout signal → next: hints", () => {
 		expect(body).toMatch(/Layout tight/);
 		expect(body).toMatch(/next:/);
 		expect(body).toMatch(/maket_preview action=snapshot doc=d page=1/);
-		store.close();
+		await store.close();
 	});
 });
 
@@ -1386,10 +1616,15 @@ describe("maket_html — lock guard", () => {
 		const { store, documents, layout, assets } = fixture();
 		const d = makeDoc("d");
 		d.meta.locked = true;
-		store.saveDoc(d);
-		documents.loadAll();
+		await store.saveDoc(d);
+		await documents.loadAll();
 
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 		const res = await tool.handler(
 			{
 				action: "set",
@@ -1403,17 +1638,22 @@ describe("maket_html — lock guard", () => {
 		expect((res.content[0] as any).text).toMatch(/locked/i);
 		expect(documents.resolve("d")?.pages[0]?.html).toBeFalsy();
 		expect(layout.measure).not.toHaveBeenCalled();
-		store.close();
+		await store.close();
 	});
 
 	it("refuses patch on a locked document", async () => {
 		const { store, documents, layout, assets } = fixture();
 		const d = makeDoc("d", `<div data-id="a">x</div>`);
 		d.meta.locked = true;
-		store.saveDoc(d);
-		documents.loadAll();
+		await store.saveDoc(d);
+		await documents.loadAll();
 
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 		const res = await tool.handler(
 			{
 				action: "patch",
@@ -1427,17 +1667,22 @@ describe("maket_html — lock guard", () => {
 		expect(documents.resolve("d")?.pages[0]?.html).toBe(
 			`<div data-id="a">x</div>`,
 		);
-		store.close();
+		await store.close();
 	});
 
 	it("still allows read-only actions (get, check) on a locked document", async () => {
 		const { store, documents, layout, assets } = fixture();
 		const d = makeDoc("d", `<div data-id="a">x</div>`);
 		d.meta.locked = true;
-		store.saveDoc(d);
-		documents.loadAll();
+		await store.saveDoc(d);
+		await documents.loadAll();
 
-		const tool = createMaketHtmlTool({ documents, store, layout, assets });
+		const tool = await createMaketHtmlTool({
+			documents,
+			store,
+			layout,
+			assets,
+		});
 		const getRes = await tool.handler(
 			{ action: "get", doc: "d", page: 1 },
 			NO_EXTRA,
@@ -1448,19 +1693,19 @@ describe("maket_html — lock guard", () => {
 			NO_EXTRA,
 		);
 		expect(checkRes.isError).toBeUndefined();
-		store.close();
+		await store.close();
 	});
 });
 
 describe("maket_html — measures the page as readers see it", () => {
-	function checkFixture() {
+	async function checkFixture() {
 		const context = fixture();
 		const collectionCursors = createCollectionCursors({
 			bus: createBus(),
 			documents: context.documents,
 			store: context.store,
 		});
-		const tool = createMaketHtmlTool({
+		const tool = await createMaketHtmlTool({
 			documents: context.documents,
 			store: context.store,
 			layout: context.layout,
@@ -1480,12 +1725,16 @@ describe("maket_html — measures the page as readers see it", () => {
 	}
 
 	it("checks a state-backed page hydrated with the current state", async () => {
-		const { store, documents, layout, check } = checkFixture();
-		store.saveDoc(
+		const { store, documents, layout, check } = await checkFixture();
+		await store.saveDoc(
 			makeDoc("graph", '<div data-id="title">{{ state.title }}</div>'),
 		);
-		documents.loadAll();
-		createDocumentStates({ bus: createBus(), documents, store }).initialize(
+		await documents.loadAll();
+		await createDocumentStates({
+			bus: createBus(),
+			documents,
+			store,
+		}).initialize(
 			"graph",
 			{
 				type: "object",
@@ -1503,13 +1752,13 @@ describe("maket_html — measures the page as readers see it", () => {
 		expect(body.split("\n")[0]).toBe(
 			"Measured with document state revision 1.",
 		);
-		store.close();
+		await store.close();
 	});
 
 	it("checks a collection page with the member shown by its preview cursor", async () => {
 		const { store, documents, layout, check, collectionCursors } =
-			checkFixture();
-		store.saveCollection({
+			await checkFixture();
+		await store.saveCollection({
 			name: "clients",
 			schema: {
 				type: "object",
@@ -1521,7 +1770,7 @@ describe("maket_html — measures the page as readers see it", () => {
 				{ id: "member_2", position: 1, data: { client: "Acme" } },
 			],
 		});
-		store.saveDoc(
+		await store.saveDoc(
 			createDocument({
 				name: "merge",
 				canvas: {
@@ -1542,14 +1791,14 @@ describe("maket_html — measures the page as readers see it", () => {
 				],
 			}),
 		);
-		documents.loadAll();
+		await documents.loadAll();
 
 		await check("merge");
 		expect(layout.check.mock.calls[0]?.[1]).toBe(
 			'<div data-id="client">Helios</div>',
 		);
 
-		collectionCursors.set("merge", 0, { memberId: "member_2" });
+		await collectionCursors.set("merge", 0, { memberId: "member_2" });
 		const { body } = await check("merge");
 		expect(layout.check.mock.calls[1]?.[1]).toBe(
 			'<div data-id="client">Acme</div>',
@@ -1557,12 +1806,12 @@ describe("maket_html — measures the page as readers see it", () => {
 		expect(body.split("\n")[0]).toBe(
 			'Measured with collection "clients" member "member_2".',
 		);
-		store.close();
+		await store.close();
 	});
 
 	it("checks a collection page without breaking on another page's rendering", async () => {
-		const { store, documents, layout, check } = checkFixture();
-		store.saveCollection({
+		const { store, documents, layout, check } = await checkFixture();
+		await store.saveCollection({
 			name: "clients",
 			schema: {
 				type: "object",
@@ -1571,7 +1820,7 @@ describe("maket_html — measures the page as readers see it", () => {
 			},
 			members: [{ id: "member_1", position: 0, data: { client: "Helios" } }],
 		});
-		store.saveDoc(
+		await store.saveDoc(
 			createDocument({
 				name: "mixed",
 				canvas: {
@@ -1599,7 +1848,7 @@ describe("maket_html — measures the page as readers see it", () => {
 				],
 			}),
 		);
-		documents.loadAll();
+		await documents.loadAll();
 
 		const { body } = await check("mixed");
 
@@ -1609,19 +1858,23 @@ describe("maket_html — measures the page as readers see it", () => {
 		expect(body.split("\n")[0]).toBe(
 			'Measured with collection "clients" member "member_1".',
 		);
-		store.close();
+		await store.close();
 	});
 
 	it("checks a JSON Forms page of a state document on its rendered form", async () => {
-		const { store, documents, layout, check } = checkFixture();
+		const { store, documents, layout, check } = await checkFixture();
 		const doc = makeDoc("form");
 		const page = doc.pages[0];
 		if (!page) throw new Error("Expected a page");
 		page.html = undefined;
 		page.jsonForms = {};
-		store.saveDoc(doc);
-		documents.loadAll();
-		createDocumentStates({ bus: createBus(), documents, store }).initialize(
+		await store.saveDoc(doc);
+		await documents.loadAll();
+		await createDocumentStates({
+			bus: createBus(),
+			documents,
+			store,
+		}).initialize(
 			"form",
 			{
 				type: "object",
@@ -1640,11 +1893,11 @@ describe("maket_html — measures the page as readers see it", () => {
 		expect(body.split("\n")[0]).toBe(
 			"Measured with document state revision 1, JSON Forms rendered.",
 		);
-		store.close();
+		await store.close();
 	});
 
 	it("checks a Structured Workspace collection document with its items and names them first", async () => {
-		const { store, documents, layout, assets } = checkFixture();
+		const { store, documents, layout, assets } = await checkFixture();
 		const doc = makeDoc(
 			"Delivery — Backlog",
 			'<main data-id="page"><section data-maket-structured-items="task"></section></main>',
@@ -1656,10 +1909,10 @@ describe("maket_html — measures the page as readers see it", () => {
 				},
 			},
 		);
-		store.saveDoc(doc);
-		documents.loadAll();
+		await store.saveDoc(doc);
+		await documents.loadAll();
 		const pageId = doc.pages[0]?.id ?? "";
-		const renderCollection = vi.fn(() => ({
+		const renderCollection = vi.fn(async () => ({
 			...doc,
 			pages: [
 				{
@@ -1693,7 +1946,11 @@ describe("maket_html — measures the page as readers see it", () => {
 				}),
 				structuredWorkspaces: { renderCollection },
 			}),
-			collectionCursors: createCollectionCursors({ bus, documents, store }),
+			collectionCursors: createCollectionCursors({
+				bus,
+				documents,
+				store,
+			}),
 		});
 
 		const result = await tool.handler(
@@ -1712,11 +1969,11 @@ describe("maket_html — measures the page as readers see it", () => {
 			'Measured with the items of Structured Workspace collection "backlog". A list flows onto 2 pages.',
 		);
 		expect(body).toContain("Page 2 of 2 (P1 (2)):");
-		store.close();
+		await store.close();
 	});
 
 	it("hints at the most severe page of a flowed set, an overflow after a tight page", async () => {
-		const { store, documents, layout, assets } = checkFixture();
+		const { store, documents, layout, assets } = await checkFixture();
 		const doc = makeDoc(
 			"Delivery — Backlog",
 			'<main data-id="page"><section data-maket-structured-items="task"></section></main>',
@@ -1728,10 +1985,10 @@ describe("maket_html — measures the page as readers see it", () => {
 				},
 			},
 		);
-		store.saveDoc(doc);
-		documents.loadAll();
+		await store.saveDoc(doc);
+		await documents.loadAll();
 		const pageId = doc.pages[0]?.id ?? "";
-		const renderCollection = vi.fn(() => ({
+		const renderCollection = vi.fn(async () => ({
 			...doc,
 			pages: [
 				{
@@ -1779,7 +2036,11 @@ describe("maket_html — measures the page as readers see it", () => {
 				}),
 				structuredWorkspaces: { renderCollection },
 			}),
-			collectionCursors: createCollectionCursors({ bus, documents, store }),
+			collectionCursors: createCollectionCursors({
+				bus,
+				documents,
+				store,
+			}),
 		});
 
 		const result = await tool.handler(
@@ -1793,14 +2054,14 @@ describe("maket_html — measures the page as readers see it", () => {
 		expect(body).toContain("⛔ overflow");
 		expect(body).toContain("# target: late-block");
 		expect(body).not.toContain("# target: margin-block");
-		store.close();
+		await store.close();
 	});
 
 	it("keeps checking a page without state or collection as authored", async () => {
-		const { store, documents, layout, check } = checkFixture();
+		const { store, documents, layout, check } = await checkFixture();
 		const html = '<div data-id="a">{{ not.state }}</div>';
-		store.saveDoc(makeDoc("plain", html));
-		documents.loadAll();
+		await store.saveDoc(makeDoc("plain", html));
+		await documents.loadAll();
 
 		const { body } = await check("plain");
 
@@ -1808,6 +2069,6 @@ describe("maket_html — measures the page as readers see it", () => {
 		expect(body).toBe(
 			"Measured the authored HTML: the page has no document state or collection.\n✓ Layout OK",
 		);
-		store.close();
+		await store.close();
 	});
 });

@@ -29,14 +29,14 @@ export interface StatePagesUpdate {
 }
 
 export interface DocumentRenderer {
-	render(doc: Document, options?: DocumentRenderOptions): Document;
+	render(doc: Document, options?: DocumentRenderOptions): Promise<Document>;
 	/** `render` once every list flow the document needs is measured. */
 	renderSettled(
 		doc: Document,
 		options?: DocumentRenderOptions,
 	): Promise<Document>;
-	stateView(doc: Document): DocumentStateClientView | null;
-	statePages(doc: Document, paths: string[]): StatePagesUpdate;
+	stateView(doc: Document): Promise<DocumentStateClientView | null>;
+	statePages(doc: Document, paths: string[]): Promise<StatePagesUpdate>;
 }
 
 export interface DocumentRendererDeps {
@@ -51,11 +51,11 @@ export function createDocumentRenderer(
 ): DocumentRenderer {
 	const renderer: DocumentRenderer = {
 		async renderSettled(doc, options = {}) {
-			renderer.render(doc, options);
+			await renderer.render(doc, options);
 			await deps.pageFlow?.settle();
-			return renderer.render(doc, options);
+			return await renderer.render(doc, options);
 		},
-		render(doc, options = {}) {
+		async render(doc, options = {}) {
 			const structuredWorkspace =
 				options.structuredWorkspace ??
 				(doc.meta.structuredWorkspace?.role === "collection"
@@ -65,31 +65,31 @@ export function createDocumentRenderer(
 						}
 					: undefined);
 			if (structuredWorkspace) {
-				return deps.structuredWorkspaces.renderCollection(
+				return await deps.structuredWorkspaces.renderCollection(
 					structuredWorkspace.workspaceId,
 					structuredWorkspace.collectionId,
 				);
 			}
 			switch (doc.dataModel) {
 				case "state":
-					return deps.stateRenderer.render(doc);
+					return await deps.stateRenderer.render(doc);
 				case "collection":
 					return options.collection
-						? deps.collectionRenderer.render(doc, options.collection)
+						? await deps.collectionRenderer.render(doc, options.collection)
 						: doc;
 				default:
 					return doc;
 			}
 		},
-		stateView(doc) {
+		async stateView(doc) {
 			return doc.dataModel === "state"
-				? deps.stateRenderer.clientView(doc)
+				? await deps.stateRenderer.clientView(doc)
 				: null;
 		},
-		statePages(doc, paths) {
+		async statePages(doc, paths) {
 			const ownership = doc.meta.structuredWorkspace;
 			if (ownership?.role === "collection") {
-				const { pages } = deps.structuredWorkspaces.renderCollection(
+				const { pages } = await deps.structuredWorkspaces.renderCollection(
 					ownership.workspaceId,
 					ownership.collectionId,
 				);
@@ -104,7 +104,7 @@ export function createDocumentRenderer(
 				};
 			}
 			if (doc.dataModel !== "state") return { pages: [] };
-			const rendered = deps.stateRenderer.renderPages(doc, paths);
+			const rendered = await deps.stateRenderer.renderPages(doc, paths);
 			return rendered.flowed
 				? {
 						pages: rendered.pages,
@@ -121,12 +121,12 @@ export function createDocumentRenderer(
 export type SettlingDocumentRenderer = Pick<DocumentRenderer, "render"> &
 	Partial<Pick<DocumentRenderer, "renderSettled">>;
 
-export function renderDocumentSettled(
+export async function renderDocumentSettled(
 	renderer: SettlingDocumentRenderer,
 	doc: Document,
 	options?: DocumentRenderOptions,
 ): Promise<Document> {
 	return renderer.renderSettled
 		? renderer.renderSettled(doc, options)
-		: Promise.resolve(renderer.render(doc, options));
+		: Promise.resolve(await renderer.render(doc, options));
 }

@@ -21,39 +21,48 @@ export interface Documents {
 	/** Populate the in-memory registry from the store (idempotent), without
 	 * the Structured Workspace item documents: those are loaded on demand by
 	 * resolveOrLoad and resolveById, and stay cached once loaded. */
-	loadAll(): void;
+	loadAll(): Promise<void>;
 	/** Lookup by name. Returns null if unknown. No fallback to store. */
 	resolve(name: string): Document | null;
 	/** Lookup, falling back to the store on a miss and caching the hit. */
-	resolveOrLoad(name: string): Document | null;
+	resolveOrLoad(name: string): Promise<Document | null>;
 	/** Whether a new or renamed document may not take `name`: a document
 	 * bears it, or a Structured Workspace item reserves it for the document
 	 * that will render it, opened or not. */
-	nameTaken(name: string): boolean;
+	nameTaken(name: string): Promise<boolean>;
 	/** Lookup by stable id, loading and caching the document on a miss. */
-	resolveById(id: string): Document | null;
+	resolveById(id: string): Promise<Document | null>;
 	/** Persist the cached instance to the store. No-op if the doc is not cached. */
-	persist(name: string): void;
+	persist(name: string): Promise<void>;
 	/** Delete from store + cache. Structured Workspace ownership is protected. */
-	delete(name: string, opts?: { allowStructuredWorkspace?: boolean }): boolean;
+	delete(
+		name: string,
+		opts?: { allowStructuredWorkspace?: boolean },
+	): Promise<boolean>;
 	/**
 	 * Pin a cached document to the top of document lists. Each pin is stamped
 	 * strictly after every existing pin; an already pinned document keeps its
 	 * place. Returns null when the document is not cached.
 	 */
-	pin(name: string): Document | null;
+	pin(name: string): Promise<Document | null>;
 	/** Remove a cached document's pin. Returns null when the document is not cached. */
-	unpin(name: string): Document | null;
+	unpin(name: string): Promise<Document | null>;
 	/** Rename while preserving the stable document identity and related state. */
-	rename(name: string, newName: string): void;
+	rename(name: string, newName: string): Promise<void>;
 	/** Atomically move every cached document in one category subtree. */
 	moveCategory(
 		source: string,
 		destination: string,
-	): { moved: Document[]; lockedDocName?: string; ownedDocName?: string };
+	): Promise<{
+		moved: Document[];
+		lockedDocName?: string;
+		ownedDocName?: string;
+	}>;
 	/** Summaries of every cached document; Structured Workspace documents,
 	 * item documents included, only when asked (the linked reader). */
-	list(options?: { includeWorkspaceDocuments?: boolean }): DocSummary[];
+	list(options?: {
+		includeWorkspaceDocuments?: boolean;
+	}): Promise<DocSummary[]>;
 	/** Raw access to the backing map. */
 	all(): Map<string, Document>;
 	/**
@@ -62,9 +71,9 @@ export interface Documents {
 	 */
 	lightView(doc: Document | null, focusPage?: number): Document | null;
 	/** Resolve a doc's charte CSS (empty string if none, or on store failure). */
-	charteCss(doc: Document | null): string;
+	charteCss(doc: Document | null): Promise<string>;
 	/** Resolve a doc's persistent charte (null if none, missing, or unreadable). */
-	charte(doc: Document | null): Charte | null;
+	charte(doc: Document | null): Promise<Charte | null>;
 }
 
 export interface DocumentsDeps {
@@ -95,12 +104,16 @@ function collectionBindings(
 		.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-function moveDocumentCategory(
+async function moveDocumentCategory(
 	cache: Map<string, Document>,
 	store: Store,
 	source: string,
 	destination: string,
-): { moved: Document[]; lockedDocName?: string; ownedDocName?: string } {
+): Promise<{
+	moved: Document[];
+	lockedDocName?: string;
+	ownedDocName?: string;
+}> {
 	const affected = [...cache.values()].filter(
 		(doc) => doc.category === source || doc.category.startsWith(`${source}/`),
 	);
@@ -114,7 +127,7 @@ function moveDocumentCategory(
 		doc.category = `${destination}${suffix}`;
 	}
 	try {
-		store.saveDocs(affected);
+		await store.saveDocs(affected);
 	} catch (error) {
 		for (const [index, doc] of affected.entries()) {
 			doc.category = previousCategories[index] ?? doc.category;
@@ -124,13 +137,13 @@ function moveDocumentCategory(
 	return { moved: affected };
 }
 
-function deleteDocument(
+async function deleteDocument(
 	cache: Map<string, Document>,
 	store: Store,
 	name: string,
 	allowStructuredWorkspace = false,
-): boolean {
-	const document = cache.get(name) ?? store.loadOne(name);
+): Promise<boolean> {
+	const document = cache.get(name) ?? (await store.loadOne(name));
 	if (
 		document &&
 		!allowStructuredWorkspace &&
@@ -138,23 +151,23 @@ function deleteDocument(
 	) {
 		return false;
 	}
-	store.deleteDoc(name);
+	await store.deleteDoc(name);
 	cache.delete(name);
 	return true;
 }
 
-function listDocumentSummaries(
+async function listDocumentSummaries(
 	cache: Map<string, Document>,
 	store: Store,
 	includeWorkspaceDocuments = false,
-): DocSummary[] {
-	const timestamps = store.listTimestamps();
+): Promise<DocSummary[]> {
+	const timestamps = await store.listTimestamps();
 	const charteCache = new Map<string, string | undefined>();
-	const resolveCharteColor = (name: string | undefined) => {
+	const resolveCharteColor = async (name: string | undefined) => {
 		if (!name) return undefined;
 		if (charteCache.has(name)) return charteCache.get(name);
 		try {
-			const charte = store.loadCharte(name);
+			const charte = await store.loadCharte(name);
 			const colors = charte?.tokens?.color;
 			const color =
 				colors?.primary ??
@@ -167,12 +180,11 @@ function listDocumentSummaries(
 			return undefined;
 		}
 	};
-	return [...cache.values()]
-		.filter(
-			(document) =>
-				includeWorkspaceDocuments || !isStructuredWorkspaceOwned(document),
-		)
-		.map((document) => ({
+	const summaries: DocSummary[] = [];
+	for (const document of [...cache.values()]) {
+		if (!includeWorkspaceDocuments && isStructuredWorkspaceOwned(document))
+			continue;
+		summaries.push({
 			id: document.id,
 			name: document.name,
 			category: document.category || "general",
@@ -189,11 +201,13 @@ function listDocumentSummaries(
 			collectionBindings: collectionBindings(document.pages),
 			locked: document.meta?.locked === true,
 			updatedAt: timestamps.get(document.name),
-			charteColor: resolveCharteColor(document.meta?.charte),
+			charteColor: await resolveCharteColor(document.meta?.charte),
 			emailDraftUrl: document.meta?.emailDraftUrl,
 			emailDraftRole: document.meta?.emailDraftRole,
 			...(document.pinnedAt ? { pinnedAt: document.pinnedAt } : {}),
-		}));
+		});
+	}
+	return summaries;
 }
 
 function nextPinTimestamp(cache: Map<string, Document>): string {
@@ -205,17 +219,17 @@ function nextPinTimestamp(cache: Map<string, Document>): string {
 	return new Date(Math.max(Date.now(), latest + 1)).toISOString();
 }
 
-function setDocumentPin(
+async function setDocumentPin(
 	cache: Map<string, Document>,
 	store: Store,
 	name: string,
 	pinned: boolean,
-): Document | null {
+): Promise<Document | null> {
 	const document = cache.get(name);
 	if (!document) return null;
 	if (pinned === Boolean(document.pinnedAt)) return document;
 	const pinnedAt = pinned ? nextPinTimestamp(cache) : null;
-	store.setDocumentPin(name, pinnedAt);
+	await store.setDocumentPin(name, pinnedAt);
 	document.pinnedAt = pinnedAt;
 	return document;
 }
@@ -224,8 +238,8 @@ export function createDocuments({ store }: DocumentsDeps): Documents {
 	const cache = new Map<string, Document>();
 
 	return {
-		loadAll() {
-			for (const d of store.loadAll({ withoutItemDocuments: true })) {
+		async loadAll() {
+			for (const d of await store.loadAll({ withoutItemDocuments: true })) {
 				normalizeCanvas(d.canvas);
 				cache.set(d.name, d);
 			}
@@ -233,68 +247,77 @@ export function createDocuments({ store }: DocumentsDeps): Documents {
 		resolve(name) {
 			return cache.get(name) ?? null;
 		},
-		resolveOrLoad(name) {
+		async resolveOrLoad(name) {
 			const cached = cache.get(name);
 			if (cached) return cached;
-			const loaded = store.loadOne(name);
+			const loaded = await store.loadOne(name);
+			const raced = cache.get(name);
+			if (raced) return raced;
 			if (loaded) {
 				normalizeCanvas(loaded.canvas);
 				cache.set(loaded.name, loaded);
 			}
 			return loaded ?? null;
 		},
-		nameTaken(name) {
+		async nameTaken(name) {
 			return (
 				cache.has(name) ||
-				store.loadStructuredWorkspaceItemByDocumentName(name) !== null
+				(await store.loadStructuredWorkspaceItemByDocumentName(name)) !== null
 			);
 		},
-		resolveById(id) {
+		async resolveById(id) {
 			const cached = [...cache.values()].find((doc) => doc.id === id);
 			if (cached) return cached;
-			const loaded = store.loadById(id);
+			const loaded = await store.loadById(id);
+			const raced = loaded ? cache.get(loaded.name) : undefined;
+			if (raced?.id === id) return raced;
 			if (loaded) {
 				normalizeCanvas(loaded.canvas);
 				cache.set(loaded.name, loaded);
 			}
 			return loaded ?? null;
 		},
-		persist(name) {
+		async persist(name) {
 			const d = cache.get(name);
 			if (!d) return;
 			normalizeDocumentDataModel(d);
 			try {
 				for (const page of d.pages) {
-					validateStateTemplateUpdate(d, store, page);
+					await validateStateTemplateUpdate(d, store, page);
 				}
-				store.saveDoc(d);
+				await store.saveDoc(d);
 			} catch (error) {
-				restoreCachedDocument(cache, store, name);
+				await restoreCachedDocument(cache, store, name);
 				throw error;
 			}
 		},
-		pin(name) {
-			return setDocumentPin(cache, store, name, true);
+		async pin(name) {
+			return await setDocumentPin(cache, store, name, true);
 		},
-		unpin(name) {
-			return setDocumentPin(cache, store, name, false);
+		async unpin(name) {
+			return await setDocumentPin(cache, store, name, false);
 		},
-		delete(name, opts) {
-			return deleteDocument(cache, store, name, opts?.allowStructuredWorkspace);
+		async delete(name, opts) {
+			return await deleteDocument(
+				cache,
+				store,
+				name,
+				opts?.allowStructuredWorkspace,
+			);
 		},
-		rename(name, newName) {
+		async rename(name, newName) {
 			const d = cache.get(name);
 			if (!d) return;
-			store.renameDoc(name, newName);
+			await store.renameDoc(name, newName);
 			cache.delete(name);
 			d.name = newName;
 			cache.set(newName, d);
 		},
-		moveCategory(source, destination) {
-			return moveDocumentCategory(cache, store, source, destination);
+		async moveCategory(source, destination) {
+			return await moveDocumentCategory(cache, store, source, destination);
 		},
-		list(options) {
-			return listDocumentSummaries(
+		async list(options) {
+			return await listDocumentSummaries(
 				cache,
 				store,
 				options?.includeWorkspaceDocuments,
@@ -315,10 +338,10 @@ export function createDocuments({ store }: DocumentsDeps): Documents {
 				activePage: focus,
 			};
 		},
-		charteCss(doc) {
+		async charteCss(doc) {
 			if (!doc?.meta?.charte) return "";
 			try {
-				const charte = store.loadCharte(doc.meta.charte);
+				const charte = await store.loadCharte(doc.meta.charte);
 				if (!charte) return "";
 				const fontImport = charteFontImport(charte);
 				const css = charteToCSS(charte);
@@ -327,10 +350,10 @@ export function createDocuments({ store }: DocumentsDeps): Documents {
 				return "";
 			}
 		},
-		charte(doc) {
+		async charte(doc) {
 			if (!doc?.meta?.charte) return null;
 			try {
-				return store.loadCharte(doc.meta.charte);
+				return await store.loadCharte(doc.meta.charte);
 			} catch {
 				return null;
 			}
@@ -342,12 +365,12 @@ function isStructuredWorkspaceOwned(document: Document): boolean {
 	return Boolean(document.meta.structuredWorkspace);
 }
 
-function restoreCachedDocument(
+async function restoreCachedDocument(
 	cache: Map<string, Document>,
 	store: Store,
 	name: string,
-): void {
-	const stored = store.loadOne(name);
+): Promise<void> {
+	const stored = await store.loadOne(name);
 	if (!stored) {
 		cache.delete(name);
 		return;

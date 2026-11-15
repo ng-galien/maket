@@ -97,16 +97,17 @@ async function buildWithItemDocuments(
 	deps: BundleExportServiceDeps,
 	options: BundleExportOptions = {},
 ): Promise<BundleExportResult> {
-	const materialized = deps.structuredWorkspaces?.materializeItemDocuments(
-		options.names,
-	) ?? { held: [], leftOut: [] };
+	const materialized =
+		(await deps.structuredWorkspaces?.materializeItemDocuments(
+			options.names,
+		)) ?? { held: [], leftOut: [] };
 	try {
 		const result = await buildBundle(deps, options);
 		return result.ok
 			? { ...result, itemsLeftOut: materialized.leftOut }
 			: result;
 	} finally {
-		deps.structuredWorkspaces?.releaseItemDocuments(materialized.held);
+		await deps.structuredWorkspaces?.releaseItemDocuments(materialized.held);
 	}
 }
 
@@ -119,7 +120,8 @@ async function buildBundle(
 	const names = options.names ?? [...deps.documents.all().keys()];
 	if (
 		names.length === 0 &&
-		portableStructuredWorkspaces([], deps.structuredWorkspaces).length === 0
+		(await portableStructuredWorkspaces([], deps.structuredWorkspaces))
+			.length === 0
 	) {
 		return {
 			ok: false,
@@ -131,7 +133,7 @@ async function buildBundle(
 	const documents: Document[] = [];
 	const missing: string[] = [];
 	for (const name of names) {
-		const document = deps.documents.resolveOrLoad(name);
+		const document = await deps.documents.resolveOrLoad(name);
 		if (document) documents.push(document);
 		else missing.push(name);
 	}
@@ -143,7 +145,7 @@ async function buildBundle(
 		};
 	}
 
-	const structuredWorkspaces = portableStructuredWorkspaces(
+	const structuredWorkspaces = await portableStructuredWorkspaces(
 		documents,
 		deps.structuredWorkspaces,
 	);
@@ -158,14 +160,14 @@ async function buildBundle(
 				: portableDocument(deps.documentRenderer, document),
 		),
 	);
-	const chartes = loadReferencedChartes(portableDocuments, deps.store);
-	const collections = deps.collections.referencedBy(portableDocuments);
-	const documentStates = currentDocumentStateSnapshots(
+	const chartes = await loadReferencedChartes(portableDocuments, deps.store);
+	const collections = await deps.collections.referencedBy(portableDocuments);
+	const documentStates = await currentDocumentStateSnapshots(
 		portableDocuments,
 		deps.store,
 		deps.stateRenderSlots,
 	);
-	const annotations = portableAnnotations(documents, deps.store);
+	const annotations = await portableAnnotations(documents, deps.store);
 	const { assets, missing: missingAssets } =
 		options.includeAssets === false
 			? { assets: [], missing: [] }
@@ -204,31 +206,35 @@ async function buildBundle(
 	};
 }
 
-function portableStructuredWorkspaces(
+async function portableStructuredWorkspaces(
 	documents: Document[],
 	service?: Pick<StructuredWorkspaces, "list" | "portableItems">,
-): BundleStructuredWorkspaceSnapshot[] {
+): Promise<BundleStructuredWorkspaceSnapshot[]> {
 	if (!service) return [];
 	const selectedIds = new Set(documents.map(({ id }) => id));
-	return service.list().flatMap((workspace) =>
-		portableWorkspaceSnapshot(workspace, documents, {
-			selectedIds,
-			items: () => service.portableItems(workspace.id),
-		}),
-	);
+	const snapshots: BundleStructuredWorkspaceSnapshot[] = [];
+	for (const workspace of await service.list()) {
+		snapshots.push(
+			...(await portableWorkspaceSnapshot(workspace, documents, {
+				selectedIds,
+				items: async () => await service.portableItems(workspace.id),
+			})),
+		);
+	}
+	return snapshots;
 }
 
 /** The snapshot of a workspace whose templates the export holds: its
  * definition, every item row (with the bundled document of the item when
  * the export holds it) and the page provenance of its documents. */
-function portableWorkspaceSnapshot(
+async function portableWorkspaceSnapshot(
 	workspace: StructuredWorkspaceDefinition,
 	documents: Document[],
 	selection: {
 		selectedIds: ReadonlySet<string>;
-		items: () => BundleStructuredWorkspaceItem[];
+		items: () => Promise<BundleStructuredWorkspaceItem[]>;
 	},
-): BundleStructuredWorkspaceSnapshot[] {
+): Promise<BundleStructuredWorkspaceSnapshot[]> {
 	const { selectedIds } = selection;
 	const templateIds = new Set<string>();
 	for (const collection of Object.values(
@@ -242,13 +248,12 @@ function portableWorkspaceSnapshot(
 		}
 	}
 	if (![...templateIds].every((id) => selectedIds.has(id))) return [];
-	const items: BundleStructuredWorkspaceItem[] = selection
-		.items()
-		.map(({ documentId, ...item }) =>
+	const items: BundleStructuredWorkspaceItem[] = (await selection.items()).map(
+		({ documentId, ...item }) =>
 			documentId !== undefined && selectedIds.has(documentId)
 				? { ...item, documentId }
 				: item,
-		);
+	);
 	const collectionDocuments = collectionDocumentReferences(
 		workspace.id,
 		documents,
@@ -309,12 +314,12 @@ async function portableDocument(
 	};
 }
 
-function portableAnnotations(
+async function portableAnnotations(
 	docs: Document[],
 	store: Store,
-): BundleAnnotationSnapshot[] {
+): Promise<BundleAnnotationSnapshot[]> {
 	const documentIds = new Map(docs.map((doc) => [doc.name, doc.id]));
-	return store.loadAnnotations().flatMap((annotation) => {
+	return (await store.loadAnnotations()).flatMap((annotation) => {
 		const documentId = annotation.docName
 			? documentIds.get(annotation.docName)
 			: undefined;
@@ -340,7 +345,10 @@ function portableAnnotations(
 	});
 }
 
-function loadReferencedChartes(docs: Document[], store: Store): Charte[] {
+async function loadReferencedChartes(
+	docs: Document[],
+	store: Store,
+): Promise<Charte[]> {
 	const names = new Set<string>();
 	for (const doc of docs) {
 		if (doc.meta?.charte) names.add(doc.meta.charte);
@@ -348,46 +356,49 @@ function loadReferencedChartes(docs: Document[], store: Store): Charte[] {
 	const chartes: Charte[] = [];
 	for (const name of names) {
 		try {
-			const charte = store.loadCharte(name);
+			const charte = await store.loadCharte(name);
 			if (charte) chartes.push(charte);
 		} catch {}
 	}
 	return chartes;
 }
 
-function currentDocumentStateSnapshots(
+async function currentDocumentStateSnapshots(
 	docs: Document[],
 	store: Store,
 	slots?: Pick<StateRenderSlots, "forDocument">,
-): BundleDocumentStateSnapshot[] {
-	return docs.flatMap((doc) => {
-		if (doc.dataModel !== "state") return [];
-		const current = store.loadCurrentDocumentState(doc.id);
+): Promise<BundleDocumentStateSnapshot[]> {
+	const snapshots: BundleDocumentStateSnapshot[] = [];
+	for (const doc of docs) {
+		if (doc.dataModel !== "state") continue;
+		const current = await store.loadCurrentDocumentState(doc.id);
 		if (!current) {
 			throw new Error(`Document "${doc.name}" has no current state snapshot.`);
 		}
-		const retention = store.loadDocumentState(doc.id)?.retention ?? null;
-		const renderedSlots = slots ? frozenRenderSlots(doc, current, slots) : {};
-		return [
-			{
-				documentId: doc.id,
-				schema: current.schema,
-				data: current.data,
-				...(retention !== null ? { retention } : {}),
-				...(Object.keys(renderedSlots).length > 0 ? { renderedSlots } : {}),
-			},
-		];
-	});
+		const retention =
+			(await store.loadDocumentState(doc.id))?.retention ?? null;
+		const renderedSlots = slots
+			? await frozenRenderSlots(doc, current, slots)
+			: {};
+		snapshots.push({
+			documentId: doc.id,
+			schema: current.schema,
+			data: current.data,
+			...(retention !== null ? { retention } : {}),
+			...(Object.keys(renderedSlots).length > 0 ? { renderedSlots } : {}),
+		});
+	}
+	return snapshots;
 }
 
 /** The HTML every render slot of the document shows now, keyed by the
  * pointer of its source, so the static reader shows it without drawing. */
-function frozenRenderSlots(
+async function frozenRenderSlots(
 	doc: Document,
 	current: DocumentStateRevision,
 	slots: Pick<StateRenderSlots, "forDocument">,
-): Record<string, string> {
-	const draw = slots.forDocument(doc);
+): Promise<Record<string, string>> {
+	const draw = await slots.forDocument(doc);
 	const frozen: Record<string, string> = {};
 	for (const page of doc.pages) {
 		if (!page.html) continue;

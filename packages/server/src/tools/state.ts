@@ -144,7 +144,7 @@ async function handleStateTool(
 	}
 	try {
 		if (isMutation(parsed.data.action)) {
-			const doc = documents.resolveOrLoad(parsed.data.doc);
+			const doc = await documents.resolveOrLoad(parsed.data.doc);
 			if (doc) {
 				const locked = lockGuard(doc);
 				if (locked) return locked;
@@ -182,7 +182,7 @@ async function runStateAction(
 		case "init": {
 			const schema = requiredSchema(args);
 			const data = requiredData(args);
-			const state = mutations.initialize(args.doc, schema, data);
+			const state = await mutations.initialize(args.doc, schema, data);
 			return text(
 				`State attached to "${args.doc}" at revision ${state.current.revision}.`,
 				{
@@ -194,7 +194,7 @@ async function runStateAction(
 			);
 		}
 		case "get": {
-			const state = states.get(args.doc);
+			const state = await states.get(args.doc);
 			if (!state) return text(`Document "${args.doc}" has no state.`, true);
 			return json(
 				{
@@ -227,11 +227,11 @@ async function runStateAction(
 			);
 		}
 		case "validate_schema": {
-			states.validateSchema(args.doc, requiredSchema(args), args.data);
+			await states.validateSchema(args.doc, requiredSchema(args), args.data);
 			return text(`Schema is valid for "${args.doc}".`);
 		}
 		case "change_schema": {
-			const revision = mutations.changeSchema(
+			const revision = await mutations.changeSchema(
 				args.doc,
 				requiredExpectedRevision(args),
 				requiredSchema(args),
@@ -242,7 +242,7 @@ async function runStateAction(
 			);
 		}
 		case "history": {
-			const revisions = states.history(args.doc);
+			const revisions = await states.history(args.doc);
 			return text(
 				revisions
 					.map(
@@ -254,14 +254,14 @@ async function runStateAction(
 		}
 		case "revision": {
 			const number = requiredRevision(args);
-			const revision = states.revision(args.doc, number);
+			const revision = await states.revision(args.doc, number);
 			if (!revision) {
 				return text(`Revision ${number} not found for "${args.doc}".`, true);
 			}
 			return json(revision, { indent: 2 });
 		}
 		case "restore": {
-			const revision = mutations.restore(
+			const revision = await mutations.restore(
 				args.doc,
 				requiredRevision(args),
 				requiredExpectedRevision(args),
@@ -274,7 +274,7 @@ async function runStateAction(
 			if (args.retention === undefined) {
 				throw new Error("retention is required for action=set_retention");
 			}
-			const { state, pruned } = mutations.setRetention(
+			const { state, pruned } = await mutations.setRetention(
 				args.doc,
 				args.retention,
 			);

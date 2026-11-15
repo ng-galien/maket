@@ -18,7 +18,7 @@ const schema = {
 	additionalProperties: false,
 };
 
-function fixture() {
+async function fixture() {
 	const store = createSQLiteStore(":memory:");
 	const bus = createBus();
 	const documents = createDocuments({ store });
@@ -40,14 +40,14 @@ function fixture() {
 		],
 	});
 	documents.all().set(doc.name, doc);
-	documents.persist(doc.name);
+	await documents.persist(doc.name);
 	const states = createDocumentStates({ store, documents, bus });
 	return { store, bus, documents, doc, states };
 }
 
 describe("DocumentStates", () => {
-	it("renders JSON Forms pages and exposes their generated controls to state patches", () => {
-		const { store, documents, doc, states } = fixture();
+	it("renders JSON Forms pages and exposes their generated controls to state patches", async () => {
+		const { store, documents, doc, states } = await fixture();
 		const page = doc.pages[0];
 		if (!page) throw new Error("Fixture page missing.");
 		page.html = undefined;
@@ -60,60 +60,62 @@ describe("DocumentStates", () => {
 				],
 			},
 		};
-		states.initialize("audit", schema, { title: "Audit", done: false });
-		documents.persist(doc.name);
+		await states.initialize("audit", schema, { title: "Audit", done: false });
+		await documents.persist(doc.name);
 
 		const renderer = createStateRenderer({ documentStates: states });
-		const rendered = renderer.render(doc).pages[0]?.html ?? "";
+		const rendered = (await renderer.render(doc)).pages[0]?.html ?? "";
 		expect(rendered).toContain("data-maket-json-forms");
 		expect(rendered).toContain('data-maket-path="/title"');
 		expect(rendered).toContain('value="Audit"');
 
-		const updated = states.patchTerminal("audit", 1, {
+		const updated = await states.patchTerminal("audit", 1, {
 			op: "replace",
 			path: "/title",
 			value: "Ready",
 		});
 		expect(updated.data.title).toBe("Ready");
-		expect(renderer.render(doc).pages[0]?.html).toContain('value="Ready"');
-		store.close();
+		expect((await renderer.render(doc)).pages[0]?.html).toContain(
+			'value="Ready"',
+		);
+		await store.close();
 	});
 
-	it("rejects an incompatible binding before attaching or changing state", () => {
-		const { store, doc, states } = fixture();
+	it("rejects an incompatible binding before attaching or changing state", async () => {
+		const { store, doc, states } = await fixture();
 		const page = doc.pages[0];
 		if (!page) throw new Error("Fixture page missing.");
 		page.html =
 			'<label><input type="checkbox" data-maket-bind="state.title">Title</label>';
 
-		expect(() =>
+		await expect(
 			states.initialize("audit", schema, { title: "Audit", done: false }),
-		).toThrow(/requires a boolean/);
+		).rejects.toThrow(/requires a boolean/);
 		expect(doc.dataModel).toBe("static");
-		expect(store.loadDocumentState(doc.id)).toBeNull();
+		expect(await store.loadDocumentState(doc.id)).toBeNull();
 
 		page.html =
 			'<label><input type="checkbox" data-maket-bind="state.done">Done</label>';
-		states.initialize("audit", schema, { title: "Audit", done: false });
+		await states.initialize("audit", schema, { title: "Audit", done: false });
 		const incompatibleSchema = {
 			...schema,
 			properties: { ...schema.properties, done: { type: "string" } },
 		};
-		expect(() =>
+		await expect(
 			states.changeSchema("audit", 1, incompatibleSchema, {
 				title: "Audit",
 				done: "no",
 			}),
-		).toThrow(/requires a boolean/);
-		expect(states.get("audit")?.current).toMatchObject({
+		).rejects.toThrow(/requires a boolean/);
+		expect((await states.get("audit"))?.current).toMatchObject({
 			revision: 1,
 			data: { done: false },
 		});
-		store.close();
+		await store.close();
 	});
 
-	it("rejects an invalid binding in an empty Mustache loop before attaching state", () => {
-		const { store, doc, states } = fixture();
+	it("rejects an invalid binding in an empty Mustache loop before attaching state", async () => {
+		const { store, doc, states } = await fixture();
 		const page = doc.pages[0];
 		if (!page) throw new Error("Fixture page missing.");
 		page.html =
@@ -131,16 +133,16 @@ describe("DocumentStates", () => {
 			},
 		};
 
-		expect(() => states.initialize("audit", listSchema, { items: [] })).toThrow(
-			/requires a boolean/,
-		);
+		await expect(
+			states.initialize("audit", listSchema, { items: [] }),
+		).rejects.toThrow(/requires a boolean/);
 		expect(doc.dataModel).toBe("static");
-		expect(store.loadDocumentState(doc.id)).toBeNull();
-		store.close();
+		expect(await store.loadDocumentState(doc.id)).toBeNull();
+		await store.close();
 	});
 
-	it("rejects select option drift during schema changes atomically", () => {
-		const { store, doc, states } = fixture();
+	it("rejects select option drift during schema changes atomically", async () => {
+		const { store, doc, states } = await fixture();
 		const page = doc.pages[0];
 		if (!page) throw new Error("Fixture page missing.");
 		page.html =
@@ -155,7 +157,7 @@ describe("DocumentStates", () => {
 			required: ["title", "done", "status"],
 			additionalProperties: false,
 		};
-		states.initialize("audit", selectSchema, {
+		await states.initialize("audit", selectSchema, {
 			title: "Audit",
 			done: false,
 			status: "todo",
@@ -168,75 +170,75 @@ describe("DocumentStates", () => {
 				status: { type: "string", enum: ["todo"] },
 			},
 		};
-		expect(() =>
+		await expect(
 			states.changeSchema("audit", 1, incompatibleSchema, {
 				title: "Audit",
 				done: false,
 				status: "todo",
 			}),
-		).toThrow(/non-enum option value "done"/);
-		expect(states.get("audit")?.current).toMatchObject({
+		).rejects.toThrow(/non-enum option value "done"/);
+		expect((await states.get("audit"))?.current).toMatchObject({
 			revision: 1,
 			data: { status: "todo" },
 		});
-		store.close();
+		await store.close();
 	});
 
-	it("stores immutable snapshots and restores as a new revision", () => {
-		const { store, bus, doc, states } = fixture();
+	it("stores immutable snapshots and restores as a new revision", async () => {
+		const { store, bus, doc, states } = await fixture();
 		const changed = vi.fn();
 		const toast = vi.fn();
 		bus.on("document-state:changed", changed);
 		bus.on("toast", toast);
 
-		const initial = states.initialize("audit", schema, {
+		const initial = await states.initialize("audit", schema, {
 			title: "Opening audit",
 			done: false,
 		});
 		expect(initial.current.revision).toBe(1);
 		expect(doc.dataModel).toBe("state");
 		expect(
-			createStateRenderer({ documentStates: states }).render(doc).pages[0]
-				?.html,
+			(await createStateRenderer({ documentStates: states }).render(doc))
+				.pages[0]?.html,
 		).toBe("<h1>Opening audit</h1>");
 
-		const second = states.update("audit", 1, {
+		const second = await states.update("audit", 1, {
 			title: "Opening audit",
 			done: true,
 		});
 		expect(second.revision).toBe(2);
-		const restored = states.restore("audit", 1, 2);
+		const restored = await states.restore("audit", 1, 2);
 		expect(restored).toMatchObject({
 			revision: 3,
 			data: { title: "Opening audit", done: false },
 		});
 		expect(
-			states.history("audit").map((revision) => revision.revision),
+			(await states.history("audit")).map((revision) => revision.revision),
 		).toEqual([3, 2, 1]);
-		expect(states.revision("audit", 2)?.data).toEqual({
+		expect((await states.revision("audit", 2))?.data).toEqual({
 			title: "Opening audit",
 			done: true,
 		});
 		expect(changed).toHaveBeenCalledTimes(3);
 		expect(toast).not.toHaveBeenCalled();
-		expect(store.loadOne("audit")?.dataModel).toBe("state");
-		expect(() =>
+		expect((await store.loadOne("audit"))?.dataModel).toBe("state");
+		await expect(
 			states.update("audit", 2, { title: "stale", done: true }),
-		).toThrow(/expected 2, current 3/);
-		store.close();
+		).rejects.toThrow(/expected 2, current 3/);
+		await store.close();
 	});
 
-	it("versions schema changes and restores schema plus data together", () => {
-		const { store, bus, doc, states } = fixture();
+	it("versions schema changes and restores schema plus data together", async () => {
+		const { store, bus, doc, states } = await fixture();
 		const changed = vi.fn();
 		bus.on("document-state:changed", changed);
 		const page = doc.pages[0];
 		if (!page) throw new Error("Fixture page missing.");
 		page.html =
 			'<h1>{{ state.title }}</h1><p>{{ state.priority }}</p><button type="button" data-maket-bind="state.done">Edit</button>';
-		states.initialize("audit", schema, { title: "Audit", done: false });
+		await states.initialize("audit", schema, { title: "Audit", done: false });
 
-		const patched = states.patch("audit", 1, [
+		const patched = await states.patch("audit", 1, [
 			{ op: "replace", path: "/done", value: true },
 		]);
 		expect(patched).toMatchObject({ revision: 2, data: { done: true } });
@@ -252,18 +254,18 @@ describe("DocumentStates", () => {
 			},
 			required: [...schema.required, "priority"],
 		};
-		expect(() => states.validateSchema("audit", nextSchema)).toThrow(
+		await expect(states.validateSchema("audit", nextSchema)).rejects.toThrow(
 			/priority/,
 		);
-		states.validateSchema("audit", nextSchema, {
+		await states.validateSchema("audit", nextSchema, {
 			title: "Audit",
 			done: true,
 			priority: 2,
 		});
-		expect(() => states.changeSchema("audit", 2, nextSchema)).toThrow(
+		await expect(states.changeSchema("audit", 2, nextSchema)).rejects.toThrow(
 			/priority/,
 		);
-		const changedSchema = states.changeSchema("audit", 2, nextSchema, {
+		const changedSchema = await states.changeSchema("audit", 2, nextSchema, {
 			title: "Audit prioritized",
 			done: true,
 			priority: 2,
@@ -273,30 +275,30 @@ describe("DocumentStates", () => {
 			schema: nextSchema,
 			data: { title: "Audit prioritized", done: true, priority: 2 },
 		});
-		expect(states.get("audit")?.definition.schema).toEqual(nextSchema);
+		expect((await states.get("audit"))?.definition.schema).toEqual(nextSchema);
 		expect(
-			createStateRenderer({ documentStates: states }).render(doc).pages[0]
-				?.html,
+			(await createStateRenderer({ documentStates: states }).render(doc))
+				.pages[0]?.html,
 		).toContain('data-maket-path="/done" data-maket-type="boolean"');
-		expect(states.revision("audit", 1)?.schema).toEqual(schema);
-		expect(states.history("audit")).toHaveLength(3);
-		expect(() =>
+		expect((await states.revision("audit", 1))?.schema).toEqual(schema);
+		expect(await states.history("audit")).toHaveLength(3);
+		await expect(
 			states.changeSchema("audit", 2, schema, {
 				title: "Stale",
 				done: false,
 			}),
-		).toThrow(/expected 2, current 3/);
+		).rejects.toThrow(/expected 2, current 3/);
 
-		const restored = states.restore("audit", 1, 3);
+		const restored = await states.restore("audit", 1, 3);
 		expect(restored).toMatchObject({
 			revision: 4,
 			schema,
 			data: { title: "Audit", done: false },
 		});
-		expect(states.get("audit")?.definition.schema).toEqual(schema);
+		expect((await states.get("audit"))?.definition.schema).toEqual(schema);
 		expect(
-			createStateRenderer({ documentStates: states }).render(doc).pages[0]
-				?.html,
+			(await createStateRenderer({ documentStates: states }).render(doc))
+				.pages[0]?.html,
 		).toContain('data-maket-path="/done" data-maket-type="boolean"');
 		expect(changed).toHaveBeenLastCalledWith(
 			expect.objectContaining({
@@ -305,11 +307,11 @@ describe("DocumentStates", () => {
 				schemaChanged: true,
 			}),
 		);
-		store.close();
+		await store.close();
 	});
 
-	it("projects only pages whose state dependencies intersect a patch", () => {
-		const { store, doc, states } = fixture();
+	it("projects only pages whose state dependencies intersect a patch", async () => {
+		const { store, doc, states } = await fixture();
 		doc.pages.push(
 			{
 				id: "done-page",
@@ -319,140 +321,143 @@ describe("DocumentStates", () => {
 			},
 			{ id: "static-page", name: "Static", elements: [], html: "Always" },
 		);
-		states.initialize("audit", schema, { title: "Audit", done: false });
+		await states.initialize("audit", schema, { title: "Audit", done: false });
 		const renderer = createStateRenderer({ documentStates: states });
 
-		expect(renderer.renderPages(doc, ["/done"]).pages).toEqual([
+		expect((await renderer.renderPages(doc, ["/done"])).pages).toEqual([
 			expect.objectContaining({
 				index: 1,
 				html: expect.stringContaining('data-maket-path="/done"'),
 			}),
 		]);
-		expect(renderer.renderPages(doc, ["/title"]).pages).toEqual([
+		expect((await renderer.renderPages(doc, ["/title"])).pages).toEqual([
 			{ index: 0, html: "<h1>Audit</h1>" },
 		]);
-		store.close();
+		await store.close();
 	});
 
-	it("falls back to a full page projection when a patch removes a binding", () => {
-		const { store, bus, states } = fixture();
+	it("falls back to a full page projection when a patch removes a binding", async () => {
+		const { store, bus, states } = await fixture();
 		const changed = vi.fn();
 		bus.on("document-state:changed", changed);
-		states.initialize(
+		await states.initialize(
 			"audit",
 			{ ...schema, required: ["done"] },
 			{ title: "Temporary", done: false },
 		);
 
-		states.patch("audit", 1, [{ op: "remove", path: "/title" }]);
+		await states.patch("audit", 1, [{ op: "remove", path: "/title" }]);
 
 		expect(changed).toHaveBeenLastCalledWith(
 			expect.objectContaining({ revision: 2, paths: [""] }),
 		);
-		store.close();
+		await store.close();
 	});
 
-	it("rejects invalid data and keeps collection documents separate", () => {
-		const { store, bus, documents, states } = fixture();
-		expect(() =>
+	it("rejects invalid data and keeps collection documents separate", async () => {
+		const { store, bus, documents, states } = await fixture();
+		await expect(
 			states.initialize("audit", schema, { title: "Incomplete" }),
-		).toThrow(/done/);
+		).rejects.toThrow(/done/);
 
 		const collections = createCollections({ store, documents, bus });
-		collections.create("clients", {
+		await collections.create("clients", {
 			type: "object",
 			properties: { name: { type: "string" } },
 		});
-		collections.bindPage("audit", 0, "clients");
-		expect(() =>
+		await collections.bindPage("audit", 0, "clients");
+		await expect(
 			states.initialize("audit", schema, { title: "Audit", done: false }),
-		).toThrow(/collection data model/);
-		store.close();
+		).rejects.toThrow(/collection data model/);
+		await store.close();
 	});
 
-	it("rejects an unsafe template before attaching state", () => {
-		const { store, doc, states } = fixture();
+	it("rejects an unsafe template before attaching state", async () => {
+		const { store, doc, states } = await fixture();
 		const page = doc.pages[0];
 		if (!page) throw new Error("Fixture page missing.");
 		page.html = "{{#state.items}}{{{label}}}{{/state.items}}";
 
-		expect(() =>
+		await expect(
 			states.initialize("audit", schema, {
 				title: "Audit",
 				done: false,
 			}),
-		).toThrow(/escaped values/);
+		).rejects.toThrow(/escaped values/);
 		expect(doc.dataModel).toBe("static");
-		expect(store.loadDocumentState(doc.id)).toBeNull();
-		store.close();
+		expect(await store.loadDocumentState(doc.id)).toBeNull();
+		await store.close();
 	});
 
-	it("prevents collection bindings after state initialization", () => {
-		const { store, bus, documents, states } = fixture();
-		states.initialize("audit", schema, { title: "Audit", done: false });
+	it("prevents collection bindings after state initialization", async () => {
+		const { store, bus, documents, states } = await fixture();
+		await states.initialize("audit", schema, { title: "Audit", done: false });
 		const collections = createCollections({ store, documents, bus });
-		collections.create("clients", {
+		await collections.create("clients", {
 			type: "object",
 			properties: { name: { type: "string" } },
 		});
-		expect(() => collections.bindPage("audit", 0, "clients")).toThrow(
+		await expect(collections.bindPage("audit", 0, "clients")).rejects.toThrow(
 			/state-backed/,
 		);
-		store.close();
+		await store.close();
 	});
 });
 
 describe("DocumentStates live edits", () => {
-	it("accepts a live edit of a value bound to a textarea", () => {
-		const { store, doc, states } = fixture();
+	it("accepts a live edit of a value bound to a textarea", async () => {
+		const { store, doc, states } = await fixture();
 		const page = doc.pages[0];
 		if (!page) throw new Error("Fixture page missing.");
 		page.html =
 			'<textarea data-id="note" data-maket-bind="state.title"></textarea>';
-		states.initialize("audit", schema, { title: "First line", done: false });
+		await states.initialize("audit", schema, {
+			title: "First line",
+			done: false,
+		});
 		const renderer = createStateRenderer({ documentStates: states });
-		expect(renderer.render(doc).pages[0]?.html).toContain(
+		expect((await renderer.render(doc)).pages[0]?.html).toContain(
 			'data-maket-path="/title" data-maket-type="string">First line</textarea>',
 		);
 
-		const updated = states.patchTerminal("audit", 1, {
+		const updated = await states.patchTerminal("audit", 1, {
 			op: "replace",
 			path: "/title",
 			value: "First line\nSecond line",
 		});
 
 		expect(updated.data.title).toBe("First line\nSecond line");
-		expect(renderer.render(doc).pages[0]?.html).toContain(
+		expect((await renderer.render(doc)).pages[0]?.html).toContain(
 			">First line\nSecond line</textarea>",
 		);
-		store.close();
+		await store.close();
 	});
 
-	it("accepts the value a bound action button declares and refuses a button whose value does not fit", () => {
-		const { store, doc, states } = fixture();
+	it("accepts the value a bound action button declares and refuses a button whose value does not fit", async () => {
+		const { store, doc, states } = await fixture();
 		const page = doc.pages[0];
 		if (!page) throw new Error("Fixture page missing.");
 		page.html =
 			'<button type="button" data-maket-action="set" data-maket-bind="state.done" data-maket-value="maybe">Done</button>';
-		expect(() =>
+		await expect(
 			states.initialize("audit", schema, { title: "Audit", done: false }),
-		).toThrow(/not a valid boolean value/);
+		).rejects.toThrow(/not a valid boolean value/);
 
 		page.html =
 			'<button type="button" data-maket-action="set" data-maket-bind="state.done" data-maket-value="true">Done</button>';
-		states.initialize("audit", schema, { title: "Audit", done: false });
-		const updated = states.patchTerminal("audit", 1, {
+		await states.initialize("audit", schema, { title: "Audit", done: false });
+		const updated = await states.patchTerminal("audit", 1, {
 			op: "replace",
 			path: "/done",
 			value: true,
 		});
 
 		expect(updated.data.done).toBe(true);
-		store.close();
+		await store.close();
 	});
 
-	it("re-renders a select whose options come from a state list when the list changes", () => {
-		const { store, doc, states } = fixture();
+	it("re-renders a select whose options come from a state list when the list changes", async () => {
+		const { store, doc, states } = await fixture();
 		const page = doc.pages[0];
 		if (!page) throw new Error("Fixture page missing.");
 		page.html =
@@ -465,29 +470,29 @@ describe("DocumentStates live edits", () => {
 			},
 			required: ["agent", "agents"],
 		};
-		states.initialize("audit", listSchema, {
+		await states.initialize("audit", listSchema, {
 			agent: "builder",
 			agents: ["builder"],
 		});
 		const renderer = createStateRenderer({ documentStates: states });
 
-		states.patch("audit", 1, [
+		await states.patch("audit", 1, [
 			{ op: "add", path: "/agents/-", value: "reviewer" },
 		]);
-		expect(renderer.renderPages(doc, ["/agents/1"]).pages[0]?.html).toContain(
-			'<option value="reviewer">reviewer</option>',
-		);
-		const updated = states.patchTerminal("audit", 2, {
+		expect(
+			(await renderer.renderPages(doc, ["/agents/1"])).pages[0]?.html,
+		).toContain('<option value="reviewer">reviewer</option>');
+		const updated = await states.patchTerminal("audit", 2, {
 			op: "replace",
 			path: "/agent",
 			value: "reviewer",
 		});
 
 		expect(updated.data.agent).toBe("reviewer");
-		expect(renderer.render(doc).pages[0]?.html).toContain(
+		expect((await renderer.render(doc)).pages[0]?.html).toContain(
 			'<option value="reviewer" selected>reviewer</option>',
 		);
-		store.close();
+		await store.close();
 	});
 });
 
@@ -509,19 +514,19 @@ describe("DocumentStates render slots", () => {
 		},
 	};
 
-	function slotFixture() {
-		const context = fixture();
+	async function slotFixture() {
+		const context = await fixture();
 		const page = context.doc.pages[0];
 		if (!page) throw new Error("Fixture page missing.");
 		page.html =
 			'<div data-maket-render="mermaid" data-maket-from="state.flow"></div>{{#state.steps}}<h2>{{name}}</h2><figure data-maket-render="mermaid" data-maket-from="flow"></figure>{{/state.steps}}';
-		context.documents.persist(context.doc.name);
+		await context.documents.persist(context.doc.name);
 		return context;
 	}
 
-	it("draws the slot of the document and one diagram per list element", () => {
-		const { store, documents, doc, states } = slotFixture();
-		states.initialize("audit", flowSchema, {
+	it("draws the slot of the document and one diagram per list element", async () => {
+		const { store, documents, doc, states } = await slotFixture();
+		await states.initialize("audit", flowSchema, {
 			flow: "flowchart LR\n  Draft --> Review",
 			steps: [
 				{ name: "One", flow: "flowchart LR\n  A1 --> B1" },
@@ -532,53 +537,55 @@ describe("DocumentStates render slots", () => {
 			documentStates: states,
 			stateRenderSlots: createStateRenderSlots({ documents }),
 		});
-		const html = renderer.render(doc).pages[0]?.html ?? "";
+		const html = (await renderer.render(doc)).pages[0]?.html ?? "";
 		expect(html.match(/<svg/g)).toHaveLength(3);
 		expect(html).toMatch(
 			/<div data-maket-render="mermaid" data-maket-from="state.flow"><svg[\s\S]*Review[\s\S]*<\/svg><\/div>/,
 		);
 		expect(html).toMatch(/<figure[^>]*><svg[\s\S]*A2[\s\S]*<\/svg><\/figure>/);
 
-		states.patch("audit", 1, [
+		await states.patch("audit", 1, [
 			{
 				op: "replace",
 				path: "/flow",
 				value: "flowchart LR\n  Draft --> Signed",
 			},
 		]);
-		const changed = renderer.render(doc).pages[0]?.html ?? "";
+		const changed = (await renderer.render(doc)).pages[0]?.html ?? "";
 		expect(changed).toContain("Signed");
 		expect(changed).not.toContain("Review");
-		store.close();
+		await store.close();
 	});
 
-	it("refuses a source Mermaid cannot draw at init, update and patch, naming the path, and writes nothing", () => {
-		const { store, states } = slotFixture();
-		expect(() =>
+	it("refuses a source Mermaid cannot draw at init, update and patch, naming the path, and writes nothing", async () => {
+		const { store, states } = await slotFixture();
+		await expect(
 			states.initialize("audit", flowSchema, { flow: "not a diagram" }),
-		).toThrow(
+		).rejects.toThrow(
 			/^State value \/flow \(format maket-mermaid\) is not a Mermaid diagram Maket can draw: Invalid mermaid header: "not a diagram"\..* Fix: write a Mermaid source/,
 		);
-		expect(states.get("audit")).toBeNull();
+		expect(await states.get("audit")).toBeNull();
 
-		states.initialize("audit", flowSchema, { flow: "flowchart LR\n  A --> B" });
-		expect(() =>
+		await states.initialize("audit", flowSchema, {
+			flow: "flowchart LR\n  A --> B",
+		});
+		await expect(
 			states.update("audit", 1, {
 				flow: "flowchart LR\n  A --> B",
 				steps: [{ name: "x", flow: "flowchart LR\n  style A fill:#f00" }],
 			}),
-		).toThrow(
+		).rejects.toThrow(
 			/State value \/steps\/0\/flow \(format maket-mermaid\) is not a Mermaid diagram Maket can draw: Mermaid styling directives are not supported\./,
 		);
-		expect(() =>
+		await expect(
 			states.patch("audit", 1, [
 				{ op: "replace", path: "/flow", value: "sequence nope" },
 			]),
-		).toThrow(/State value \/flow .*Fix:/);
-		expect(states.get("audit")?.current.revision).toBe(1);
-		expect(states.get("audit")?.current.data).toEqual({
+		).rejects.toThrow(/State value \/flow .*Fix:/);
+		expect((await states.get("audit"))?.current.revision).toBe(1);
+		expect((await states.get("audit"))?.current.data).toEqual({
 			flow: "flowchart LR\n  A --> B",
 		});
-		store.close();
+		await store.close();
 	});
 });

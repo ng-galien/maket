@@ -253,24 +253,29 @@ async function handleMaketDocTool(rawArgs: unknown, deps: MaketDocToolDeps) {
 	const args = MaketDocSchema.parse(rawArgs);
 	switch (args.action) {
 		case "new":
-			return runNew(args, deps.pageComposition);
+			return await runNew(args, deps.pageComposition);
 		case "list":
-			return runList(deps.documents);
+			return await runList(deps.documents);
 		case "lookup":
-			return runLookup(args, deps.documents, deps.store);
+			return await runLookup(args, deps.documents, deps.store);
 		case "link":
-			return runLink(args, deps.documents, deps.config);
+			return await runLink(args, deps.documents, deps.config);
 		case "delete":
-			return runDelete(args, deps.documents, deps.bus);
+			return await runDelete(args, deps.documents, deps.bus);
 		case "duplicate":
-			return runDuplicate(args, deps.documents, deps.bus);
+			return await runDuplicate(args, deps.documents, deps.bus);
 		case "rename":
-			return runRename(args, deps.documents, deps.bus);
+			return await runRename(args, deps.documents, deps.bus);
 		case "meta":
-			return runMeta(args, deps.documents, deps.bus);
+			return await runMeta(args, deps.documents, deps.bus);
 		case "pin":
 		case "unpin":
-			return runPin(args, deps.documents, deps.bus, args.action === "pin");
+			return await runPin(
+				args,
+				deps.documents,
+				deps.bus,
+				args.action === "pin",
+			);
 		case "export":
 			return runExport(args, deps.config, deps.bundleExportService);
 		case "import":
@@ -280,7 +285,7 @@ async function handleMaketDocTool(rawArgs: unknown, deps: MaketDocToolDeps) {
 
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
 // MCP tool action `runNew`: edge adapter over services/store/bus, not domain ownership.
-function runNew(args: Args, pageComposition: PageComposition) {
+async function runNew(args: Args, pageComposition: PageComposition) {
 	if (!args.doc) return text("doc is required for action=new", true);
 	const fmt = args.format || "A3";
 	const orient = args.orientation || "portrait";
@@ -289,7 +294,7 @@ function runNew(args: Args, pageComposition: PageComposition) {
 	if (fmt !== "AUTO" && args.width !== undefined)
 		return text("width is only supported with AUTO format.", true);
 	const { w, h } = computeCanvasDims(fmt, orient, args.width);
-	const created = pageComposition.createDocument({
+	const created = await pageComposition.createDocument({
 		name: args.doc,
 		category: args.category || "general",
 		canvas: {
@@ -324,8 +329,8 @@ function runNew(args: Args, pageComposition: PageComposition) {
 
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
 // MCP tool action `runList`: edge adapter over services/store/bus, not domain ownership.
-function runList(documents: Documents) {
-	const list = documents.list();
+async function runList(documents: Documents) {
+	const list = await documents.list();
 	if (!list.length) return text("No documents.");
 	const pinned = pinnedDocuments(list);
 	const others = list.filter((document) => !document.pinnedAt);
@@ -361,10 +366,15 @@ function documentLine(document: ListedDocument): string {
 
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
 // MCP tool action `runPin`: edge adapter over the documents service and the propagation event.
-function runPin(args: Args, documents: Documents, bus: Bus, pinned: boolean) {
+async function runPin(
+	args: Args,
+	documents: Documents,
+	bus: Bus,
+	pinned: boolean,
+) {
 	const action = pinned ? "pin" : "unpin";
 	if (!args.doc) return text(`doc is required for action=${action}`, true);
-	const d = documents.resolveOrLoad(args.doc);
+	const d = await documents.resolveOrLoad(args.doc);
 	if (!d) return text(`Document "${args.doc}" not found`, true);
 	if (
 		d.meta.structuredWorkspace &&
@@ -380,9 +390,11 @@ function runPin(args: Args, documents: Documents, bus: Bus, pinned: boolean) {
 			pinned ? `"${d.name}" is already pinned` : `"${d.name}" is not pinned`,
 		);
 	}
-	const updated = pinned ? documents.pin(d.name) : documents.unpin(d.name);
+	const updated = pinned
+		? await documents.pin(d.name)
+		: await documents.unpin(d.name);
 	if (!updated) return text(`Document "${args.doc}" not found`, true);
-	bus.emit("document:pinned", {
+	await bus.emit("document:pinned", {
 		docName: updated.name,
 		pinnedAt: updated.pinnedAt,
 	});
@@ -396,20 +408,21 @@ function runPin(args: Args, documents: Documents, bus: Bus, pinned: boolean) {
 
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
 // MCP tool action `runLookup`: read-only edge adapter over documents and store, not domain ownership.
-function runLookup(args: Args, documents: Documents, store: Store) {
+async function runLookup(args: Args, documents: Documents, store: Store) {
 	if (!args.doc) return text("doc is required for action=lookup", true);
-	const timestamps = store.listTimestamps();
-	const doc = documents.resolveOrLoad(args.doc);
+	const timestamps = await store.listTimestamps();
+	const doc = await documents.resolveOrLoad(args.doc);
 	if (!doc) {
-		const near = nearDocumentNames(
-			args.doc,
-			[...timestamps.keys()].filter((name) => {
-				const candidate = documents.resolve(name);
-				return candidate
-					? !isStructuredWorkspaceItem(candidate)
-					: store.loadStructuredWorkspaceItemByDocumentName(name) === null;
-			}),
-		);
+		const listed: string[] = [];
+		for (const name of timestamps.keys()) {
+			const candidate = documents.resolve(name);
+			const shown = candidate
+				? !isStructuredWorkspaceItem(candidate)
+				: (await store.loadStructuredWorkspaceItemByDocumentName(name)) ===
+					null;
+			if (shown) listed.push(name);
+		}
+		const near = nearDocumentNames(args.doc, listed);
 		return text(
 			near.length
 				? `Document "${args.doc}" not found. Near matches: ${near.map((name) => `"${name}"`).join(", ")}.`
@@ -428,7 +441,7 @@ function runLookup(args: Args, documents: Documents, store: Store) {
 		dataModel: doc.dataModel,
 		stateRevision:
 			doc.dataModel === "state"
-				? (store.loadCurrentDocumentState(doc.id)?.revision ?? null)
+				? ((await store.loadCurrentDocumentState(doc.id))?.revision ?? null)
 				: null,
 		...(doc.meta.responsive === undefined
 			? {}
@@ -485,9 +498,9 @@ function editDistance(left: string, right: string): number {
 	return previous[right.length] ?? 0;
 }
 
-function runLink(args: Args, documents: Documents, config: Config) {
+async function runLink(args: Args, documents: Documents, config: Config) {
 	if (!args.doc) return text("doc is required for action=link", true);
-	const doc = documents.resolveOrLoad(args.doc);
+	const doc = await documents.resolveOrLoad(args.doc);
 	if (!doc) return text(`Document "${args.doc}" not found`, true);
 	return json({
 		documentId: doc.id,
@@ -495,7 +508,7 @@ function runLink(args: Args, documents: Documents, config: Config) {
 	});
 }
 
-type ListedDocument = ReturnType<Documents["list"]>[number];
+type ListedDocument = Awaited<ReturnType<Documents["list"]>>[number];
 
 interface DocumentCategoryNode {
 	segment: string;
@@ -556,7 +569,7 @@ function documentCategoryCount(node: DocumentCategoryNode): number {
 
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
 // MCP tool action `runDelete`: edge adapter over services/store/bus, not domain ownership.
-function runDelete(args: Args, documents: Documents, bus: Bus) {
+async function runDelete(args: Args, documents: Documents, bus: Bus) {
 	if (!args.doc) return text("doc is required for action=delete", true);
 	const all = documents.all();
 	const d = all.get(args.doc);
@@ -566,9 +579,9 @@ function runDelete(args: Args, documents: Documents, bus: Bus) {
 	if (locked) return locked;
 	const structuredWorkspaceGuard = structuredWorkspaceDocumentGuard(d);
 	if (structuredWorkspaceGuard) return structuredWorkspaceGuard;
-	documents.delete(args.doc);
-	bus.emit("document:deleted", { docName: args.doc });
-	bus.emit("toast", {
+	await documents.delete(args.doc);
+	await bus.emit("document:deleted", { docName: args.doc });
+	await bus.emit("toast", {
 		key: "toast_document_deleted",
 		params: { doc: String(args.doc) },
 		level: "info",
@@ -590,10 +603,10 @@ function structuredWorkspaceDocumentGuard(d: Document) {
 
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
 // MCP tool action `runDuplicate`: edge adapter over services/store/bus, not domain ownership.
-function runDuplicate(args: Args, documents: Documents, bus: Bus) {
+async function runDuplicate(args: Args, documents: Documents, bus: Bus) {
 	if (!args.doc) return text("doc is required for action=duplicate", true);
 	if (!args.name) return text("name is required for action=duplicate", true);
-	const sourceDoc = documents.resolveOrLoad(args.doc);
+	const sourceDoc = await documents.resolveOrLoad(args.doc);
 	if (!sourceDoc) return text(`Document "${args.doc}" not found`, true);
 	if (sourceDoc.dataModel === "state") {
 		return text(
@@ -601,7 +614,7 @@ function runDuplicate(args: Args, documents: Documents, bus: Bus) {
 			true,
 		);
 	}
-	if (documents.nameTaken(args.name))
+	if (await documents.nameTaken(args.name))
 		return text(`Document "${args.name}" already exists`, true);
 	const cloneData = structuredClone({
 		name: args.name,
@@ -621,12 +634,12 @@ function runDuplicate(args: Args, documents: Documents, bus: Bus) {
 	}
 	const clone = createDocument(cloneData);
 	documents.all().set(clone.name, clone);
-	documents.persist(clone.name);
+	await documents.persist(clone.name);
 	const cloneCharte = clone.meta?.charte
 		? ` [charte: ${clone.meta.charte}]`
 		: "";
-	bus.emit("document:created", { docName: clone.name });
-	bus.emit("toast", {
+	await bus.emit("document:created", { docName: clone.name });
+	await bus.emit("toast", {
 		key: "toast_document_cloned",
 		params: { doc: String(args.doc), clone: clone.name },
 		level: "success",
@@ -639,9 +652,9 @@ function runDuplicate(args: Args, documents: Documents, bus: Bus) {
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
 // MCP metadata dispatch is an edge adapter over document ownership, persistence,
 // and the server-authored propagation event.
-function runMeta(args: Args, documents: Documents, bus: Bus) {
+async function runMeta(args: Args, documents: Documents, bus: Bus) {
 	if (!args.doc) return text("doc is required for action=meta", true);
-	const d = documents.resolveOrLoad(args.doc);
+	const d = await documents.resolveOrLoad(args.doc);
 	if (!d) return text(`Document "${args.doc}" not found`, true);
 	if (
 		!canUpdateDocumentMetadata(d, {
@@ -668,8 +681,8 @@ function runMeta(args: Args, documents: Documents, bus: Bus) {
 		d.meta.rating = Math.max(0, Math.min(5, Number(args.rating) || 0));
 	if (args.category != null) d.category = normalizeCategoryPath(args.category);
 	if (args.charte != null) d.meta.charte = args.charte || undefined;
-	documents.persist(d.name);
-	bus.emit("meta:updated", { docName: d.name });
+	await documents.persist(d.name);
+	await bus.emit("meta:updated", { docName: d.name });
 	return text(
 		`Meta updated: category=${d.category}, rating=${d.meta.rating || 0}/5, charte=${d.meta.charte || "none"}, designNotes=${(d.meta.designNotes || "").length}c, teamNotes=${(d.meta.teamNotes || "").length}c`,
 	);
@@ -677,10 +690,10 @@ function runMeta(args: Args, documents: Documents, bus: Bus) {
 
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
 // MCP tool action `runRename`: edge adapter over services/store/bus, not domain ownership.
-function runRename(args: Args, documents: Documents, bus: Bus) {
+async function runRename(args: Args, documents: Documents, bus: Bus) {
 	if (!args.doc) return text("doc is required for action=rename", true);
 	if (!args.name) return text("name is required for action=rename", true);
-	const d = documents.resolveOrLoad(args.doc);
+	const d = await documents.resolveOrLoad(args.doc);
 	if (!d) return text(`Document "${args.doc}" not found`, true);
 	if (d.meta.structuredWorkspace) {
 		return text(
@@ -690,12 +703,12 @@ function runRename(args: Args, documents: Documents, bus: Bus) {
 	}
 	const locked = lockGuard(d);
 	if (locked) return locked;
-	if (documents.nameTaken(args.name))
+	if (await documents.nameTaken(args.name))
 		return text(`Document "${args.name}" already exists`, true);
 	const oldName = d.name;
-	documents.rename(oldName, args.name);
-	bus.emit("document:renamed", { oldName, docName: args.name });
-	bus.emit("toast", {
+	await documents.rename(oldName, args.name);
+	await bus.emit("document:renamed", { oldName, docName: args.name });
+	await bus.emit("toast", {
 		key: "toast_document_renamed",
 		params: { from: oldName, to: String(args.name) },
 		level: "success",
@@ -788,7 +801,7 @@ async function runImport(
 
 	let imported: BundleImportResult;
 	try {
-		imported = bundleImportService.restore(bundle);
+		imported = await bundleImportService.restore(bundle);
 	} catch (e) {
 		const msg = e instanceof Error ? e.message : String(e);
 		return text(`Could not import bundle: ${msg}`, true);

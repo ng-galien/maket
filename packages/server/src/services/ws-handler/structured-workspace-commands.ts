@@ -2,18 +2,18 @@ import type { WorkspaceCommand } from "@maket/shared";
 import { isItemSourceError } from "../item-sources/item-source-error.js";
 import type { WsHandlerContext } from "./context.js";
 
-export function handleRenameStructuredWorkspace(
+export async function handleRenameStructuredWorkspace(
 	ctx: WsHandlerContext,
 	msg: Extract<WorkspaceCommand, { type: "rename_structured_workspace" }>,
-): void {
+): Promise<void> {
 	try {
-		ctx.structuredWorkspaces.rename(
+		await ctx.structuredWorkspaces.rename(
 			msg.workspaceId,
 			msg.newName,
 			msg.expectedRevision,
 		);
 	} catch (error) {
-		ctx.bus.emit("toast", {
+		await ctx.bus.emit("toast", {
 			key: "toast_detail",
 			params: {
 				detail: error instanceof Error ? error.message : String(error),
@@ -30,31 +30,26 @@ export async function handleStructuredCollectionQuery(
 	msg: Extract<WorkspaceCommand, { type: "structured_collection_query" }>,
 ): Promise<void> {
 	try {
-		const prepared = ctx.itemWindows.prepare?.(
-			msg.workspaceId,
-			msg.collectionId,
-			{
-				...(msg.text === undefined ? {} : { text: msg.text }),
-				...(msg.filters === undefined ? {} : { filters: msg.filters }),
-				...(msg.cursor === undefined ? {} : { cursor: msg.cursor }),
-			},
-		);
-		if (prepared) await prepared;
-		ctx.itemWindows.query(msg.workspaceId, msg.collectionId, {
+		await ctx.itemWindows.prepare?.(msg.workspaceId, msg.collectionId, {
+			...(msg.text === undefined ? {} : { text: msg.text }),
+			...(msg.filters === undefined ? {} : { filters: msg.filters }),
+			...(msg.cursor === undefined ? {} : { cursor: msg.cursor }),
+		});
+		await ctx.itemWindows.query(msg.workspaceId, msg.collectionId, {
 			...(msg.text === undefined ? {} : { text: msg.text }),
 			...(msg.filters === undefined ? {} : { filters: msg.filters }),
 			...(msg.cursor === undefined ? {} : { cursor: msg.cursor }),
 		});
 	} catch (error) {
 		if (isItemSourceError(error)) {
-			ctx.bus.emit("toast", {
+			await ctx.bus.emit("toast", {
 				key: "toast_structured_query_refused",
 				params: { code: error.code, detail: error.message },
 				level: "error",
 			});
 			return;
 		}
-		ctx.bus.emit("toast", {
+		await ctx.bus.emit("toast", {
 			key: "toast_detail",
 			params: {
 				detail: error instanceof Error ? error.message : String(error),
@@ -64,14 +59,14 @@ export async function handleStructuredCollectionQuery(
 	}
 }
 
-export function handleDeleteStructuredWorkspace(
+export async function handleDeleteStructuredWorkspace(
 	ctx: WsHandlerContext,
 	msg: Extract<WorkspaceCommand, { type: "delete_structured_workspace" }>,
-): void {
+): Promise<void> {
 	try {
-		ctx.structuredWorkspaces.delete(msg.workspaceId);
+		await ctx.structuredWorkspaces.delete(msg.workspaceId);
 	} catch (error) {
-		ctx.bus.emit("toast", {
+		await ctx.bus.emit("toast", {
 			key: "toast_detail",
 			params: {
 				detail: error instanceof Error ? error.message : String(error),

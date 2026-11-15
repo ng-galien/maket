@@ -48,7 +48,7 @@ async function setup() {
 		itemSources,
 		itemWindows: createItemWindows({ bus, store, itemSources }),
 	});
-	const workspace = workspaces.create({
+	const workspace = await workspaces.create({
 		name: "Tracker",
 		dataSchema,
 		representationSchema: {
@@ -80,13 +80,15 @@ async function setup() {
 		workspaces,
 		itemSources,
 		workspace,
-		source: itemSources.sourceFor(workspace.id),
+		source: await itemSources.sourceFor(workspace.id),
 	};
 }
 
-function codeOf(run: () => unknown): string | undefined {
+async function codeOf(
+	run: () => Promise<unknown>,
+): Promise<string | undefined> {
 	try {
-		run();
+		await run();
 	} catch (error) {
 		return isItemSourceError(error) ? error.code : "not an item source error";
 	}
@@ -110,8 +112,8 @@ describe("createLocalItemSource", () => {
 		source = current.source;
 	});
 
-	afterEach(() => {
-		current.store.close();
+	afterEach(async () => {
+		await current.store.close();
 	});
 
 	it("declares what Maket's own storage supports", () => {
@@ -127,8 +129,8 @@ describe("createLocalItemSource", () => {
 		});
 	});
 
-	it("lists a whole short collection in position order, with an exact total and no next cursor", () => {
-		const page = source.list({ collectionId: "items", limit: 10 });
+	it("lists a whole short collection in position order, with an exact total and no next cursor", async () => {
+		const page = await source.list({ collectionId: "items", limit: 10 });
 		expect(page.items.map((item) => item.id)).toEqual([
 			"item-1",
 			"item-2",
@@ -145,15 +147,16 @@ describe("createLocalItemSource", () => {
 		});
 	});
 
-	it("keeps in summaries only the fields the index reads", () => {
-		const [first] = source.list({ collectionId: "items", limit: 1 }).items;
+	it("keeps in summaries only the fields the index reads", async () => {
+		const [first] = (await source.list({ collectionId: "items", limit: 1 }))
+			.items;
 		expect(first?.fields).toEqual({
 			id: "item-1",
 			title: "Alpha",
 			status: "todo",
 			priority: 2,
 		});
-		expect(source.get("item-1")?.data).toEqual({
+		expect((await source.get("item-1"))?.data).toEqual({
 			id: "item-1",
 			title: "Alpha",
 			status: "todo",
@@ -162,8 +165,8 @@ describe("createLocalItemSource", () => {
 		});
 	});
 
-	it("orders like the index: groupOrder first, groups by first appearance, sort inside, missing values last", () => {
-		const page = source.list({
+	it("orders like the index: groupOrder first, groups by first appearance, sort inside, missing values last", async () => {
+		const page = await source.list({
 			collectionId: "items",
 			groupBy: "/status",
 			sort: { field: "/priority", direction: "descending" },
@@ -183,26 +186,33 @@ describe("createLocalItemSource", () => {
 		]);
 	});
 
-	it("sorts in both directions, items without a value last in both, text by case and number value", () => {
-		const titles = (direction: "ascending" | "descending", field: string) =>
-			source
-				.list({ collectionId: "items", sort: { field, direction }, limit: 10 })
-				.items.map((item) => item.fields.title);
-		expect(titles("ascending", "/priority")).toEqual([
+	it("sorts in both directions, items without a value last in both, text by case and number value", async () => {
+		const titles = async (
+			direction: "ascending" | "descending",
+			field: string,
+		) =>
+			(
+				await source.list({
+					collectionId: "items",
+					sort: { field, direction },
+					limit: 10,
+				})
+			).items.map((item) => item.fields.title);
+		expect(await titles("ascending", "/priority")).toEqual([
 			"Echo",
 			"Alpha",
 			"Charlie",
 			"Bravo",
 			"Delta",
 		]);
-		expect(titles("descending", "/priority")).toEqual([
+		expect(await titles("descending", "/priority")).toEqual([
 			"Bravo",
 			"Charlie",
 			"Alpha",
 			"Echo",
 			"Delta",
 		]);
-		current.store.putStructuredWorkspaceItem(
+		await current.store.putStructuredWorkspaceItem(
 			current.workspace.id,
 			"item-1",
 			1,
@@ -211,7 +221,7 @@ describe("createLocalItemSource", () => {
 				status: "todo",
 			},
 		);
-		current.store.putStructuredWorkspaceItem(
+		await current.store.putStructuredWorkspaceItem(
 			current.workspace.id,
 			"item-2",
 			1,
@@ -220,14 +230,14 @@ describe("createLocalItemSource", () => {
 				status: "todo",
 			},
 		);
-		expect(titles("ascending", "/title")).toEqual([
+		expect(await titles("ascending", "/title")).toEqual([
 			"Charlie",
 			"Delta",
 			"Echo",
 			"Item 9",
 			"item 10",
 		]);
-		expect(titles("descending", "/title")).toEqual([
+		expect(await titles("descending", "/title")).toEqual([
 			"item 10",
 			"Item 9",
 			"Echo",
@@ -236,30 +246,37 @@ describe("createLocalItemSource", () => {
 		]);
 	});
 
-	it("searches the text properties of the binding schema, ignoring case, and counts the matches", () => {
-		const page = source.list({ collectionId: "items", text: "HAR", limit: 10 });
+	it("searches the text properties of the binding schema, ignoring case, and counts the matches", async () => {
+		const page = await source.list({
+			collectionId: "items",
+			text: "HAR",
+			limit: 10,
+		});
 		expect(page.items.map((item) => item.fields.title)).toEqual(["Charlie"]);
 		expect(page.total).toBe(1);
 		expect(
-			source
-				.list({ collectionId: "items", text: "ha", limit: 10 })
-				.items.map((item) => item.fields.title),
+			(
+				await source.list({ collectionId: "items", text: "ha", limit: 10 })
+			).items.map((item) => item.fields.title),
 		).toEqual(["Alpha", "Charlie"]);
 		expect(
-			source.list({ collectionId: "items", text: "DOING", limit: 10 }).total,
+			(await source.list({ collectionId: "items", text: "DOING", limit: 10 }))
+				.total,
 		).toBe(1);
 		expect(
-			source.list({ collectionId: "items", text: "100%", limit: 10 }).items,
+			(await source.list({ collectionId: "items", text: "100%", limit: 10 }))
+				.items,
 		).toEqual([]);
 		expect(
-			source.list({ collectionId: "items", text: "Lyon", limit: 10 }).total,
+			(await source.list({ collectionId: "items", text: "Lyon", limit: 10 }))
+				.total,
 		).toBe(0);
 	});
 
 	it("searches the declared searchFields only", async () => {
-		const workspace = current.workspaces.get(current.workspace.id);
+		const workspace = await current.workspaces.get(current.workspace.id);
 		if (!workspace) throw new Error("workspace");
-		current.workspaces.updateDefinition({
+		await current.workspaces.updateDefinition({
 			workspace: workspace.id,
 			expectedRevision: workspace.revision,
 			representationSchema: {
@@ -275,22 +292,24 @@ describe("createLocalItemSource", () => {
 			},
 		});
 		expect(
-			source.list({ collectionId: "items", text: "lyo", limit: 10 }).total,
+			(await source.list({ collectionId: "items", text: "lyo", limit: 10 }))
+				.total,
 		).toBe(5);
 		expect(
-			source.list({ collectionId: "items", text: "Alpha", limit: 10 }).total,
+			(await source.list({ collectionId: "items", text: "Alpha", limit: 10 }))
+				.total,
 		).toBe(0);
 	});
 
-	it("filters with eq and in on the value type, and groups the whole query", () => {
-		const eq = source.list({
+	it("filters with eq and in on the value type, and groups the whole query", async () => {
+		const eq = await source.list({
 			collectionId: "items",
 			filters: [{ field: "/status", op: "eq", value: "todo" }],
 			limit: 10,
 		});
 		expect(eq.items.map((item) => item.id)).toEqual(["item-1", "item-3"]);
 		expect(eq.total).toBe(2);
-		const within = source.list({
+		const within = await source.list({
 			collectionId: "items",
 			filters: [
 				{ field: "/status", op: "in", value: ["todo", "doing"] },
@@ -303,13 +322,13 @@ describe("createLocalItemSource", () => {
 		expect(within.groups).toEqual([{ value: "todo", count: 2 }]);
 		expect(within.total).toBe(2);
 		expect(
-			source
-				.list({
+			(
+				await source.list({
 					collectionId: "items",
 					filters: [{ field: "/priority", op: "eq", value: null }],
 					limit: 10,
 				})
-				.items.map((item) => item.id),
+			).items.map((item) => item.id),
 		).toEqual(["item-4"]);
 	});
 
@@ -320,7 +339,7 @@ describe("createLocalItemSource", () => {
 			sort: { field: "/title", direction: "ascending" as const },
 			limit: 2,
 		};
-		const first = source.list(query);
+		const first = await source.list(query);
 		expect(first.items.map((item) => item.fields.title)).toEqual([
 			"Delta",
 			"Alpha",
@@ -343,12 +362,12 @@ describe("createLocalItemSource", () => {
 			data: { id: "item-7", title: "Zulu", status: "todo" },
 		});
 		await current.workspaces.deleteItem(current.workspace.id, "item-4");
-		const second = source.list({ ...query, cursor: first.next });
+		const second = await source.list({ ...query, cursor: first.next });
 		expect(second.items.map((item) => item.fields.title)).toEqual([
 			"Charlie",
 			"Zulu",
 		]);
-		const third = source.list({ ...query, cursor: second.next });
+		const third = await source.list({ ...query, cursor: second.next });
 		expect(third.items.map((item) => item.fields.title)).toEqual([
 			"Bravo",
 			"Echo",
@@ -356,10 +375,15 @@ describe("createLocalItemSource", () => {
 		expect(third.next).toBeUndefined();
 		expect(third.total).toBe(6);
 		expect(
-			codeOf(() => source.list({ ...query, cursor: "not-a-cursor" })),
+			await codeOf(
+				async () => await source.list({ ...query, cursor: "not-a-cursor" }),
+			),
 		).toBe("query_unsupported");
 		expect(
-			codeOf(() => source.list({ ...query, text: "a", cursor: first.next })),
+			await codeOf(
+				async () =>
+					await source.list({ ...query, text: "a", cursor: first.next }),
+			),
 		).toBe("query_unsupported");
 	});
 
@@ -387,17 +411,17 @@ describe("createLocalItemSource", () => {
 				limit: 5,
 			};
 			const read: string[] = [];
-			let page = source.list(query);
+			let page = await source.list(query);
 			read.push(...page.items.map((item) => item.id));
-			page = source.list({ ...query, cursor: page.next });
+			page = await source.list({ ...query, cursor: page.next });
 			read.push(...page.items.map((item) => item.id));
 			for (const id of [read[1], read[3], read[8]])
 				await current.workspaces.deleteItem(current.workspace.id, id ?? "");
 			while (page.next !== undefined) {
-				page = source.list({ ...query, cursor: page.next });
+				page = await source.list({ ...query, cursor: page.next });
 				read.push(...page.items.map((item) => item.id));
 			}
-			const all = source.list({ ...query, limit: 50 });
+			const all = await source.list({ ...query, limit: 50 });
 			expect(all.total).toBe(17);
 			const unread = all.items
 				.map((item) => item.id)
@@ -408,9 +432,9 @@ describe("createLocalItemSource", () => {
 		},
 	);
 
-	it("answers at most structuredWorkspaceMaxBatch items for a larger batch size", () => {
+	it("answers at most structuredWorkspaceMaxBatch items for a larger batch size", async () => {
 		for (let index = 0; index < 520; index += 1)
-			current.store.addStructuredWorkspaceItem(current.workspace.id, {
+			await current.store.addStructuredWorkspaceItem(current.workspace.id, {
 				id: `bulk-${index}`,
 				collectionId: "items",
 				bindingId: "item",
@@ -418,23 +442,25 @@ describe("createLocalItemSource", () => {
 				documentName: `Bulk ${index}`,
 				data: { title: `Bulk ${index}`, status: "todo" },
 			});
-		const page = source.list({ collectionId: "items", limit: 2000 });
+		const page = await source.list({ collectionId: "items", limit: 2000 });
 		expect(page.items).toHaveLength(500);
 		expect(page.total).toBe(525);
-		const rest = source.list({
+		const rest = await source.list({
 			collectionId: "items",
 			limit: 2000,
 			cursor: page.next,
 		});
 		expect(rest.items).toHaveLength(25);
 		expect(rest.next).toBeUndefined();
-		expect(codeOf(() => source.list({ collectionId: "items", limit: 0 }))).toBe(
-			"query_unsupported",
-		);
+		expect(
+			await codeOf(
+				async () => await source.list({ collectionId: "items", limit: 0 }),
+			),
+		).toBe("query_unsupported");
 	});
 
-	it("gets the current data and revision of an item, null for an unknown id", () => {
-		expect(source.get("item-2")).toEqual({
+	it("gets the current data and revision of an item, null for an unknown id", async () => {
+		expect(await source.get("item-2")).toEqual({
 			id: "item-2",
 			revision: "1",
 			bindingId: "item",
@@ -446,7 +472,7 @@ describe("createLocalItemSource", () => {
 				address: { city: "Lyon" },
 			},
 		});
-		expect(source.get("missing")).toBeNull();
+		expect(await source.get("missing")).toBeNull();
 	});
 
 	it("puts data at the expected revision and refuses a stale one", async () => {
@@ -455,7 +481,7 @@ describe("createLocalItemSource", () => {
 		const data = { title: "Alpha 2", status: "doing", priority: 3 };
 		const updated = await put("item-1", data, "1");
 		expect(updated).toMatchObject({ id: "item-1", revision: "2", data });
-		expect(source.get("item-1")?.revision).toBe("2");
+		expect((await source.get("item-1"))?.revision).toBe("2");
 		const stale = await put("item-1", data, "1").then(
 			() => null,
 			(error: unknown) => error,
@@ -480,9 +506,12 @@ describe("createLocalItemSource", () => {
 		});
 		expect([...current.documents.all().keys()]).toEqual(documentsBefore);
 		expect(current.documents.resolve("Tracker Alpha")).toBeNull();
-		expect(current.store.loadOne("Tracker Alpha")).toBeNull();
+		expect(await current.store.loadOne("Tracker Alpha")).toBeNull();
 		expect(
-			current.store.loadStructuredWorkspaceItem(current.workspace.id, "item-1"),
+			await current.store.loadStructuredWorkspaceItem(
+				current.workspace.id,
+				"item-1",
+			),
 		).toMatchObject({
 			documentName: "Tracker Alpha",
 			revision: 2,
@@ -521,8 +550,8 @@ describe("createLocalItemSource", () => {
 		).toBe("invalid_record");
 	});
 
-	it("keeps an invalid stored record listed with its issues", () => {
-		current.store.putStructuredWorkspaceItem(
+	it("keeps an invalid stored record listed with its issues", async () => {
+		await current.store.putStructuredWorkspaceItem(
 			current.workspace.id,
 			"item-2",
 			1,
@@ -530,7 +559,7 @@ describe("createLocalItemSource", () => {
 				status: "done",
 			},
 		);
-		const page = source.list({ collectionId: "items", limit: 10 });
+		const page = await source.list({ collectionId: "items", limit: 10 });
 		expect(page.total).toBe(5);
 		const bravo = page.items.find((item) => item.id === "item-2");
 		expect(bravo?.fields).toEqual({ status: "done" });
@@ -561,18 +590,22 @@ describe("createLocalItemSource", () => {
 			bindingId: "item",
 			data: { title: "Foxtrot", status: "todo" },
 		});
-		const page = source.list({ collectionId: "items", limit: 10 });
+		const page = await source.list({ collectionId: "items", limit: 10 });
 		expect(page.total).toBe(6);
 		expect(page.items.at(-1)?.id).toBe("item-6");
 		expect(
-			current.store.loadStructuredWorkspaceItem(current.workspace.id, "item-6"),
+			await current.store.loadStructuredWorkspaceItem(
+				current.workspace.id,
+				"item-6",
+			),
 		).toMatchObject({
 			sequence: 6,
 			documentId: "doc-6",
 			documentName: "Tracker Foxtrot",
 		});
 		expect(
-			current.store.loadStructuredWorkspace(current.workspace.id)?.itemCounts,
+			(await current.store.loadStructuredWorkspace(current.workspace.id))
+				?.itemCounts,
 		).toEqual({ items: 6 });
 	});
 
@@ -584,17 +617,17 @@ describe("createLocalItemSource", () => {
 			documentName: "Tracker Élève",
 			data: { id: "item-6", title: "Élève déjà vu", status: "todo" },
 		});
-		const titles = (text: string) =>
-			source
-				.list({ collectionId: "items", text, limit: 10 })
-				.items.map((item) => item.fields.title);
-		expect(titles("eleve")).toEqual(["Élève déjà vu"]);
-		expect(titles("DÉJA")).toEqual(["Élève déjà vu"]);
-		expect(titles("ÉCHO")).toEqual(["Echo"]);
+		const titles = async (text: string) =>
+			(await source.list({ collectionId: "items", text, limit: 10 })).items.map(
+				(item) => item.fields.title,
+			);
+		expect(await titles("eleve")).toEqual(["Élève déjà vu"]);
+		expect(await titles("DÉJA")).toEqual(["Élève déjà vu"]);
+		expect(await titles("ÉCHO")).toEqual(["Echo"]);
 	});
 
 	it("keys the cursor on the never-reused sequence: a new item after deleting the cursor row and every later row is read by that cursor", async () => {
-		const first = source.list({ collectionId: "items", limit: 3 });
+		const first = await source.list({ collectionId: "items", limit: 3 });
 		expect(first.items.map((item) => item.id)).toEqual([
 			"item-1",
 			"item-2",
@@ -610,10 +643,14 @@ describe("createLocalItemSource", () => {
 			data: { id: "a-new", title: "Aaron", status: "todo" },
 		});
 		expect(
-			current.store.loadStructuredWorkspaceItem(current.workspace.id, "a-new")
-				?.sequence,
+			(
+				await current.store.loadStructuredWorkspaceItem(
+					current.workspace.id,
+					"a-new",
+				)
+			)?.sequence,
 		).toBe(6);
-		const rest = source.list({
+		const rest = await source.list({
 			collectionId: "items",
 			limit: 3,
 			cursor: first.next,
@@ -622,15 +659,15 @@ describe("createLocalItemSource", () => {
 		expect(rest.next).toBeUndefined();
 	});
 
-	it("keys the cursor on the sort value then the id under a sort, ties by id", () => {
+	it("keys the cursor on the sort value then the id under a sort, ties by id", async () => {
 		const query = {
 			collectionId: "items",
 			sort: { field: "/status", direction: "ascending" as const },
 			limit: 2,
 		};
-		const first = source.list(query);
-		const second = source.list({ ...query, cursor: first.next });
-		const third = source.list({ ...query, cursor: second.next });
+		const first = await source.list(query);
+		const second = await source.list({ ...query, cursor: first.next });
+		const third = await source.list({ ...query, cursor: second.next });
 		expect(
 			[...first.items, ...second.items, ...third.items].map((item) => item.id),
 		).toEqual(["item-4", "item-2", "item-5", "item-1", "item-3"]);
@@ -642,8 +679,10 @@ describe("createLocalItemSource", () => {
 		expect(await rejectionCode(remove("item-2", "7"))).toBe("stale_revision");
 		await remove("item-2", "1");
 		await remove("item-3");
-		expect(source.get("item-2")).toBeNull();
-		expect(source.list({ collectionId: "items", limit: 10 }).total).toBe(3);
+		expect(await source.get("item-2")).toBeNull();
+		expect(
+			(await source.list({ collectionId: "items", limit: 10 })).total,
+		).toBe(3);
 		expect(await rejectionCode(remove("item-2"))).toBe("unknown_item");
 	});
 
@@ -659,6 +698,8 @@ describe("createLocalItemSource", () => {
 			{ workspaceId: current.workspace.id, scope: "item", itemId: "item-1" },
 		]);
 		await source.close();
-		expect(codeOf(() => source.get("item-1"))).toBe("source_unreachable");
+		expect(await codeOf(async () => await source.get("item-1"))).toBe(
+			"source_unreachable",
+		);
 	});
 });

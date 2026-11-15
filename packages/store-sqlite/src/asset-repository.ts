@@ -1,5 +1,6 @@
 import type { DatabaseSync, StatementSync } from "node:sqlite";
 import type { AssetInput, AssetRepository, AssetRow } from "@maket/store";
+import type { Synchronous } from "./synchronous.js";
 
 const ASSET_UPSERT_SQL = `
   INSERT INTO assets (filename, title, description, category, tags, credit, width, height, orientation, created_at)
@@ -15,7 +16,9 @@ const ASSET_UPSERT_SQL = `
     orientation = coalesce(excluded.orientation, assets.orientation)
 `;
 
-export function createAssetRepository(db: DatabaseSync): AssetRepository {
+export function createAssetRepository(
+	db: DatabaseSync,
+): Synchronous<AssetRepository> {
 	const statements = prepareAssetStatements(db);
 	const saveAsset = (asset: AssetInput) => {
 		const tagsSet = asset.tags !== undefined ? 1 : 0;

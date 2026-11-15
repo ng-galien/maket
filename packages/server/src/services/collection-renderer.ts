@@ -4,7 +4,7 @@ import { renderCollectionDocument } from "../lib/collection-render.js";
 import type { Collections } from "./collections.js";
 
 export interface CollectionRenderer {
-	render(doc: Document, options?: CollectionRenderOptions): Document;
+	render(doc: Document, options?: CollectionRenderOptions): Promise<Document>;
 }
 
 export interface CollectionRendererDeps {
@@ -15,8 +15,8 @@ export function createCollectionRenderer(
 	deps: CollectionRendererDeps,
 ): CollectionRenderer {
 	return {
-		render(doc, options) {
-			const referenced = deps.collections.referencedBy([doc]);
+		async render(doc, options) {
+			const referenced = await deps.collections.referencedBy([doc]);
 			return renderCollectionDocument(
 				doc,
 				new Map(referenced.map((collection) => [collection.name, collection])),

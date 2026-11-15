@@ -28,5 +28,24 @@
         "organizeImports": "on"
       }
     }
-  }
+  },
+  "linter": {
+    "rules": {
+      "nursery": {
+        "noFloatingPromises": "error"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["**", "!packages/server/**", "!packages/store/**", "!packages/store-sqlite/**"],
+      "linter": {
+        "rules": {
+          "nursery": {
+            "noFloatingPromises": "off"
+          }
+        }
+      }
+    }
+  ]
 }

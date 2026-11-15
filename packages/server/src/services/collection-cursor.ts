@@ -49,15 +49,25 @@ export interface CollectionCursors {
 	 * Effective cursor of a page, lazily defaulted to single-row render / first
 	 * row. Returns null when the page has no collection binding.
 	 */
-	resolve(docName: string, pageIndex: number): PageCollectionCursor | null;
+	resolve(
+		docName: string,
+		pageIndex: number,
+	): Promise<PageCollectionCursor | null>;
 	/** Cursor plus row position and label, resolved against the collection. */
-	describe(docName: string, pageIndex: number): CollectionCursorView | null;
+	describe(
+		docName: string,
+		pageIndex: number,
+	): Promise<CollectionCursorView | null>;
 	/**
 	 * Translate a row reference — member id ("member_3") or 1-based row
 	 * number ("3") — into the member id of the page's bound collection.
 	 * Throws when the page is unbound or the reference matches nothing.
 	 */
-	memberIdForRow(docName: string, pageIndex: number, row: string): string;
+	memberIdForRow(
+		docName: string,
+		pageIndex: number,
+		row: string,
+	): Promise<string>;
 	/**
 	 * Move a cursor. Throws when the page is missing, unbound, or the member
 	 * does not exist. Emits `collection-cursor:changed` when the cursor
@@ -67,9 +77,9 @@ export interface CollectionCursors {
 		docName: string,
 		pageIndex: number,
 		patch: CollectionCursorPatch,
-	): PageCollectionCursor;
+	): Promise<PageCollectionCursor>;
 	/** Cursor of every bound page across loaded documents. */
-	snapshot(): PageCollectionCursor[];
+	snapshot(): Promise<PageCollectionCursor[]>;
 	/**
 	 * Re-align stored cursors with the current documents and collections:
 	 * drop cursors of unbound pages, reset cursors whose binding changed
@@ -77,7 +87,10 @@ export interface CollectionCursors {
 	 * `collection-cursor:changed` when anything moved. Wired to bus events
 	 * inside the factory.
 	 */
-	reconcile(): void;
+	reconcile(): Promise<void>;
+	/** Read the stored cursors; every other method reads them first when
+	 * they are not read yet. */
+	load(): Promise<void>;
 }
 
 export interface CollectionCursorsDeps {
@@ -100,16 +113,20 @@ export function createCollectionCursors({
 	documents,
 	store,
 }: CollectionCursorsDeps): CollectionCursors {
-	const cursors = new Map(
-		store
-			.loadAllCollectionCursors()
-			.map((cursor) => [
-				storedCursorKey(cursor.documentId, cursor.pageId),
-				cursor,
-			]),
-	);
+	const cursors = new Map<string, StoredCollectionCursor>();
 	const ctx: CursorContext = { bus, documents, store, cursors };
-	const reconcile = () => reconcileCursors(ctx);
+	let loading: Promise<void> | null = null;
+	const load = () => {
+		loading ??= (async () => {
+			for (const cursor of await store.loadAllCollectionCursors())
+				cursors.set(storedCursorKey(cursor.documentId, cursor.pageId), cursor);
+		})();
+		return loading;
+	};
+	const reconcile = async () => {
+		await load();
+		await reconcileCursors(ctx);
+	};
 	bus.on("collection:saved", reconcile);
 	bus.on("collection:deleted", reconcile);
 	bus.on("document:created", reconcile);
@@ -119,34 +136,50 @@ export function createCollectionCursors({
 	bus.on("document:deleted", reconcile);
 
 	return {
-		resolve: (docName, pageIndex) => resolveCursor(ctx, docName, pageIndex),
-		describe: (docName, pageIndex) => describeCursor(ctx, docName, pageIndex),
-		memberIdForRow: (docName, pageIndex, row) =>
-			memberIdForRow(ctx, docName, pageIndex, row),
-		set: (docName, pageIndex, patch) =>
-			setCursor(ctx, docName, pageIndex, patch),
-		snapshot: () => snapshotCursors(ctx),
+		resolve: async (docName, pageIndex) => {
+			await load();
+			return await resolveCursor(ctx, docName, pageIndex);
+		},
+		describe: async (docName, pageIndex) => {
+			await load();
+			return await describeCursor(ctx, docName, pageIndex);
+		},
+		memberIdForRow: async (docName, pageIndex, row) => {
+			await load();
+			return await memberIdForRow(ctx, docName, pageIndex, row);
+		},
+		set: async (docName, pageIndex, patch) => {
+			await load();
+			return await setCursor(ctx, docName, pageIndex, patch);
+		},
+		snapshot: async () => {
+			await load();
+			return await snapshotCursors(ctx);
+		},
 		reconcile,
+		load,
 	};
 }
 
-function resolveCursor(
+async function resolveCursor(
 	ctx: CursorContext,
 	docName: string,
 	pageIndex: number,
-): PageCollectionCursor | null {
-	const cursor = effectiveCursor(ctx, docName, pageIndex);
-	return cursor ? clampMember(ctx, cursor) : null;
+): Promise<PageCollectionCursor | null> {
+	const cursor = await effectiveCursor(ctx, docName, pageIndex);
+	return cursor ? await clampMember(ctx, cursor) : null;
 }
 
-function describeCursor(
+async function describeCursor(
 	ctx: CursorContext,
 	docName: string,
 	pageIndex: number,
-): CollectionCursorView | null {
-	const cursor = resolveCursor(ctx, docName, pageIndex);
+): Promise<CollectionCursorView | null> {
+	const cursor = await resolveCursor(ctx, docName, pageIndex);
 	if (!cursor) return null;
-	const members = sortedMembers(ctx.store.loadCollection(cursor.collection));
+	const members = sortedMembers(
+		await ctx.store.loadCollection(cursor.collection),
+	);
 	const index = members.findIndex((member) => member.id === cursor.memberId);
 	return {
 		cursor,
@@ -156,13 +189,13 @@ function describeCursor(
 	};
 }
 
-function memberIdForRow(
+async function memberIdForRow(
 	ctx: CursorContext,
 	docName: string,
 	pageIndex: number,
 	row: string,
-): string {
-	const cursor = effectiveCursor(ctx, docName, pageIndex);
+): Promise<string> {
+	const cursor = await effectiveCursor(ctx, docName, pageIndex);
 	if (!cursor) {
 		throw new MessageError(
 			`Page ${pageIndex + 1} of "${docName}" has no data source.`,
@@ -170,7 +203,9 @@ function memberIdForRow(
 			{ page: pageIndex + 1, doc: docName },
 		);
 	}
-	const members = sortedMembers(ctx.store.loadCollection(cursor.collection));
+	const members = sortedMembers(
+		await ctx.store.loadCollection(cursor.collection),
+	);
 	if (members.some((member) => member.id === row)) return row;
 	if (/^\d+$/.test(row)) {
 		const member = members[Number(row) - 1];
@@ -183,13 +218,13 @@ function memberIdForRow(
 	);
 }
 
-function setCursor(
+async function setCursor(
 	ctx: CursorContext,
 	docName: string,
 	pageIndex: number,
 	patch: CollectionCursorPatch,
-): PageCollectionCursor {
-	const doc = ctx.documents.resolveOrLoad(docName);
+): Promise<PageCollectionCursor> {
+	const doc = await ctx.documents.resolveOrLoad(docName);
 	if (!doc)
 		throw new MessageError(
 			`Document "${docName}" not found.`,
@@ -202,7 +237,7 @@ function setCursor(
 			"msg_page_not_found",
 			{ page: pageIndex + 1 },
 		);
-	const current = effectiveCursor(ctx, docName, pageIndex);
+	const current = await effectiveCursor(ctx, docName, pageIndex);
 	if (!current) {
 		throw new MessageError(
 			`Page ${pageIndex + 1} of "${docName}" has no data source.`,
@@ -210,7 +245,7 @@ function setCursor(
 			{ page: pageIndex + 1, doc: docName },
 		);
 	}
-	const next = patchedCursor(ctx, current, patch);
+	const next = await patchedCursor(ctx, current, patch);
 	const moved =
 		next.mode !== current.mode || next.memberId !== current.memberId;
 	const page = doc.pages[pageIndex];
@@ -222,18 +257,20 @@ function setCursor(
 		);
 	const stored = toStoredCursor(next, doc.id, page.id);
 	ctx.cursors.set(storedCursorKey(doc.id, page.id), stored);
-	ctx.store.saveCollectionCursor(stored);
-	if (moved) ctx.bus.emit("collection-cursor:changed", {});
+	await ctx.store.saveCollectionCursor(stored);
+	if (moved) await ctx.bus.emit("collection-cursor:changed", {});
 	return next;
 }
 
-function patchedCursor(
+async function patchedCursor(
 	ctx: CursorContext,
 	current: PageCollectionCursor,
 	patch: CollectionCursorPatch,
-): PageCollectionCursor {
+): Promise<PageCollectionCursor> {
 	const next: PageCollectionCursor = { ...current };
-	const members = sortedMembers(ctx.store.loadCollection(next.collection));
+	const members = sortedMembers(
+		await ctx.store.loadCollection(next.collection),
+	);
 	if (patch.mode !== undefined) next.mode = patch.mode;
 	if (patch.memberId !== undefined) {
 		if (patch.memberId !== null) {
@@ -267,34 +304,40 @@ function patchedCursor(
 	return next;
 }
 
-function snapshotCursors(ctx: CursorContext): PageCollectionCursor[] {
+async function snapshotCursors(
+	ctx: CursorContext,
+): Promise<PageCollectionCursor[]> {
 	const out: PageCollectionCursor[] = [];
-	for (const [, doc] of ctx.documents.all()) {
-		doc.pages.forEach((page, pageIndex) => {
-			if (!page.collection?.name) return;
-			const cursor = effectiveCursor(ctx, doc.name, pageIndex);
-			if (cursor) out.push(clampMember(ctx, cursor));
-		});
+	for (const [, doc] of [...ctx.documents.all()]) {
+		for (const [pageIndex, page] of doc.pages.entries()) {
+			if (!page.collection?.name) continue;
+			const cursor = await effectiveCursor(ctx, doc.name, pageIndex);
+			if (cursor) out.push(await clampMember(ctx, cursor));
+		}
 	}
 	return out;
 }
 
-function reconcileCursors(ctx: CursorContext): void {
+async function reconcileCursors(ctx: CursorContext): Promise<void> {
 	let changed = false;
 	for (const [key, cursor] of ctx.cursors) {
-		const location = cursorLocation(ctx, cursor.documentId, cursor.pageId);
+		const location = await cursorLocation(
+			ctx,
+			cursor.documentId,
+			cursor.pageId,
+		);
 		if (!location?.collectionName) {
 			ctx.cursors.delete(key);
-			ctx.store.deleteCollectionCursor(cursor.documentId, cursor.pageId);
+			await ctx.store.deleteCollectionCursor(cursor.documentId, cursor.pageId);
 			changed = true;
 			continue;
 		}
 		const collectionName = location.collectionName;
-		const next = clampMember(
+		const next = await clampMember(
 			ctx,
 			collectionName === cursor.collection
 				? toPageCursor(cursor, location.docName, location.pageIndex)
-				: defaultCursor(
+				: await defaultCursor(
 						ctx,
 						location.docName,
 						location.pageIndex,
@@ -308,42 +351,42 @@ function reconcileCursors(ctx: CursorContext): void {
 		) {
 			const stored = toStoredCursor(next, cursor.documentId, cursor.pageId);
 			ctx.cursors.set(key, stored);
-			ctx.store.saveCollectionCursor(stored);
+			await ctx.store.saveCollectionCursor(stored);
 			changed = true;
 		}
 	}
-	if (changed) ctx.bus.emit("collection-cursor:changed", {});
+	if (changed) await ctx.bus.emit("collection-cursor:changed", {});
 }
 
-function effectiveCursor(
+async function effectiveCursor(
 	ctx: CursorContext,
 	docName: string,
 	pageIndex: number,
-): PageCollectionCursor | null {
-	const collectionName = boundCollectionName(ctx, docName, pageIndex);
+): Promise<PageCollectionCursor | null> {
+	const collectionName = await boundCollectionName(ctx, docName, pageIndex);
 	if (!collectionName) return null;
-	const doc = ctx.documents.resolveOrLoad(docName);
+	const doc = await ctx.documents.resolveOrLoad(docName);
 	const page = doc?.pages[pageIndex];
 	if (!page) return null;
 	const key = storedCursorKey(doc.id, page.id);
 	const existing = ctx.cursors.get(key);
 	if (!existing || existing.collection !== collectionName) {
-		const next = defaultCursor(ctx, docName, pageIndex, collectionName);
+		const next = await defaultCursor(ctx, docName, pageIndex, collectionName);
 		const stored = toStoredCursor(next, doc.id, page.id);
 		ctx.cursors.set(key, stored);
-		ctx.store.saveCollectionCursor(stored);
+		await ctx.store.saveCollectionCursor(stored);
 		return next;
 	}
 	return toPageCursor(existing, docName, pageIndex);
 }
 
-function defaultCursor(
+async function defaultCursor(
 	ctx: CursorContext,
 	docName: string,
 	pageIndex: number,
 	collectionName: string,
-): PageCollectionCursor {
-	const members = sortedMembers(ctx.store.loadCollection(collectionName));
+): Promise<PageCollectionCursor> {
+	const members = sortedMembers(await ctx.store.loadCollection(collectionName));
 	return {
 		docName,
 		pageIndex,
@@ -353,11 +396,13 @@ function defaultCursor(
 	};
 }
 
-function clampMember(
+async function clampMember(
 	ctx: CursorContext,
 	cursor: PageCollectionCursor,
-): PageCollectionCursor {
-	const members = sortedMembers(ctx.store.loadCollection(cursor.collection));
+): Promise<PageCollectionCursor> {
+	const members = sortedMembers(
+		await ctx.store.loadCollection(cursor.collection),
+	);
 	if (members.length === 0) {
 		return { ...cursor, mode: "template", memberId: null };
 	}
@@ -370,28 +415,28 @@ function clampMember(
 	return { ...cursor, memberId: members[0]?.id ?? null };
 }
 
-function boundCollectionName(
+async function boundCollectionName(
 	ctx: CursorContext,
 	docName: string,
 	pageIndex: number,
-): string | null {
-	const doc = ctx.documents.resolveOrLoad(docName);
+): Promise<string | null> {
+	const doc = await ctx.documents.resolveOrLoad(docName);
 	return doc?.pages[pageIndex]?.collection?.name ?? null;
 }
 
-function cursorLocation(
+async function cursorLocation(
 	ctx: CursorContext,
 	documentId: string,
 	pageId: string,
-): {
+): Promise<{
 	docName: string;
 	pageIndex: number;
 	collectionName: string | null;
-} | null {
+} | null> {
 	const doc =
 		[...ctx.documents.all().values()].find(
 			(document) => document.id === documentId,
-		) ?? ctx.store.loadById(documentId);
+		) ?? (await ctx.store.loadById(documentId));
 	if (!doc) return null;
 	const pageIndex = doc.pages.findIndex((page) => page.id === pageId);
 	if (pageIndex < 0) return null;

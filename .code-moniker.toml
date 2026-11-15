@@ -187,7 +187,7 @@ message   = "Feature envy candidate: `{name}` calls external owners more than lo
 id        = "maket-hygiene-keeps-comments-out-of-callables"
 severity  = "error"
 rationale = "Comments inside functions tend to narrate implementation steps that should be expressed through names, extraction, or clearer structure."
-expr      = "parent.shape != 'callable'"
+expr      = "parent.shape != 'callable' OR text =~ ^// biome-ignore lint/complexity/noVoid: "
 message   = "Comment inside callable: remove the narrative comment or extract a named step."
 
 [[shape.type.where]]

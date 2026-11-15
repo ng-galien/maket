@@ -29,21 +29,21 @@ export interface CollectionRenderOptions {
  * show exactly what the preview shows. `force` overrides the cursor mode
  * (explicit "all rows" / "current row" / "template" export choices).
  */
-export function cursorRenderOptions(
+export async function cursorRenderOptions(
 	doc: Document,
 	resolveCursor: (
 		docName: string,
 		pageIndex: number,
-	) => PageCollectionCursor | null,
+	) => Promise<PageCollectionCursor | null>,
 	force?: CollectionRenderMode,
-): CollectionRenderOptions {
+): Promise<CollectionRenderOptions> {
 	const pages: Record<string, CollectionRenderSelection> = {};
-	doc.pages.forEach((page, index) => {
-		if (!page.collection?.name) return;
-		const cursor = resolveCursor(doc.name, index);
-		if (!cursor) return;
+	for (const [index, page] of doc.pages.entries()) {
+		if (!page.collection?.name) continue;
+		const cursor = await resolveCursor(doc.name, index);
+		if (!cursor) continue;
 		pages[page.id] = { mode: force ?? cursor.mode, memberId: cursor.memberId };
-	});
+	}
 	return { pages };
 }
 

@@ -1,5 +1,6 @@
 import type { DatabaseSync, StatementSync } from "node:sqlite";
 import type { CharteRepository } from "@maket/store";
+import type { Synchronous } from "./synchronous.js";
 
 const CHARTE_UPSERT_SQL = `
   INSERT INTO chartes (name, data, created_at, updated_at)
@@ -9,7 +10,9 @@ const CHARTE_UPSERT_SQL = `
     updated_at = datetime('now')
 `;
 
-export function createCharteRepository(db: DatabaseSync): CharteRepository {
+export function createCharteRepository(
+	db: DatabaseSync,
+): Synchronous<CharteRepository> {
 	const statements = prepareCharteStatements(db);
 
 	return {

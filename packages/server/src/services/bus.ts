@@ -7,6 +7,7 @@
  * to container-injected `bus` in Phase 3.
  */
 
+import { AsyncLocalStorage } from "node:async_hooks";
 import { EventEmitter } from "node:events";
 import type {
 	AssetCategoryUpdate,
@@ -77,63 +78,83 @@ export interface BusEvents {
 	};
 }
 
+export type BusListener<K extends keyof BusEvents> = (
+	payload: BusEvents[K],
+) => unknown;
+
 export interface Bus {
-	batch<T>(operation: () => T): T;
-	emit<K extends keyof BusEvents>(event: K, payload: BusEvents[K]): void;
-	on<K extends keyof BusEvents>(
+	/** Run `operation` and hold the events it emits; they are published in
+	 * order once it resolves, and dropped when it rejects. */
+	batch<T>(operation: () => Promise<T>): Promise<T>;
+	/** Call the listeners registered when the event is emitted, one after the
+	 * other in registration order; stops at the first that fails and rejects
+	 * with its error. Inside a batch, the event waits for the batch's end. */
+	emit<K extends keyof BusEvents>(
 		event: K,
-		fn: (payload: BusEvents[K]) => void,
-	): void;
-	off<K extends keyof BusEvents>(
-		event: K,
-		fn: (payload: BusEvents[K]) => void,
-	): void;
+		payload: BusEvents[K],
+	): Promise<void>;
+	on<K extends keyof BusEvents>(event: K, fn: BusListener<K>): void;
+	off<K extends keyof BusEvents>(event: K, fn: BusListener<K>): void;
+}
+
+interface BatchQueue {
+	open: boolean;
+	publish: Array<() => Promise<void>>;
 }
 
 class BusImpl implements Bus {
 	private ee = new EventEmitter();
-	private queued: Array<() => void> | null = null;
+	private batches = new AsyncLocalStorage<BatchQueue>();
 
-	batch<T>(operation: () => T): T {
-		if (this.queued) {
-			const checkpoint = this.queued.length;
+	async batch<T>(operation: () => Promise<T>): Promise<T> {
+		const current = this.batches.getStore();
+		if (current?.open) {
+			const checkpoint = current.publish.length;
 			try {
-				return operation();
+				return await operation();
 			} catch (error) {
-				this.queued.splice(checkpoint);
+				current.publish.splice(checkpoint);
 				throw error;
 			}
 		}
-		const queue: Array<() => void> = [];
-		this.queued = queue;
+		const queue: BatchQueue = { open: true, publish: [] };
 		let result: T;
 		try {
-			result = operation();
-		} catch (error) {
-			this.queued = null;
-			throw error;
+			result = await this.batches.run(queue, operation);
+		} finally {
+			queue.open = false;
 		}
-		this.queued = null;
-		for (const publish of queue) publish();
+		await this.batches.exit(async () => {
+			for (const publish of queue.publish) await publish();
+		});
 		return result;
 	}
 
-	emit<K extends keyof BusEvents>(event: K, payload: BusEvents[K]): void {
-		if (this.queued) this.queued.push(() => this.ee.emit(event, payload));
-		else this.ee.emit(event, payload);
+	async emit<K extends keyof BusEvents>(
+		event: K,
+		payload: BusEvents[K],
+	): Promise<void> {
+		const queue = this.batches.getStore();
+		if (queue?.open) {
+			queue.publish.push(() => this.deliver(event, payload));
+			return;
+		}
+		await this.deliver(event, payload);
 	}
 
-	on<K extends keyof BusEvents>(
+	private async deliver<K extends keyof BusEvents>(
 		event: K,
-		fn: (payload: BusEvents[K]) => void,
-	): void {
+		payload: BusEvents[K],
+	): Promise<void> {
+		const listeners = this.ee.listeners(event) as BusListener<K>[];
+		for (const listener of listeners) await listener(payload);
+	}
+
+	on<K extends keyof BusEvents>(event: K, fn: BusListener<K>): void {
 		this.ee.on(event, fn as (...args: unknown[]) => void);
 	}
 
-	off<K extends keyof BusEvents>(
-		event: K,
-		fn: (payload: BusEvents[K]) => void,
-	): void {
+	off<K extends keyof BusEvents>(event: K, fn: BusListener<K>): void {
 		this.ee.off(event, fn as (...args: unknown[]) => void);
 	}
 }

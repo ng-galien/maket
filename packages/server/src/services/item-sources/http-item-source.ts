@@ -74,7 +74,7 @@ export function createHttpItemSource(
 			batches.set(signature(query), structuredClone(page));
 			lastQuery = structuredClone(query);
 		},
-		list(query) {
+		async list(query) {
 			assertOpen();
 			if (!batches.size) return { items: [] };
 			if (!batches.has(signature(query)))
@@ -84,7 +84,7 @@ export function createHttpItemSource(
 				);
 			return structuredClone(batches.get(signature(query)) ?? { items: [] });
 		},
-		get(id) {
+		async get(id) {
 			assertOpen();
 			const item = records.get(id);
 			return item ? structuredClone(item) : null;
@@ -140,7 +140,7 @@ export function createHttpItemSource(
 				records.set(item.id, structuredClone(item));
 				opened.add(item.id);
 			}
-			deps.bus.emit("structured-workspace:source-changed", {
+			await deps.bus.emit("structured-workspace:source-changed", {
 				workspaceId: workspace.id,
 				scope: target.scope,
 				...(target.scope === "item" ? { itemId: target.id } : {}),

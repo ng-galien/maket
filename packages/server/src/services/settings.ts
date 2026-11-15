@@ -27,7 +27,7 @@ export interface SettingsService {
 	/** The current settings; always complete, never partial. */
 	get(): Settings;
 	/** Merge `partial` over the current value, persist, and emit `settings:changed`. */
-	patch(partial: Partial<Settings>): Settings;
+	patch(partial: Partial<Settings>): Promise<Settings>;
 }
 
 export interface SettingsDeps {
@@ -78,12 +78,12 @@ export function createSettings({ config, bus }: SettingsDeps): SettingsService {
 		get() {
 			return readSettingsFile(config.SETTINGS_PATH);
 		},
-		patch(partial) {
+		async patch(partial) {
 			const current = readSettingsFile(config.SETTINGS_PATH);
 			const next = normalizeSettings({ ...current, ...partial });
 			if (sameSettings(next, current)) return current;
 			writeSettingsFile(config.SETTINGS_PATH, next);
-			bus.emit("settings:changed", next);
+			await bus.emit("settings:changed", next);
 			return next;
 		},
 	};

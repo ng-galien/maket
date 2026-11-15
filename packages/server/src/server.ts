@@ -199,7 +199,10 @@ function resolveRuntimeServices(container: AppContainer): RuntimeServices {
 	};
 }
 
-function prepareDocuments(services: RuntimeServices, log: ServerLog): void {
+async function prepareDocuments(
+	services: RuntimeServices,
+	log: ServerLog,
+): Promise<void> {
 	const migration = services.assets.migrateLegacyThumbs();
 	if (migration.migrated || migration.orphansDeleted || migration.ambiguous) {
 		log(
@@ -207,7 +210,8 @@ function prepareDocuments(services: RuntimeServices, log: ServerLog): void {
 		);
 	}
 	log("[boot] Loading documents...");
-	services.documents.loadAll();
+	await services.documents.loadAll();
+	await services.collectionCursors.load();
 	log("[boot] Documents loaded");
 }
 
@@ -339,12 +343,12 @@ function createWebSocketServer(
 
 // WebSocket connection setup is the intentional adapter between wire state and domain services.
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
-function handleWebSocketConnection(
+async function handleWebSocketConnection(
 	ws: WebSocket,
 	services: RuntimeServices,
 	log: ServerLog,
 	viewer = false,
-): void {
+): Promise<void> {
 	const {
 		collections,
 		collectionCursors,
@@ -356,29 +360,31 @@ function handleWebSocketConnection(
 		wsHandler,
 		wsRegistry,
 	} = services;
-	wsRegistry.add(ws as unknown as WsLike, { viewer });
 	const initialState: WorkspaceStateSignal = {
 		type: "state",
 		doc: null,
 		documentState: null,
-		docList: documents.list({ includeWorkspaceDocuments: viewer }),
-		collections: viewer ? undefined : collections.loadAll(),
-		structuredWorkspaces: viewer ? undefined : structuredWorkspaces.listViews(),
+		docList: await documents.list({ includeWorkspaceDocuments: viewer }),
+		collections: viewer ? undefined : await collections.loadAll(),
+		structuredWorkspaces: viewer
+			? undefined
+			: await structuredWorkspaces.listViews(),
 		structuredWindows: viewer ? undefined : itemWindows.all(),
-		collectionCursors: viewer ? undefined : collectionCursors.snapshot(),
-		annotations: viewer ? undefined : pending.all(),
+		collectionCursors: viewer ? undefined : await collectionCursors.snapshot(),
+		annotations: viewer ? undefined : await pending.all(),
 		charteCss: "",
 		addToWorkspace: !viewer,
 	};
+	wsRegistry.add(ws as unknown as WsLike, { viewer });
 	ws.send(JSON.stringify(initialState));
 	const initialSettings: SettingsSignal = {
 		type: "settings",
 		settings: settings.get(),
 	};
 	ws.send(JSON.stringify(initialSettings));
-	ws.on("message", (raw) => {
+	ws.on("message", async (raw) => {
 		try {
-			wsHandler(JSON.parse(String(raw)), ws);
+			await wsHandler(JSON.parse(String(raw)), ws);
 		} catch (error) {
 			log(
 				`WS message error: ${error instanceof Error ? error.message : String(error)}`,
@@ -471,15 +477,17 @@ function configureWebSocketServer(
 			`WebSocket server error: ${error instanceof Error ? error.message : String(error)}`,
 		),
 	);
-	wss.on("connection", (ws, request) =>
-		handleWebSocketConnection(
-			ws,
-			services,
-			log,
-			new URL(request.url ?? "/", "http://localhost").searchParams.get(
-				"viewer",
-			) === "1",
-		),
+	wss.on(
+		"connection",
+		async (ws, request) =>
+			await handleWebSocketConnection(
+				ws,
+				services,
+				log,
+				new URL(request.url ?? "/", "http://localhost").searchParams.get(
+					"viewer",
+				) === "1",
+			),
 	);
 	return wss;
 }
@@ -506,7 +514,7 @@ export async function startMaketServer(
 	let transports: RunningTransports;
 	try {
 		services = resolveRuntimeServices(container);
-		prepareDocuments(services, log);
+		await prepareDocuments(services, log);
 		const registry = registerExecutableTools(container, log);
 		assertManifestMatchesRegistry(config, registry);
 		registerServerEvents({ ...services });

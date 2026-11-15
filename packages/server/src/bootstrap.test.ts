@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { Store } from "@maket/store";
 import { createSQLiteStore } from "@maket/store-sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -9,6 +10,7 @@ import { type BootstrapInputs, createAppContainer } from "./bootstrap.js";
 import { assertActivityContract } from "./core/activity-contract.js";
 import { registerToolPacks } from "./core/tool-pack-registry.js";
 import { createConfig } from "./services/config.js";
+import type { Documents } from "./services/documents.js";
 import { isItemSourceError } from "./services/item-sources/item-source-error.js";
 import type { ItemSources } from "./services/item-sources/item-sources.js";
 import type { StructuredWorkspaces } from "./services/structured-workspaces.js";
@@ -85,26 +87,26 @@ describe("createAppContainer", () => {
 		c.dispose();
 	});
 
-	it("documents service is wired to the store singleton", () => {
+	it("documents service is wired to the store singleton", async () => {
 		const c = createTestContainer({ config: testConfig() });
-		const store = c.resolve<{ isEmpty: () => boolean }>("store");
-		const documents = c.resolve<{ loadAll: () => void }>("documents");
+		const store = c.resolve<Store>("store");
+		const documents = c.resolve<Documents>("documents");
 
 		// Empty store + loadAll = empty registry
-		expect(store.isEmpty()).toBe(true);
-		documents.loadAll();
-		c.dispose();
+		expect(await store.isEmpty()).toBe(true);
+		await documents.loadAll();
+		await c.dispose();
 	});
 
 	it("dispose() closes the SQLite store", async () => {
 		const c = createTestContainer({ config: testConfig() });
-		const store = c.resolve<{ loadAll: () => unknown[] }>("store");
+		const store = c.resolve<Store>("store");
 		// Reading works pre-dispose
-		expect(store.loadAll()).toEqual([]);
+		expect(await store.loadAll()).toEqual([]);
 
 		await c.dispose();
 		// After dispose, calling into the closed DB throws
-		expect(() => store.loadAll()).toThrow();
+		await expect(store.loadAll()).rejects.toThrow();
 	});
 
 	it("resolves every registered key (boot smoke)", () => {
@@ -123,7 +125,7 @@ describe("createAppContainer", () => {
 		const c = createTestContainer({ config: testConfig(), store });
 		const workspaces = c.resolve<StructuredWorkspaces>("structuredWorkspaces");
 		const itemSources = c.resolve<ItemSources>("itemSources");
-		const workspace = workspaces.create({
+		const workspace = await workspaces.create({
 			name: "Registry",
 			dataSchema: {
 				required: ["id"],
@@ -142,20 +144,23 @@ describe("createAppContainer", () => {
 			documentName: "Registry one",
 			data: { id: "one", title: "One" },
 		});
-		const source = itemSources.sourceFor(workspace.id);
-		expect(itemSources.sourceFor(workspace.id)).toBe(source);
-		expect(source.get("one")?.data).toEqual({ id: "one", title: "One" });
-		workspaces.delete(workspace.id);
+		const source = await itemSources.sourceFor(workspace.id);
+		expect(await itemSources.sourceFor(workspace.id)).toBe(source);
+		expect((await source.get("one"))?.data).toEqual({
+			id: "one",
+			title: "One",
+		});
+		await workspaces.delete(workspace.id);
 		let closedCode: string | undefined;
 		try {
-			source.get("one");
+			await source.get("one");
 		} catch (error) {
 			closedCode = isItemSourceError(error) ? error.code : String(error);
 		}
 		expect(closedCode).toBe("source_unreachable");
-		expect(itemSources.sourceFor(workspace.id)).not.toBe(source);
+		expect(await itemSources.sourceFor(workspace.id)).not.toBe(source);
 		await c.dispose();
-		store.close();
+		await store.close();
 	});
 });
 

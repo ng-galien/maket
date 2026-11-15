@@ -19,7 +19,7 @@ describe("chartes routes", () => {
 
 	afterEach(async () => {
 		await close();
-		store.close();
+		await store.close();
 	});
 
 	it("GET /api/chartes returns [] on empty DB", async () => {
@@ -29,12 +29,12 @@ describe("chartes routes", () => {
 	});
 
 	it("GET /api/chartes returns every saved charte with its payload", async () => {
-		store.saveCharte({
+		await store.saveCharte({
 			name: "editorial",
 			description: "minimalist editorial",
 			tokens: { color: { primary: "#0F172A" } },
 		});
-		store.saveCharte({
+		await store.saveCharte({
 			name: "pop",
 			tokens: { color: { primary: "#FF0080" } },
 		});
@@ -53,7 +53,7 @@ describe("chartes routes", () => {
 	});
 
 	it("GET /api/charte/:name returns the charte or 404", async () => {
-		store.saveCharte({
+		await store.saveCharte({
 			name: "editorial",
 			tokens: { color: { primary: "#0F172A" } },
 		});

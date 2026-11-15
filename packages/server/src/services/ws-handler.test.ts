@@ -51,8 +51,8 @@ function makeDoc(name: string, category = "general") {
 	});
 }
 
-it("admits boolean responsive metadata and keeps template-only and projection guards on WS", () => {
-	const { store, documents, handler, dispose } = fixture();
+it("admits boolean responsive metadata and keeps template-only and projection guards on WS", async () => {
+	const { store, documents, handler, dispose } = await fixture();
 	const plain = makeDoc("responsive plain");
 	const template = makeDoc("responsive template");
 	template.meta.structuredWorkspace = {
@@ -66,19 +66,19 @@ it("admits boolean responsive metadata and keeps template-only and projection gu
 		workspaceId: "responsive",
 		collectionId: "items",
 	};
-	for (const doc of [plain, template, projection]) store.saveDoc(doc);
-	documents.loadAll();
-	handler(
+	for (const doc of [plain, template, projection]) await store.saveDoc(doc);
+	await documents.loadAll();
+	await handler(
 		{ type: "update_meta", docName: plain.name, responsive: true },
 		STUB_WS,
 	);
-	expect(store.loadOne(plain.name)?.meta.responsive).toBe(true);
-	handler(
+	expect((await store.loadOne(plain.name))?.meta.responsive).toBe(true);
+	await handler(
 		{ type: "update_meta", docName: template.name, responsive: true },
 		STUB_WS,
 	);
-	expect(store.loadOne(template.name)?.meta.responsive).toBe(true);
-	handler(
+	expect((await store.loadOne(template.name))?.meta.responsive).toBe(true);
+	await handler(
 		{
 			type: "update_meta",
 			docName: template.name,
@@ -87,25 +87,27 @@ it("admits boolean responsive metadata and keeps template-only and projection gu
 		},
 		STUB_WS,
 	);
-	expect(store.loadOne(template.name)?.meta.responsive).toBe(true);
-	handler(
+	expect((await store.loadOne(template.name))?.meta.responsive).toBe(true);
+	await handler(
 		{ type: "update_meta", docName: projection.name, responsive: true },
 		STUB_WS,
 	);
-	expect(store.loadOne(projection.name)?.meta.responsive).toBeUndefined();
-	handler(
+	expect(
+		(await store.loadOne(projection.name))?.meta.responsive,
+	).toBeUndefined();
+	await handler(
 		{ type: "update_meta", docName: plain.name, responsive: "yes" } as never,
 		STUB_WS,
 	);
-	expect(store.loadOne(plain.name)?.meta.responsive).toBe(true);
-	dispose();
+	expect((await store.loadOne(plain.name))?.meta.responsive).toBe(true);
+	await dispose();
 });
 
 function settingsStub(): SettingsService {
 	let current: Settings = { ...DEFAULT_SETTINGS };
 	return {
 		get: () => current,
-		patch: (partial) => {
+		patch: async (partial) => {
 			current = { ...current, ...partial };
 			return current;
 		},
@@ -113,17 +115,17 @@ function settingsStub(): SettingsService {
 }
 
 function rendererStub(
-	render: (doc: Document) => Document = (doc) => doc,
+	render: (doc: Document) => Promise<Document> = async (doc) => doc,
 ): DocumentRenderer {
 	return {
 		render,
 		renderSettled: async (doc) => render(doc),
-		stateView: () => null,
-		statePages: () => ({ pages: [] }),
+		stateView: async () => null,
+		statePages: async () => ({ pages: [] }),
 	};
 }
 
-function fixture(opts: { documentRenderer?: DocumentRenderer } = {}) {
+async function fixture(opts: { documentRenderer?: DocumentRenderer } = {}) {
 	const store = createSQLiteStore(":memory:");
 	const bus = createBus();
 	const documents = createDocuments({ store });
@@ -145,7 +147,7 @@ function fixture(opts: { documentRenderer?: DocumentRenderer } = {}) {
 	const documentRenderer = opts.documentRenderer ?? rendererStub();
 	const assetsDir = mkdtempSync(join(tmpdir(), "maket-ws-assets-"));
 	const assets = createAssetsService({ assetsDir });
-	const handler = createWsHandler({
+	const wsHandler = createWsHandler({
 		assets,
 		bus,
 		documentRenderer,
@@ -168,11 +170,14 @@ function fixture(opts: { documentRenderer?: DocumentRenderer } = {}) {
 		pending,
 		documentRenderer,
 		structuredWorkspaces,
-		handler,
+		handler: async (...args: Parameters<typeof wsHandler>) => {
+			await wsHandler(...args);
+			await settled();
+		},
 		wsRegistry,
 		assetsDir,
-		dispose: () => {
-			store.close();
+		dispose: async () => {
+			await store.close();
 			rmSync(assetsDir, { recursive: true, force: true });
 		},
 	};
@@ -186,32 +191,35 @@ function settled(): Promise<void> {
 }
 
 describe("ws-handler — viewer and optional form boundaries", () => {
-	it("refuses viewer mutation commands while allowing document loading", () => {
-		const f = fixture();
+	it("refuses viewer mutation commands while allowing document loading", async () => {
+		const f = await fixture();
 		const ws = { readyState: 1, send: vi.fn() } as any;
 		try {
 			const document = makeDoc("Viewer document");
 			f.documents.all().set(document.name, document);
-			f.documents.persist(document.name);
+			await f.documents.persist(document.name);
 			f.wsRegistry.add(ws, { viewer: true });
-			f.handler(
+			await f.handler(
 				{ type: "rename_document", name: document.name, newName: "Mutated" },
 				ws,
 			);
-			f.handler({ type: "delete_document", name: document.name }, ws);
-			f.handler({ type: "settings_set", settings: { language: "fr" } }, ws);
-			expect(f.store.loadOne(document.name)).not.toBeNull();
-			expect(f.store.loadOne("Mutated")).toBeNull();
-			f.handler({ type: "load_document", name: document.name }, ws);
+			await f.handler({ type: "delete_document", name: document.name }, ws);
+			await f.handler(
+				{ type: "settings_set", settings: { language: "fr" } },
+				ws,
+			);
+			expect(await f.store.loadOne(document.name)).not.toBeNull();
+			expect(await f.store.loadOne("Mutated")).toBeNull();
+			await f.handler({ type: "load_document", name: document.name }, ws);
 			expect(ws.send).toHaveBeenCalledWith(
 				expect.stringContaining('"type":"state"'),
 			);
 		} finally {
-			f.dispose();
+			await f.dispose();
 		}
 	});
 	it("adds an absent optional field through the bound live form endpoint", async () => {
-		const f = fixture();
+		const f = await fixture();
 		const ws = { send: vi.fn() } as any;
 		try {
 			const document = makeDoc("Optional form");
@@ -219,13 +227,13 @@ describe("ws-handler — viewer and optional form boundaries", () => {
 			if (!formPage) throw new Error("Expected form page");
 			formPage.jsonForms = {};
 			f.documents.all().set(document.name, document);
-			f.documents.persist(document.name);
-			f.documentStates.initialize(
+			await f.documents.persist(document.name);
+			await f.documentStates.initialize(
 				document.name,
 				{ type: "object", properties: { title: { type: "string" } } },
 				{},
 			);
-			f.handler(
+			await f.handler(
 				{
 					type: "state_patch",
 					requestId: "optional",
@@ -236,13 +244,15 @@ describe("ws-handler — viewer and optional form boundaries", () => {
 				ws,
 			);
 			await settled();
-			expect(f.documentStates.get(document.name)?.current.data).toEqual({
-				title: "New title",
-			});
+			expect((await f.documentStates.get(document.name))?.current.data).toEqual(
+				{
+					title: "New title",
+				},
+			);
 			expect(ws.send).toHaveBeenCalledWith(
 				expect.stringContaining('"ok":true'),
 			);
-			f.handler(
+			await f.handler(
 				{
 					type: "state_patch",
 					requestId: "overwrite",
@@ -253,20 +263,22 @@ describe("ws-handler — viewer and optional form boundaries", () => {
 				ws,
 			);
 			await settled();
-			expect(f.documentStates.get(document.name)?.current.data).toEqual({
-				title: "New title",
-			});
+			expect((await f.documentStates.get(document.name))?.current.data).toEqual(
+				{
+					title: "New title",
+				},
+			);
 		} finally {
-			f.dispose();
+			await f.dispose();
 		}
 	});
 });
 
 describe("ws-handler — collection window queries", () => {
 	it("answers a typed refusal for a deleted workspace or collection and an empty result for an empty in-list", async () => {
-		const f = fixture();
+		const f = await fixture();
 		try {
-			const workspace = f.structuredWorkspaces.create({
+			const workspace = await f.structuredWorkspaces.create({
 				name: "Queries",
 				dataSchema: {
 					type: "object",
@@ -291,12 +303,12 @@ describe("ws-handler — collection window queries", () => {
 			f.bus.on("structured-workspace:window-changed", (change) =>
 				windows.push(change),
 			);
-			const query = (
+			const query = async (
 				workspaceId: string,
 				collectionId: string,
 				extra: object = {},
 			) =>
-				f.handler(
+				await f.handler(
 					{
 						type: "structured_collection_query",
 						workspaceId,
@@ -305,14 +317,14 @@ describe("ws-handler — collection window queries", () => {
 					} as never,
 					STUB_WS,
 				);
-			query(workspace.id, "items", {
+			await query(workspace.id, "items", {
 				filters: [{ field: "/title", op: "in", value: [] }],
 			});
 			expect(toasts).toEqual([]);
 			expect(windows).toHaveLength(1);
-			query(workspace.id, "gone");
-			f.structuredWorkspaces.delete(workspace.id);
-			query(workspace.id, "items");
+			await query(workspace.id, "gone");
+			await f.structuredWorkspaces.delete(workspace.id);
+			await query(workspace.id, "items");
 			expect(toasts).toEqual([
 				expect.objectContaining({
 					key: "toast_structured_query_refused",
@@ -324,18 +336,18 @@ describe("ws-handler — collection window queries", () => {
 				}),
 			]);
 		} finally {
-			f.dispose();
+			await f.dispose();
 		}
 	});
 });
 
 describe("ws-handler — document pins", () => {
-	it("pins and unpins from a writable client and broadcasts the pin to editors only", () => {
-		const f = fixture();
+	it("pins and unpins from a writable client and broadcasts the pin to editors only", async () => {
+		const f = await fixture();
 		try {
-			f.store.saveDoc(makeDoc("synthesis"));
-			f.documents.loadAll();
-			const updatedAt = f.store.listTimestamps().get("synthesis");
+			await f.store.saveDoc(makeDoc("synthesis"));
+			await f.documents.loadAll();
+			const updatedAt = (await f.store.listTimestamps()).get("synthesis");
 			registerServerEvents({
 				bus: f.bus,
 				collections: createCollections({
@@ -352,8 +364,8 @@ describe("ws-handler — document pins", () => {
 				documentRenderer: f.documentRenderer,
 				itemWindows: {} as never,
 				mermaidDiagrams: {
-					refreshCharte: () => ({ docNames: [], errors: [] }),
-					refreshDocument: () => ({ docNames: [], errors: [] }),
+					refreshCharte: async () => ({ docNames: [], errors: [] }),
+					refreshDocument: async () => ({ docNames: [], errors: [] }),
 				},
 				structuredWorkspaces: { listViews: () => [] } as never,
 				wsRegistry: f.wsRegistry,
@@ -364,31 +376,31 @@ describe("ws-handler — document pins", () => {
 			f.wsRegistry.add(editor);
 			f.wsRegistry.add(viewer, { viewer: true });
 
-			f.handler(
+			await f.handler(
 				{ type: "pin_document", name: "synthesis", pinned: true },
 				viewer as never,
 			);
-			expect(f.store.loadOne("synthesis")?.pinnedAt).toBeNull();
+			expect((await f.store.loadOne("synthesis"))?.pinnedAt).toBeNull();
 
-			f.handler(
+			await f.handler(
 				{ type: "pin_document", name: "synthesis", pinned: true },
 				editor as never,
 			);
-			const pinnedAt = f.store.loadOne("synthesis")?.pinnedAt;
+			const pinnedAt = (await f.store.loadOne("synthesis"))?.pinnedAt;
 			expect(pinnedAt).toEqual(expect.any(String));
-			expect(f.documents.list()).toEqual([
+			expect(await f.documents.list()).toEqual([
 				expect.objectContaining({ name: "synthesis", pinnedAt }),
 			]);
-			expect(f.store.listTimestamps().get("synthesis")).toBe(updatedAt);
+			expect((await f.store.listTimestamps()).get("synthesis")).toBe(updatedAt);
 			expect(editor.send).toHaveBeenLastCalledWith(
 				JSON.stringify({ type: "doc_pinned", name: "synthesis", pinnedAt }),
 			);
 
-			f.handler(
+			await f.handler(
 				{ type: "pin_document", name: "synthesis", pinned: false },
 				editor as never,
 			);
-			expect(f.store.loadOne("synthesis")?.pinnedAt).toBeNull();
+			expect((await f.store.loadOne("synthesis"))?.pinnedAt).toBeNull();
 			expect(editor.send).toHaveBeenLastCalledWith(
 				JSON.stringify({
 					type: "doc_pinned",
@@ -399,19 +411,19 @@ describe("ws-handler — document pins", () => {
 			expect(editor.send).toHaveBeenCalledTimes(2);
 			expect(viewer.send).not.toHaveBeenCalled();
 		} finally {
-			f.dispose();
+			await f.dispose();
 		}
 	});
 });
 
 describe("ws-handler — annotation persistence acknowledgement", () => {
-	it("correlates successful writes and reports rejected writes to the browser", () => {
-		const { store, documents, pending, handler, dispose } = fixture();
-		store.saveDoc(makeDoc("annotated"));
-		documents.loadAll();
+	it("correlates successful writes and reports rejected writes to the browser", async () => {
+		const { store, documents, pending, handler, dispose } = await fixture();
+		await store.saveDoc(makeDoc("annotated"));
+		await documents.loadAll();
 		const ws = { readyState: 1, send: vi.fn() } as any;
 
-		handler(
+		await handler(
 			{
 				type: "annotation_create",
 				requestId: "create-ok",
@@ -425,7 +437,7 @@ describe("ws-handler — annotation persistence acknowledgement", () => {
 			},
 			ws,
 		);
-		handler(
+		await handler(
 			{
 				type: "annotation_create",
 				requestId: "create-rejected",
@@ -440,7 +452,7 @@ describe("ws-handler — annotation persistence acknowledgement", () => {
 			ws,
 		);
 
-		expect(pending.all()).toEqual([
+		expect(await pending.all()).toEqual([
 			expect.objectContaining({ id: "annotation-ok", text: "Persist me" }),
 		]);
 		expect(
@@ -461,19 +473,20 @@ describe("ws-handler — annotation persistence acknowledgement", () => {
 				},
 			},
 		]);
-		dispose();
+		await dispose();
 	});
 });
 
 describe("ws-handler — annotation edit and removal", () => {
-	it("edits a pending note, reports refusals, and announces each change with a server toast", () => {
-		const { store, documents, pending, handler, bus, dispose } = fixture();
-		store.saveDoc(makeDoc("annotated"));
-		documents.loadAll();
+	it("edits a pending note, reports refusals, and announces each change with a server toast", async () => {
+		const { store, documents, pending, handler, bus, dispose } =
+			await fixture();
+		await store.saveDoc(makeDoc("annotated"));
+		await documents.loadAll();
 		const toasts: unknown[] = [];
 		bus.on("toast", (toast) => toasts.push(toast));
 		const ws = { readyState: 1, send: vi.fn() } as any;
-		pending.create({
+		await pending.create({
 			id: "note",
 			docName: "annotated",
 			type: "note",
@@ -481,7 +494,7 @@ describe("ws-handler — annotation edit and removal", () => {
 			ts: 1,
 		});
 
-		handler(
+		await handler(
 			{
 				type: "annotation_edit",
 				requestId: "edit-ok",
@@ -490,7 +503,7 @@ describe("ws-handler — annotation edit and removal", () => {
 			},
 			ws,
 		);
-		expect(pending.all()).toEqual([
+		expect(await pending.all()).toEqual([
 			expect.objectContaining({
 				id: "note",
 				text: "Second wording",
@@ -499,9 +512,9 @@ describe("ws-handler — annotation edit and removal", () => {
 			}),
 		]);
 
-		handler({ type: "annotation_remove", id: "note" }, ws);
-		handler({ type: "annotation_remove", id: "note" }, ws);
-		handler(
+		await handler({ type: "annotation_remove", id: "note" }, ws);
+		await handler({ type: "annotation_remove", id: "note" }, ws);
+		await handler(
 			{
 				type: "annotation_edit",
 				requestId: "edit-late",
@@ -511,7 +524,7 @@ describe("ws-handler — annotation edit and removal", () => {
 			ws,
 		);
 
-		expect(pending.all()).toEqual([]);
+		expect(await pending.all()).toEqual([]);
 		expect(
 			ws.send.mock.calls.map(([payload]: [string]) => JSON.parse(payload)),
 		).toEqual([
@@ -527,13 +540,14 @@ describe("ws-handler — annotation edit and removal", () => {
 			{ key: "toast_message_edited", level: "success" },
 			{ key: "toast_message_deleted", level: "info" },
 		]);
-		dispose();
+		await dispose();
 	});
 });
 
 describe("ws-handler — living document state", () => {
 	it("rejects collection projection writes and aggregate-invalid item writes without revisions", async () => {
-		const { store, documents, documentStates, handler, dispose } = fixture();
+		const { store, documents, documentStates, handler, dispose } =
+			await fixture();
 		const collection = makeDoc("Delivery — Backlog");
 		collection.meta.structuredWorkspace = {
 			role: "collection",
@@ -551,9 +565,9 @@ describe("ws-handler — living document state", () => {
 		const itemPage = item.pages[0];
 		if (!itemPage) throw new Error("Fixture page missing.");
 		itemPage.html = '<input type="text" data-maket-bind="state.kind">';
-		for (const document of [collection, item]) store.saveDoc(document);
-		documents.loadAll();
-		store.createStructuredWorkspace({
+		for (const document of [collection, item]) await store.saveDoc(document);
+		await documents.loadAll();
+		await store.createStructuredWorkspace({
 			id: "workspace-1",
 			name: "Delivery",
 			dataSchema: {
@@ -581,7 +595,7 @@ describe("ws-handler — living document state", () => {
 				},
 			},
 		});
-		store.addStructuredWorkspaceItem("workspace-1", {
+		await store.addStructuredWorkspaceItem("workspace-1", {
 			id: "task-1",
 			collectionId: "backlog",
 			bindingId: "task",
@@ -589,7 +603,7 @@ describe("ws-handler — living document state", () => {
 			documentName: item.name,
 			data: { kind: "task", title: "Ship" },
 		});
-		documentStates.initialize(
+		await documentStates.initialize(
 			collection.name,
 			{
 				type: "object",
@@ -598,7 +612,7 @@ describe("ws-handler — living document state", () => {
 			},
 			{ items: [] },
 		);
-		documentStates.initialize(
+		await documentStates.initialize(
 			item.name,
 			{
 				type: "object",
@@ -610,12 +624,13 @@ describe("ws-handler — living document state", () => {
 			},
 			{ kind: "task", title: "Ship" },
 		);
-		const collectionRevision = documentStates.get(collection.name)?.current
+		const collectionRevision = (await documentStates.get(collection.name))
+			?.current.revision;
+		const itemRevision = (await documentStates.get(item.name))?.current
 			.revision;
-		const itemRevision = documentStates.get(item.name)?.current.revision;
 		const ws = { readyState: 1, send: vi.fn() } as any;
 
-		handler(
+		await handler(
 			{
 				type: "state_patch",
 				requestId: "collection-write",
@@ -625,7 +640,7 @@ describe("ws-handler — living document state", () => {
 			},
 			ws,
 		);
-		handler(
+		await handler(
 			{
 				type: "state_patch",
 				requestId: "item-write",
@@ -637,10 +652,10 @@ describe("ws-handler — living document state", () => {
 		);
 		await settled();
 
-		expect(documentStates.get(collection.name)?.current.revision).toBe(
+		expect((await documentStates.get(collection.name))?.current.revision).toBe(
 			collectionRevision,
 		);
-		expect(documentStates.get(item.name)?.current).toMatchObject({
+		expect((await documentStates.get(item.name))?.current).toMatchObject({
 			revision: itemRevision,
 			data: { kind: "task", title: "Ship" },
 		});
@@ -661,18 +676,19 @@ describe("ws-handler — living document state", () => {
 				message: { key: "msg_state_invalid" },
 			}),
 		]);
-		dispose();
+		await dispose();
 	});
 
 	it("replaces one terminal value and acknowledges the resulting revision", async () => {
-		const { store, documents, documentStates, handler, dispose } = fixture();
+		const { store, documents, documentStates, handler, dispose } =
+			await fixture();
 		const doc = makeDoc("checklist");
 		const page = doc.pages[0];
 		if (!page) throw new Error("Fixture page missing.");
 		page.html = '<input type="checkbox" data-maket-bind="state.done">';
-		store.saveDoc(doc);
-		documents.loadAll();
-		documentStates.initialize(
+		await store.saveDoc(doc);
+		await documents.loadAll();
+		await documentStates.initialize(
 			"checklist",
 			{
 				type: "object",
@@ -683,7 +699,7 @@ describe("ws-handler — living document state", () => {
 		);
 		const ws = { readyState: 1, send: vi.fn() } as any;
 
-		handler(
+		await handler(
 			{
 				type: "state_patch",
 				requestId: "request-1",
@@ -695,7 +711,7 @@ describe("ws-handler — living document state", () => {
 		);
 		await settled();
 
-		expect(documentStates.get("checklist")?.current).toMatchObject({
+		expect((await documentStates.get("checklist"))?.current).toMatchObject({
 			revision: 2,
 			data: { done: true },
 		});
@@ -705,19 +721,20 @@ describe("ws-handler — living document state", () => {
 			ok: true,
 			revision: 2,
 		});
-		dispose();
+		await dispose();
 	});
 
 	it("replaces text and select string values through the same terminal endpoint", async () => {
-		const { store, documents, documentStates, handler, dispose } = fixture();
+		const { store, documents, documentStates, handler, dispose } =
+			await fixture();
 		const doc = makeDoc("form-controls");
 		const page = doc.pages[0];
 		if (!page) throw new Error("Fixture page missing.");
 		page.html =
 			'<input type="text" data-maket-bind="state.title"><select data-maket-bind="state.status"><option value="todo">À faire</option><option value="done">Fait</option></select>';
-		store.saveDoc(doc);
-		documents.loadAll();
-		documentStates.initialize(
+		await store.saveDoc(doc);
+		await documents.loadAll();
+		await documentStates.initialize(
 			"form-controls",
 			{
 				type: "object",
@@ -731,7 +748,7 @@ describe("ws-handler — living document state", () => {
 		);
 		const ws = { readyState: 1, send: vi.fn() } as any;
 
-		handler(
+		await handler(
 			{
 				type: "state_patch",
 				requestId: "request-title",
@@ -742,7 +759,7 @@ describe("ws-handler — living document state", () => {
 			ws,
 		);
 		await settled();
-		handler(
+		await handler(
 			{
 				type: "state_patch",
 				requestId: "request-status",
@@ -754,7 +771,7 @@ describe("ws-handler — living document state", () => {
 		);
 		await settled();
 
-		expect(documentStates.get("form-controls")?.current).toMatchObject({
+		expect((await documentStates.get("form-controls"))?.current).toMatchObject({
 			revision: 3,
 			data: { title: "Closing", status: "done" },
 		});
@@ -768,19 +785,20 @@ describe("ws-handler — living document state", () => {
 			ok: true,
 			revision: 3,
 		});
-		dispose();
+		await dispose();
 	});
 
 	it("rejects terminal paths that are not exposed by an active binding", async () => {
-		const { store, documents, documentStates, handler, dispose } = fixture();
+		const { store, documents, documentStates, handler, dispose } =
+			await fixture();
 		const doc = makeDoc("conditional-form");
 		const page = doc.pages[0];
 		if (!page) throw new Error("Fixture page missing.");
 		page.html =
 			'{{#state.visible}}<input type="text" data-maket-bind="state.secret">{{/state.visible}}';
-		store.saveDoc(doc);
-		documents.loadAll();
-		documentStates.initialize(
+		await store.saveDoc(doc);
+		await documents.loadAll();
+		await documentStates.initialize(
 			"conditional-form",
 			{
 				type: "object",
@@ -794,7 +812,7 @@ describe("ws-handler — living document state", () => {
 		);
 		const ws = { readyState: 1, send: vi.fn() } as any;
 
-		handler(
+		await handler(
 			{
 				type: "state_patch",
 				requestId: "request-hidden",
@@ -810,7 +828,9 @@ describe("ws-handler — living document state", () => {
 		);
 		await settled();
 
-		expect(documentStates.get("conditional-form")?.current).toMatchObject({
+		expect(
+			(await documentStates.get("conditional-form"))?.current,
+		).toMatchObject({
 			revision: 1,
 			data: { visible: false, secret: "private" },
 		});
@@ -823,19 +843,19 @@ describe("ws-handler — living document state", () => {
 				params: { path: "/secret" },
 			},
 		});
-		dispose();
+		await dispose();
 	});
 
 	it("rejects a stale terminal patch without changing authoritative state", async () => {
 		const { store, bus, documents, documentStates, handler, dispose } =
-			fixture();
+			await fixture();
 		const doc = makeDoc("checklist");
 		const page = doc.pages[0];
 		if (!page) throw new Error("Fixture page missing.");
 		page.html = '<input type="checkbox" data-maket-bind="state.done">';
-		store.saveDoc(doc);
-		documents.loadAll();
-		documentStates.initialize(
+		await store.saveDoc(doc);
+		await documents.loadAll();
+		await documentStates.initialize(
 			"checklist",
 			{
 				type: "object",
@@ -848,7 +868,7 @@ describe("ws-handler — living document state", () => {
 		const rebroadcast = vi.fn();
 		bus.on("document:saved", rebroadcast);
 
-		handler(
+		await handler(
 			{
 				type: "state_patch",
 				requestId: "request-stale",
@@ -860,7 +880,7 @@ describe("ws-handler — living document state", () => {
 		);
 		await settled();
 
-		expect(documentStates.get("checklist")?.current).toMatchObject({
+		expect((await documentStates.get("checklist"))?.current).toMatchObject({
 			revision: 1,
 			data: { done: false },
 		});
@@ -874,18 +894,19 @@ describe("ws-handler — living document state", () => {
 			},
 		});
 		expect(rebroadcast).toHaveBeenCalledWith({ docName: "checklist" });
-		dispose();
+		await dispose();
 	});
 
 	it("keeps state validation details out of the localized browser signal", async () => {
-		const { store, documents, documentStates, handler, dispose } = fixture();
+		const { store, documents, documentStates, handler, dispose } =
+			await fixture();
 		const doc = makeDoc("typed-form");
 		const page = doc.pages[0];
 		if (!page) throw new Error("Fixture page missing.");
 		page.html = '<input type="checkbox" data-maket-bind="state.done">';
-		store.saveDoc(doc);
-		documents.loadAll();
-		documentStates.initialize(
+		await store.saveDoc(doc);
+		await documents.loadAll();
+		await documentStates.initialize(
 			"typed-form",
 			{
 				type: "object",
@@ -896,7 +917,7 @@ describe("ws-handler — living document state", () => {
 		);
 		const ws = { readyState: 1, send: vi.fn() } as any;
 
-		handler(
+		await handler(
 			{
 				type: "state_patch",
 				requestId: "request-invalid-type",
@@ -914,13 +935,13 @@ describe("ws-handler — living document state", () => {
 			ok: false,
 			message: { key: "msg_state_invalid" },
 		});
-		dispose();
+		await dispose();
 	});
 });
 
 describe("ws-handler — lock guards", () => {
-	it("refuses generic deletion of a Structured Workspace document", () => {
-		const { store, bus, documents, handler, dispose } = fixture();
+	it("refuses generic deletion of a Structured Workspace document", async () => {
+		const { store, bus, documents, handler, dispose } = await fixture();
 		const instance = makeDoc("instance");
 		instance.meta.structuredWorkspace = {
 			role: "item",
@@ -929,14 +950,14 @@ describe("ws-handler — lock guards", () => {
 			itemId: "item-1",
 			bindingId: "task",
 		};
-		store.saveDocs([instance, makeDoc("other")]);
-		documents.loadAll();
+		await store.saveDocs([instance, makeDoc("other")]);
+		await documents.loadAll();
 		expect(documents.resolve("instance")).toBeNull();
-		documents.resolveOrLoad("instance");
+		await documents.resolveOrLoad("instance");
 		const toast = vi.fn();
 		bus.on("toast", toast);
 
-		handler({ type: "delete_document", name: "instance" }, STUB_WS);
+		await handler({ type: "delete_document", name: "instance" }, STUB_WS);
 
 		expect(documents.resolve("instance")).not.toBeNull();
 		expect(toast).toHaveBeenCalledWith(
@@ -945,42 +966,42 @@ describe("ws-handler — lock guards", () => {
 				params: { doc: "instance" },
 			}),
 		);
-		dispose();
+		await dispose();
 	});
 
-	it("refuses delete_document when the doc is locked", () => {
-		const { store, bus, documents, handler, dispose } = fixture();
+	it("refuses delete_document when the doc is locked", async () => {
+		const { store, bus, documents, handler, dispose } = await fixture();
 		const locked = makeDoc("locked");
 		locked.meta.locked = true;
-		store.saveDoc(locked);
-		store.saveDoc(makeDoc("other"));
-		documents.loadAll();
+		await store.saveDoc(locked);
+		await store.saveDoc(makeDoc("other"));
+		await documents.loadAll();
 		const toast = vi.fn();
 		bus.on("toast", toast);
 
-		handler({ type: "delete_document", name: "locked" }, STUB_WS);
+		await handler({ type: "delete_document", name: "locked" }, STUB_WS);
 
 		expect(documents.resolve("locked")).not.toBeNull();
-		expect(store.loadOne("locked")).not.toBeNull();
+		expect(await store.loadOne("locked")).not.toBeNull();
 		expect(toast).toHaveBeenCalledWith(
 			expect.objectContaining({
 				key: "toast_document_locked_delete",
 				params: { doc: "locked" },
 			}),
 		);
-		dispose();
+		await dispose();
 	});
 
-	it("refuses rename_document when the doc is locked", () => {
-		const { store, bus, documents, handler, dispose } = fixture();
+	it("refuses rename_document when the doc is locked", async () => {
+		const { store, bus, documents, handler, dispose } = await fixture();
 		const locked = makeDoc("locked");
 		locked.meta.locked = true;
-		store.saveDoc(locked);
-		documents.loadAll();
+		await store.saveDoc(locked);
+		await documents.loadAll();
 		const toast = vi.fn();
 		bus.on("toast", toast);
 
-		handler(
+		await handler(
 			{ type: "rename_document", name: "locked", newName: "renamed" },
 			STUB_WS,
 		);
@@ -988,19 +1009,19 @@ describe("ws-handler — lock guards", () => {
 		expect(documents.resolve("locked")).not.toBeNull();
 		expect(documents.resolve("renamed")).toBeNull();
 		expect(toast).toHaveBeenCalled();
-		dispose();
+		await dispose();
 	});
 
-	it("refuses update_meta when the doc is locked", () => {
-		const { store, bus, documents, handler, dispose } = fixture();
+	it("refuses update_meta when the doc is locked", async () => {
+		const { store, bus, documents, handler, dispose } = await fixture();
 		const locked = makeDoc("locked");
 		locked.meta.locked = true;
-		store.saveDoc(locked);
-		documents.loadAll();
+		await store.saveDoc(locked);
+		await documents.loadAll();
 		const toast = vi.fn();
 		bus.on("toast", toast);
 
-		handler(
+		await handler(
 			{
 				type: "update_meta",
 				docName: "locked",
@@ -1011,34 +1032,37 @@ describe("ws-handler — lock guards", () => {
 
 		expect(documents.resolve("locked")?.meta.designNotes).toBeUndefined();
 		expect(toast).toHaveBeenCalled();
-		dispose();
+		await dispose();
 	});
 
-	it("still allows lock_document to toggle a locked doc back to unlocked", () => {
-		const { store, documents, handler, dispose } = fixture();
+	it("still allows lock_document to toggle a locked doc back to unlocked", async () => {
+		const { store, documents, handler, dispose } = await fixture();
 		const locked = makeDoc("locked");
 		locked.meta.locked = true;
-		store.saveDoc(locked);
-		documents.loadAll();
+		await store.saveDoc(locked);
+		await documents.loadAll();
 
-		handler({ type: "lock_document", name: "locked", locked: false }, STUB_WS);
+		await handler(
+			{ type: "lock_document", name: "locked", locked: false },
+			STUB_WS,
+		);
 
 		expect(documents.resolve("locked")?.meta.locked).toBe(false);
-		dispose();
+		await dispose();
 	});
 });
 
 describe("ws-handler — document and canvas flows", () => {
-	it("routes Workspace rename and delete commands through the aggregate", () => {
-		const { store, structuredWorkspaces, handler, dispose } = fixture();
-		const workspace = structuredWorkspaces.create({
+	it("routes Workspace rename and delete commands through the aggregate", async () => {
+		const { store, structuredWorkspaces, handler, dispose } = await fixture();
+		const workspace = await structuredWorkspaces.create({
 			name: "Draft",
 			allowIncomplete: true,
 			dataSchema: { properties: { id: { type: "string" } }, required: ["id"] },
 			representationSchema: { version: 1, collections: {} },
 		});
 
-		handler(
+		await handler(
 			{
 				type: "rename_structured_workspace",
 				workspaceId: workspace.id,
@@ -1047,25 +1071,26 @@ describe("ws-handler — document and canvas flows", () => {
 			},
 			STUB_WS,
 		);
-		expect(store.loadStructuredWorkspace(workspace.id)).toMatchObject({
+		expect(await store.loadStructuredWorkspace(workspace.id)).toMatchObject({
 			name: "Planning",
 			revision: 2,
 		});
 
-		handler(
+		await handler(
 			{ type: "delete_structured_workspace", workspaceId: workspace.id },
 			STUB_WS,
 		);
-		expect(store.loadStructuredWorkspace(workspace.id)).toBeNull();
-		dispose();
+		expect(await store.loadStructuredWorkspace(workspace.id)).toBeNull();
+		await dispose();
 	});
 
-	it("requires Workspace context to open an owned template", () => {
-		const { documents, structuredWorkspaces, handler, dispose } = fixture();
+	it("requires Workspace context to open an owned template", async () => {
+		const { documents, structuredWorkspaces, handler, dispose } =
+			await fixture();
 		const template = makeDoc("Owned template");
 		documents.all().set(template.name, template);
-		documents.persist(template.name);
-		const workspace = structuredWorkspaces.create({
+		await documents.persist(template.name);
+		const workspace = await structuredWorkspaces.create({
 			name: "Incomplete",
 			allowIncomplete: true,
 			dataSchema: { properties: { id: { type: "string" } }, required: ["id"] },
@@ -1087,11 +1112,11 @@ describe("ws-handler — document and canvas flows", () => {
 			},
 		});
 		const blocked = { readyState: 1, send: vi.fn() } as any;
-		handler({ type: "load_document", name: template.name }, blocked);
+		await handler({ type: "load_document", name: template.name }, blocked);
 		expect(blocked.send).not.toHaveBeenCalled();
 
 		const allowed = { readyState: 1, send: vi.fn() } as any;
-		handler(
+		await handler(
 			{
 				type: "load_document",
 				name: template.name,
@@ -1100,15 +1125,15 @@ describe("ws-handler — document and canvas flows", () => {
 			allowed,
 		);
 		expect(allowed.send).toHaveBeenCalledOnce();
-		dispose();
+		await dispose();
 	});
 
-	it("load_document sends a focused state and lazy-loads from the store", () => {
-		const { store, handler, dispose } = fixture();
-		store.saveDoc(makeDoc("lazy"));
+	it("load_document sends a focused state and lazy-loads from the store", async () => {
+		const { store, handler, dispose } = await fixture();
+		await store.saveDoc(makeDoc("lazy"));
 		const ws = { readyState: 1, send: vi.fn() } as any;
 
-		handler({ type: "load_document", name: "lazy" }, ws);
+		await handler({ type: "load_document", name: "lazy" }, ws);
 
 		expect(ws.send).toHaveBeenCalledOnce();
 		const payload = JSON.parse(String(ws.send.mock.calls[0]?.[0])) as {
@@ -1121,14 +1146,16 @@ describe("ws-handler — document and canvas flows", () => {
 		expect(payload.doc.name).toBe("lazy");
 		expect(payload.addToWorkspace).toBe(true);
 		expect(payload.focus).toBe(true);
-		dispose();
+		await dispose();
 	});
 
 	it.each(["render", "stateView", "send"] as const)(
 		"contains load_document %s failures and keeps serving subsequent loads",
 		async (failure) => {
 			const documentRenderer = rendererStub();
-			const { store, bus, handler, dispose } = fixture({ documentRenderer });
+			const { store, bus, handler, dispose } = await fixture({
+				documentRenderer,
+			});
 			const ws = { readyState: 1, send: vi.fn() } as any;
 			const toast = vi.fn();
 			bus.on("toast", toast);
@@ -1139,8 +1166,8 @@ describe("ws-handler — document and canvas flows", () => {
 			else
 				vi.spyOn(documentRenderer, failure).mockImplementationOnce(rejectOnce);
 			try {
-				store.saveDoc(makeDoc("recoverable"));
-				handler({ type: "load_document", name: "recoverable" }, ws);
+				await store.saveDoc(makeDoc("recoverable"));
+				await handler({ type: "load_document", name: "recoverable" }, ws);
 				await settled();
 				expect(toast).toHaveBeenCalledWith(
 					expect.objectContaining({
@@ -1148,27 +1175,27 @@ describe("ws-handler — document and canvas flows", () => {
 						params: { detail: "Load failed" },
 					}),
 				);
-				handler({ type: "load_document", name: "recoverable" }, ws);
+				await handler({ type: "load_document", name: "recoverable" }, ws);
 				await settled();
 				expect(JSON.parse(ws.send.mock.lastCall[0])).toMatchObject({
 					type: "state",
 					doc: { name: "recoverable" },
 				});
 			} finally {
-				dispose();
+				await dispose();
 			}
 		},
 	);
 
-	it("load_document sends the rendered projection without replacing the persisted template", () => {
-		const render = vi.fn((doc: Document) => ({
+	it("load_document sends the rendered projection without replacing the persisted template", async () => {
+		const render = vi.fn(async (doc: Document) => ({
 			...doc,
 			pages: doc.pages.map((page) => ({
 				...page,
 				html: page.html?.replace("{{ state.title }}", "Ready"),
 			})),
 		}));
-		const { store, handler, dispose } = fixture({
+		const { store, handler, dispose } = await fixture({
 			documentRenderer: rendererStub(render),
 		});
 		const doc = makeDoc("living");
@@ -1176,31 +1203,31 @@ describe("ws-handler — document and canvas flows", () => {
 		const page = doc.pages[0];
 		if (!page) throw new Error("living fixture requires one page");
 		page.html = '<h1 data-id="title">{{ state.title }}</h1>';
-		store.saveDoc(doc);
+		await store.saveDoc(doc);
 		const ws = { readyState: 1, send: vi.fn() } as any;
 
-		handler({ type: "load_document", name: "living" }, ws);
+		await handler({ type: "load_document", name: "living" }, ws);
 
 		const payload = JSON.parse(String(ws.send.mock.calls[0]?.[0])) as {
 			doc: Document;
 		};
 		expect(render).toHaveBeenCalledOnce();
 		expect(payload.doc.pages[0]?.html).toContain("Ready");
-		expect(store.loadOne("living")?.pages[0]?.html).toContain(
+		expect((await store.loadOne("living"))?.pages[0]?.html).toContain(
 			"{{ state.title }}",
 		);
-		dispose();
+		await dispose();
 	});
 
-	it("load_document ignores a forged Workspace context for a free document", () => {
-		const render = vi.fn((doc: Document) => doc);
-		const { store, handler, dispose } = fixture({
+	it("load_document ignores a forged Workspace context for a free document", async () => {
+		const render = vi.fn(async (doc: Document) => doc);
+		const { store, handler, dispose } = await fixture({
 			documentRenderer: rendererStub(render),
 		});
-		store.saveDoc(makeDoc("Delivery backlog"));
+		await store.saveDoc(makeDoc("Delivery backlog"));
 		const ws = { readyState: 1, send: vi.fn() } as any;
 
-		handler(
+		await handler(
 			{
 				type: "load_document",
 				name: "Delivery backlog",
@@ -1216,30 +1243,30 @@ describe("ws-handler — document and canvas flows", () => {
 			expect.objectContaining({ name: "Delivery backlog" }),
 			{ structuredWorkspace: undefined },
 		);
-		dispose();
+		await dispose();
 	});
 
-	it("workspace_update tracks which docs are displayed", () => {
-		const { store, documents, handler, dispose } = fixture();
-		store.saveDoc(makeDoc("a"));
-		store.saveDoc(makeDoc("b"));
-		documents.loadAll();
+	it("workspace_update tracks which docs are displayed", async () => {
+		const { store, documents, handler, dispose } = await fixture();
+		await store.saveDoc(makeDoc("a"));
+		await store.saveDoc(makeDoc("b"));
+		await documents.loadAll();
 
-		handler({ type: "workspace_update", displayed: ["b"] }, STUB_WS);
+		await handler({ type: "workspace_update", displayed: ["b"] }, STUB_WS);
 
 		expect(documents.resolve("a")?._displayed).toBe(false);
 		expect(documents.resolve("b")?._displayed).toBe(true);
-		dispose();
+		await dispose();
 	});
 
-	it("open_onboarding creates and focuses the built-in help document", () => {
-		const { store, documents, handler, dispose } = fixture();
+	it("open_onboarding creates and focuses the built-in help document", async () => {
+		const { store, documents, handler, dispose } = await fixture();
 		const ws = { readyState: 1, send: vi.fn() } as any;
 
-		handler({ type: "open_onboarding", lang: "fr" }, ws);
+		await handler({ type: "open_onboarding", lang: "fr" }, ws);
 
 		const name = onboardingDocumentName();
-		const stored = store.loadOne(name);
+		const stored = await store.loadOne(name);
 		expect(stored?.category).toBe("help");
 		expect(documents.resolve(name)?.meta.locked).toBe(true);
 		expect(ws.send).toHaveBeenCalledOnce();
@@ -1253,34 +1280,34 @@ describe("ws-handler — document and canvas flows", () => {
 		expect(payload.doc.name).toBe(name);
 		expect(payload.addToWorkspace).toBe(true);
 		expect(payload.focus).toBe(true);
-		dispose();
+		await dispose();
 	});
 
-	it("open_onboarding keeps one stable help document across locales", () => {
-		const { store, documents, handler, dispose } = fixture();
+	it("open_onboarding keeps one stable help document across locales", async () => {
+		const { store, documents, handler, dispose } = await fixture();
 		const ws = { readyState: 1, send: vi.fn() } as any;
 
-		handler({ type: "open_onboarding", lang: "fr" }, ws);
-		handler({ type: "open_onboarding", lang: "en" }, ws);
+		await handler({ type: "open_onboarding", lang: "fr" }, ws);
+		await handler({ type: "open_onboarding", lang: "en" }, ws);
 
 		const name = onboardingDocumentName();
 		expect(
 			[...documents.all().keys()].filter((key) => key === name),
 		).toHaveLength(1);
-		expect(store.loadOne(name)?.pages[0]?.name).toBe("Help");
+		expect((await store.loadOne(name))?.pages[0]?.name).toBe("Help");
 		expect(
-			store.loadAll().filter((doc) => doc.category === "help"),
+			(await store.loadAll()).filter((doc) => doc.category === "help"),
 		).toHaveLength(1);
-		dispose();
+		await dispose();
 	});
 
-	it("update_meta mutates fields, clamps rating, and persists", () => {
-		const { store, documents, bus, handler, dispose } = fixture();
-		store.saveDoc(makeDoc("meta"));
-		documents.loadAll();
+	it("update_meta mutates fields, clamps rating, and persists", async () => {
+		const { store, documents, bus, handler, dispose } = await fixture();
+		await store.saveDoc(makeDoc("meta"));
+		await documents.loadAll();
 		const updated = vi.fn();
 		bus.on("meta:updated", updated);
-		handler(
+		await handler(
 			{
 				type: "update_meta",
 				docName: "meta",
@@ -1302,24 +1329,27 @@ describe("ws-handler — document and canvas flows", () => {
 				charte: "brand",
 			},
 		});
-		expect(store.loadOne("meta")?.meta.rating).toBe(5);
+		expect((await store.loadOne("meta"))?.meta.rating).toBe(5);
 		expect(updated).toHaveBeenCalledWith({ docName: "meta" });
 
-		handler({ type: "update_meta", docName: "meta", charte: "" }, STUB_WS);
+		await handler(
+			{ type: "update_meta", docName: "meta", charte: "" },
+			STUB_WS,
+		);
 		expect(documents.resolve("meta")?.meta.charte).toBeUndefined();
-		expect(store.loadOne("meta")?.meta.charte).toBeUndefined();
+		expect((await store.loadOne("meta"))?.meta.charte).toBeUndefined();
 		expect(updated).toHaveBeenCalledTimes(2);
-		dispose();
+		await dispose();
 	});
 
-	it("update_meta clears prose fields when the caller sends ``", () => {
-		const { store, documents, handler, dispose } = fixture();
+	it("update_meta clears prose fields when the caller sends ``", async () => {
+		const { store, documents, handler, dispose } = await fixture();
 		const doc = makeDoc("meta-clear");
 		doc.meta = { designNotes: "kept", teamNotes: "kept" };
-		store.saveDoc(doc);
-		documents.loadAll();
+		await store.saveDoc(doc);
+		await documents.loadAll();
 
-		handler(
+		await handler(
 			{
 				type: "update_meta",
 				docName: "meta-clear",
@@ -1333,34 +1363,34 @@ describe("ws-handler — document and canvas flows", () => {
 			designNotes: "",
 			teamNotes: "",
 		});
-		dispose();
+		await dispose();
 	});
 });
 
 describe("ws-handler — file and document mutations", () => {
-	it("delete_asset removes the file, its thumb, db row, and emits assets:changed", () => {
-		const { store, bus, handler, assetsDir, dispose } = fixture();
+	it("delete_asset removes the file, its thumb, db row, and emits assets:changed", async () => {
+		const { store, bus, handler, assetsDir, dispose } = await fixture();
 		const thumbsDir = join(assetsDir, "thumbs");
 		mkdirSync(thumbsDir, { recursive: true });
 		writeFileSync(join(assetsDir, "hero.png"), "hero");
 		writeFileSync(join(thumbsDir, "hero.png.thumb.jpg"), "thumb");
-		store.saveAsset({ filename: "hero.png", title: "Hero" });
+		await store.saveAsset({ filename: "hero.png", title: "Hero" });
 		const changed = vi.fn();
 		bus.on("assets:changed", changed);
 
-		handler({ type: "delete_asset", filename: "hero.png" }, STUB_WS);
+		await handler({ type: "delete_asset", filename: "hero.png" }, STUB_WS);
 
 		expect(existsSync(join(assetsDir, "hero.png"))).toBe(false);
 		expect(existsSync(join(thumbsDir, "hero.png.thumb.jpg"))).toBe(false);
-		expect(store.loadAsset("hero.png")).toBeNull();
+		expect(await store.loadAsset("hero.png")).toBeNull();
 		expect(changed).toHaveBeenCalledWith({});
-		dispose();
+		await dispose();
 	});
 
-	it("moves one image to another category and emits assets:changed", () => {
-		const { store, bus, handler, assetsDir, dispose } = fixture();
+	it("moves one image to another category and emits assets:changed", async () => {
+		const { store, bus, handler, assetsDir, dispose } = await fixture();
 		writeFileSync(join(assetsDir, "hero.png"), "hero");
-		store.saveAsset({
+		await store.saveAsset({
 			filename: "hero.png",
 			title: "Hero",
 			category: "Products/Heroes",
@@ -1368,7 +1398,7 @@ describe("ws-handler — file and document mutations", () => {
 		const changed = vi.fn();
 		bus.on("assets:changed", changed);
 
-		handler(
+		await handler(
 			{
 				type: "update_asset_category",
 				filename: "hero.png",
@@ -1377,29 +1407,35 @@ describe("ws-handler — file and document mutations", () => {
 			STUB_WS,
 		);
 
-		expect(store.loadAsset("hero.png")).toMatchObject({
+		expect(await store.loadAsset("hero.png")).toMatchObject({
 			title: "Hero",
 			category: "Campaigns/Summer",
 		});
 		expect(changed).toHaveBeenCalledWith({
 			categoryUpdates: [{ filename: "hero.png", category: "Campaigns/Summer" }],
 		});
-		dispose();
+		await dispose();
 	});
 
-	it("moves an image category subtree while preserving descendants", () => {
-		const { store, bus, handler, dispose } = fixture();
-		store.saveAsset({ filename: "root.png", category: "Products/Heroes" });
-		store.saveAsset({
+	it("moves an image category subtree while preserving descendants", async () => {
+		const { store, bus, handler, dispose } = await fixture();
+		await store.saveAsset({
+			filename: "root.png",
+			category: "Products/Heroes",
+		});
+		await store.saveAsset({
 			filename: "child.png",
 			category: "Products/Heroes/Portraits",
 		});
-		store.saveAsset({ filename: "other.png", category: "Products/Other" });
+		await store.saveAsset({
+			filename: "other.png",
+			category: "Products/Other",
+		});
 		const changed = vi.fn();
 		const saveAssets = vi.spyOn(store, "saveAssets");
 		bus.on("assets:changed", changed);
 
-		handler(
+		await handler(
 			{
 				type: "move_asset_category",
 				source: "Products/Heroes",
@@ -1408,11 +1444,15 @@ describe("ws-handler — file and document mutations", () => {
 			STUB_WS,
 		);
 
-		expect(store.loadAsset("root.png")?.category).toBe("Campaigns/Heroes");
-		expect(store.loadAsset("child.png")?.category).toBe(
+		expect((await store.loadAsset("root.png"))?.category).toBe(
+			"Campaigns/Heroes",
+		);
+		expect((await store.loadAsset("child.png"))?.category).toBe(
 			"Campaigns/Heroes/Portraits",
 		);
-		expect(store.loadAsset("other.png")?.category).toBe("Products/Other");
+		expect((await store.loadAsset("other.png"))?.category).toBe(
+			"Products/Other",
+		);
 		expect(changed).toHaveBeenCalledTimes(1);
 		expect(saveAssets).toHaveBeenCalledOnce();
 		expect(changed).toHaveBeenCalledWith({
@@ -1424,25 +1464,26 @@ describe("ws-handler — file and document mutations", () => {
 				},
 			],
 		});
-		dispose();
+		await dispose();
 	});
 
-	it("delete_document keeps the last remaining doc intact", () => {
-		const { store, documents, handler, dispose } = fixture();
-		store.saveDoc(makeDoc("solo"));
-		documents.loadAll();
+	it("delete_document keeps the last remaining doc intact", async () => {
+		const { store, documents, handler, dispose } = await fixture();
+		await store.saveDoc(makeDoc("solo"));
+		await documents.loadAll();
 
-		handler({ type: "delete_document", name: "solo" }, STUB_WS);
+		await handler({ type: "delete_document", name: "solo" }, STUB_WS);
 
 		expect(documents.resolve("solo")).not.toBeNull();
-		dispose();
+		await dispose();
 	});
 
-	it("rename_document succeeds and emits one atomic rename", () => {
-		const { store, documents, pending, bus, handler, dispose } = fixture();
-		store.saveDoc(makeDoc("old"));
-		documents.loadAll();
-		pending.create({
+	it("rename_document succeeds and emits one atomic rename", async () => {
+		const { store, documents, pending, bus, handler, dispose } =
+			await fixture();
+		await store.saveDoc(makeDoc("old"));
+		await documents.loadAll();
+		await pending.create({
 			id: "rename-note",
 			docName: "old",
 			pageIndex: 0,
@@ -1455,11 +1496,14 @@ describe("ws-handler — file and document mutations", () => {
 		bus.on("document:renamed", renamed);
 		bus.on("toast", toast);
 
-		handler({ type: "rename_document", name: "old", newName: "new" }, STUB_WS);
+		await handler(
+			{ type: "rename_document", name: "old", newName: "new" },
+			STUB_WS,
+		);
 
 		expect(documents.resolve("old")).toBeNull();
 		expect(documents.resolve("new")?.name).toBe("new");
-		expect(pending.forDoc("new")).toEqual([
+		expect(await pending.forDoc("new")).toEqual([
 			expect.objectContaining({ id: "rename-note", docName: "new" }),
 		]);
 		expect(renamed).toHaveBeenCalledWith({
@@ -1472,11 +1516,11 @@ describe("ws-handler — file and document mutations", () => {
 				params: { from: "old", to: "new" },
 			}),
 		);
-		dispose();
+		await dispose();
 	});
 
-	it("duplicate_document clones pages and always unlocks the clone", () => {
-		const { store, documents, bus, handler, dispose } = fixture();
+	it("duplicate_document clones pages and always unlocks the clone", async () => {
+		const { store, documents, bus, handler, dispose } = await fixture();
 		const src = makeDoc("source");
 		src.meta.locked = true;
 		src.pages = [
@@ -1487,12 +1531,12 @@ describe("ws-handler — file and document mutations", () => {
 				html: '<p data-id="a">A</p>',
 			},
 		];
-		store.saveDoc(src);
-		documents.loadAll();
+		await store.saveDoc(src);
+		await documents.loadAll();
 		const created = vi.fn();
 		bus.on("document:created", created);
 
-		handler(
+		await handler(
 			{ type: "duplicate_document", name: "source", newName: "copy" },
 			STUB_WS,
 		);
@@ -1503,13 +1547,13 @@ describe("ws-handler — file and document mutations", () => {
 			pages: [{ name: "P1", html: '<p data-id="a">A</p>' }],
 		});
 		expect(created).toHaveBeenCalledWith({ docName: "copy" });
-		dispose();
+		await dispose();
 	});
 
 	it.each(["state-backed", "workspace-owned"])(
 		"rejects duplicate_document for %s documents without creating an orphan",
-		(kind) => {
-			const { store, documents, bus, handler, dispose } = fixture();
+		async (kind) => {
+			const { store, documents, bus, handler, dispose } = await fixture();
 			const src = makeDoc("source");
 			if (kind === "state-backed") src.dataModel = "state";
 			else {
@@ -1521,29 +1565,29 @@ describe("ws-handler — file and document mutations", () => {
 					bindingId: "task",
 				};
 			}
-			store.saveDoc(src);
-			documents.loadAll();
-			documents.resolveOrLoad("source");
+			await store.saveDoc(src);
+			await documents.loadAll();
+			await documents.resolveOrLoad("source");
 			const toast = vi.fn();
 			bus.on("toast", toast);
 
-			handler(
+			await handler(
 				{ type: "duplicate_document", name: "source", newName: "copy" },
 				STUB_WS,
 			);
 
 			expect(documents.resolve("copy")).toBeNull();
-			expect(store.loadOne("copy")).toBeNull();
+			expect(await store.loadOne("copy")).toBeNull();
 			expect(toast).toHaveBeenCalledWith({
 				key: "toast_document_duplicate_blocked",
 				params: { doc: "source" },
 				level: "error",
 			});
-			dispose();
+			await dispose();
 		},
 	);
 
-	it("moves a category subtree while preserving descendant paths", () => {
+	it("moves a category subtree while preserving descendant paths", async () => {
 		const {
 			store,
 			documents,
@@ -1553,11 +1597,11 @@ describe("ws-handler — file and document mutations", () => {
 			documentRenderer,
 			wsRegistry,
 			dispose,
-		} = fixture();
-		store.saveDoc(makeDoc("root", "Products/Workbench"));
-		store.saveDoc(makeDoc("child", "Products/Workbench/Prototypes"));
-		store.saveDoc(makeDoc("other", "Products/Other"));
-		documents.loadAll();
+		} = await fixture();
+		await store.saveDoc(makeDoc("root", "Products/Workbench"));
+		await store.saveDoc(makeDoc("child", "Products/Workbench/Prototypes"));
+		await store.saveDoc(makeDoc("other", "Products/Other"));
+		await documents.loadAll();
 		const updated = vi.fn();
 		const saveDocs = vi.spyOn(store, "saveDocs");
 		bus.on("meta:updated", updated);
@@ -1567,20 +1611,24 @@ describe("ws-handler — file and document mutations", () => {
 		registerServerEvents({
 			bus,
 			collections,
-			collectionCursors: createCollectionCursors({ bus, documents, store }),
+			collectionCursors: createCollectionCursors({
+				bus,
+				documents,
+				store,
+			}),
 			documents,
 			documentRenderer,
 			itemWindows: {} as never,
 			mermaidDiagrams: {
-				refreshCharte: () => ({ docNames: [], errors: [] }),
-				refreshDocument: () => ({ docNames: [], errors: [] }),
+				refreshCharte: async () => ({ docNames: [], errors: [] }),
+				refreshDocument: async () => ({ docNames: [], errors: [] }),
 			},
 			structuredWorkspaces: { listViews: () => [] } as never,
 			wsRegistry,
 			pending,
 		});
 
-		handler(
+		await handler(
 			{
 				type: "move_category",
 				source: "Products/Workbench",
@@ -1594,7 +1642,9 @@ describe("ws-handler — file and document mutations", () => {
 			"Lab/Workbench/Prototypes",
 		);
 		expect(documents.resolve("other")?.category).toBe("Products/Other");
-		expect(store.loadOne("child")?.category).toBe("Lab/Workbench/Prototypes");
+		expect((await store.loadOne("child"))?.category).toBe(
+			"Lab/Workbench/Prototypes",
+		);
 		expect(updated).toHaveBeenCalledOnce();
 		expect(saveDocs).toHaveBeenCalledOnce();
 		expect(updated).toHaveBeenCalledWith({ docName: "root" });
@@ -1610,18 +1660,18 @@ describe("ws-handler — file and document mutations", () => {
 				}),
 			]),
 		);
-		dispose();
+		await dispose();
 	});
 
-	it("refuses self-descendant moves and moves containing locked documents", () => {
-		const { store, documents, handler, dispose } = fixture();
+	it("refuses self-descendant moves and moves containing locked documents", async () => {
+		const { store, documents, handler, dispose } = await fixture();
 		const child = makeDoc("locked", "Products/Workbench/Child");
 		child.meta = { locked: true };
-		store.saveDoc(makeDoc("root", "Products/Workbench"));
-		store.saveDoc(child);
-		documents.loadAll();
+		await store.saveDoc(makeDoc("root", "Products/Workbench"));
+		await store.saveDoc(child);
+		await documents.loadAll();
 
-		handler(
+		await handler(
 			{
 				type: "move_category",
 				source: "Products/Workbench",
@@ -1629,7 +1679,7 @@ describe("ws-handler — file and document mutations", () => {
 			},
 			STUB_WS,
 		);
-		handler(
+		await handler(
 			{
 				type: "move_category",
 				source: "Products/Workbench",
@@ -1642,13 +1692,13 @@ describe("ws-handler — file and document mutations", () => {
 		expect(documents.resolve("locked")?.category).toBe(
 			"Products/Workbench/Child",
 		);
-		dispose();
+		await dispose();
 	});
 });
 
 describe("ws-handler — text editing", () => {
-	it("updates the targeted page html, strips active content, and emits document:saved", () => {
-		const { store, documents, bus, handler, dispose } = fixture();
+	it("updates the targeted page html, strips active content, and emits document:saved", async () => {
+		const { store, documents, bus, handler, dispose } = await fixture();
 		const doc = createDocument({
 			name: "editor",
 			canvas: {
@@ -1672,12 +1722,12 @@ describe("ws-handler — text editing", () => {
 			],
 			activePage: 1,
 		});
-		store.saveDoc(doc);
-		documents.loadAll();
+		await store.saveDoc(doc);
+		await documents.loadAll();
 		const savedEvt = vi.fn();
 		bus.on("document:saved", savedEvt);
 
-		handler(
+		await handler(
 			{
 				type: "text_edit",
 				docName: "editor",
@@ -1696,7 +1746,7 @@ describe("ws-handler — text editing", () => {
 		expect(documents.resolve("editor")?.pages[1]?.html).toContain("untouched");
 		expect(savedEvt).toHaveBeenCalledWith({ docName: "editor" });
 		for (const field of ["page.number", "page.total", "client_name"]) {
-			handler(
+			await handler(
 				{
 					type: "text_edit",
 					docName: "editor",
@@ -1710,11 +1760,12 @@ describe("ws-handler — text editing", () => {
 				`{{ ${field} }}`,
 			);
 		}
-		dispose();
+		await dispose();
 	});
 
-	it("rejects invalid state-template edits without changing persisted html", () => {
-		const { store, documents, documentStates, handler, dispose } = fixture();
+	it("rejects invalid state-template edits without changing persisted html", async () => {
+		const { store, documents, documentStates, handler, dispose } =
+			await fixture();
 		const doc = createDocument({
 			name: "state-editor",
 			canvas: {
@@ -1732,9 +1783,9 @@ describe("ws-handler — text editing", () => {
 				},
 			],
 		});
-		store.saveDoc(doc);
-		documents.loadAll();
-		documentStates.initialize(
+		await store.saveDoc(doc);
+		await documents.loadAll();
+		await documentStates.initialize(
 			"state-editor",
 			{
 				type: "object",
@@ -1744,7 +1795,7 @@ describe("ws-handler — text editing", () => {
 			{ title: "Original" },
 		);
 
-		handler(
+		await handler(
 			{
 				type: "text_edit",
 				docName: "state-editor",
@@ -1758,14 +1809,14 @@ describe("ws-handler — text editing", () => {
 		expect(documents.resolve("state-editor")?.pages[0]?.html).toBe(
 			'<div data-id="a">{{ state.title }}</div>',
 		);
-		expect(store.loadOne("state-editor")?.pages[0]?.html).toBe(
+		expect((await store.loadOne("state-editor"))?.pages[0]?.html).toBe(
 			'<div data-id="a">{{ state.title }}</div>',
 		);
-		dispose();
+		await dispose();
 	});
 
-	it("rejects text edits on Structured Workspace template-controlled pages", () => {
-		const { store, documents, handler, dispose } = fixture();
+	it("rejects text edits on Structured Workspace template-controlled pages", async () => {
+		const { store, documents, handler, dispose } = await fixture();
 		const doc = makeDoc("workspace-item");
 		const page = doc.pages[0];
 		if (!page) throw new Error("Fixture page missing.");
@@ -1776,10 +1827,10 @@ describe("ws-handler — text editing", () => {
 			templateDocumentId: "template-1",
 			templatePageId: "template-page-1",
 		};
-		store.saveDoc(doc);
-		documents.loadAll();
+		await store.saveDoc(doc);
+		await documents.loadAll();
 
-		handler(
+		await handler(
 			{
 				type: "text_edit",
 				docName: doc.name,
@@ -1793,23 +1844,23 @@ describe("ws-handler — text editing", () => {
 		expect(documents.resolve(doc.name)?.pages[0]?.html).toContain(
 			"Template content",
 		);
-		expect(store.loadOne(doc.name)?.pages[0]?.html).toContain(
+		expect((await store.loadOne(doc.name))?.pages[0]?.html).toContain(
 			"Template content",
 		);
-		dispose();
+		await dispose();
 	});
 
-	it("rejects text edits on locked documents", () => {
-		const { store, documents, handler, dispose } = fixture();
+	it("rejects text edits on locked documents", async () => {
+		const { store, documents, handler, dispose } = await fixture();
 		const doc = makeDoc("locked-editor");
 		const page = doc.pages[0];
 		if (!page) throw new Error("Fixture page missing.");
 		page.html = '<div data-id="a">Original</div>';
 		doc.meta.locked = true;
-		store.saveDoc(doc);
-		documents.loadAll();
+		await store.saveDoc(doc);
+		await documents.loadAll();
 
-		handler(
+		await handler(
 			{
 				type: "text_edit",
 				docName: "locked-editor",
@@ -1820,18 +1871,18 @@ describe("ws-handler — text editing", () => {
 			STUB_WS,
 		);
 
-		expect(store.loadOne("locked-editor")?.pages[0]?.html).toContain(
+		expect((await store.loadOne("locked-editor"))?.pages[0]?.html).toContain(
 			"Original",
 		);
-		dispose();
+		await dispose();
 	});
 
-	it("charte_save persists and emits charte:updated with CSS", () => {
-		const { store, bus, handler, dispose } = fixture();
+	it("charte_save persists and emits charte:updated with CSS", async () => {
+		const { store, bus, handler, dispose } = await fixture();
 		const updates = vi.fn();
 		bus.on("charte:updated", updates);
 
-		handler(
+		await handler(
 			{
 				type: "charte_save",
 				name: "brand",
@@ -1843,7 +1894,7 @@ describe("ws-handler — text editing", () => {
 			STUB_WS,
 		);
 
-		const stored = store.loadCharte("brand");
+		const stored = await store.loadCharte("brand");
 		expect(stored?.description).toBe("primary brand");
 		expect(stored?.tokens.color?.primary).toBe("#2563EB");
 		expect(stored?.voice?.personality).toEqual(["bold"]);
@@ -1855,29 +1906,29 @@ describe("ws-handler — text editing", () => {
 				css: expect.stringContaining("--charte-color-primary: #2563EB"),
 			}),
 		);
-		dispose();
+		await dispose();
 	});
 
-	it("charte_save rejects empty name with an error toast", () => {
-		const { store, bus, handler, dispose } = fixture();
+	it("charte_save rejects empty name with an error toast", async () => {
+		const { store, bus, handler, dispose } = await fixture();
 		const toast = vi.fn();
 		bus.on("toast", toast);
 
-		handler({ type: "charte_save", name: "  " } as any, STUB_WS);
+		await handler({ type: "charte_save", name: "  " } as any, STUB_WS);
 
-		expect(store.loadAllChartes()).toHaveLength(0);
+		expect(await store.loadAllChartes()).toHaveLength(0);
 		expect(toast).toHaveBeenCalledWith(
 			expect.objectContaining({ level: "error" }),
 		);
-		dispose();
+		await dispose();
 	});
 
-	it("charte_save emits charte:updated with the font @import so clients live-reload Google Fonts", () => {
-		const { bus, handler, dispose } = fixture();
+	it("charte_save emits charte:updated with the font @import so clients live-reload Google Fonts", async () => {
+		const { bus, handler, dispose } = await fixture();
 		const updates = vi.fn();
 		bus.on("charte:updated", updates);
 
-		handler(
+		await handler(
 			{
 				type: "charte_save",
 				name: "brand",
@@ -1895,7 +1946,7 @@ describe("ws-handler — text editing", () => {
 		expect(css).toContain("family=Inter");
 		// Vars still present.
 		expect(css).toMatch(/--charte-font-heading:\s*Fraunces/);
-		dispose();
+		await dispose();
 	});
 
 	it.each([
@@ -1909,29 +1960,32 @@ describe("ws-handler — text editing", () => {
 		["rules as number", { rules: 7 as unknown }],
 	])(
 		"charte_save rejects malformed payload (%s) without persisting",
-		(_, extra) => {
-			const { store, bus, handler, dispose } = fixture();
+		async (_, extra) => {
+			const { store, bus, handler, dispose } = await fixture();
 			const toast = vi.fn();
 			const updates = vi.fn();
 			bus.on("toast", toast);
 			bus.on("charte:updated", updates);
 
-			handler({ type: "charte_save", name: "brand", ...extra } as any, STUB_WS);
+			await handler(
+				{ type: "charte_save", name: "brand", ...extra } as any,
+				STUB_WS,
+			);
 
-			expect(store.loadAllChartes()).toHaveLength(0);
+			expect(await store.loadAllChartes()).toHaveLength(0);
 			expect(updates).not.toHaveBeenCalled();
 			expect(toast).toHaveBeenCalledWith(
 				expect.objectContaining({ level: "error" }),
 			);
-			dispose();
+			await dispose();
 		},
 	);
 });
 
 describe("ws-handler — item document form", () => {
 	async function openedItem() {
-		const current = fixture();
-		const workspace = current.structuredWorkspaces.create({
+		const current = await fixture();
+		const workspace = await current.structuredWorkspaces.create({
 			name: "Form",
 			dataSchema: {
 				type: "object",
@@ -1968,7 +2022,7 @@ describe("ws-handler — item document form", () => {
 		] as const)
 			current.bus.on(event, () => events.push(event));
 		const ws = { readyState: 1, send: vi.fn() } as any;
-		current.handler(
+		await current.handler(
 			{
 				type: "load_document",
 				name: "Form one",
@@ -1979,15 +2033,15 @@ describe("ws-handler — item document form", () => {
 		const document = current.documents.resolve("Form one");
 		if (!document)
 			throw new Error("The open path did not create the item document.");
-		const row = () =>
-			current.store.loadStructuredWorkspaceItem(workspace.id, "one");
-		const patch = (
+		const row = async () =>
+			await current.store.loadStructuredWorkspaceItem(workspace.id, "one");
+		const patch = async (
 			expectedRevision: number,
 			title: string,
 			path = "/title",
 		) => {
 			ws.send.mockClear();
-			current.handler(
+			await current.handler(
 				{
 					type: "state_patch",
 					requestId: `request-${expectedRevision}-${title}`,
@@ -2010,46 +2064,49 @@ describe("ws-handler — item document form", () => {
 	it("creates the item document on first open with its deterministic id and the row as its state", async () => {
 		const { document, documentStates, events, row, dispose } =
 			await openedItem();
-		expect(document.id).toBe(row()?.documentId);
+		expect(document.id).toBe((await row())?.documentId);
 		expect(document.meta.structuredWorkspace).toMatchObject({
 			role: "item",
 			itemId: "one",
 		});
-		expect(documentStates.get("Form one")?.current).toMatchObject({
+		expect((await documentStates.get("Form one"))?.current).toMatchObject({
 			revision: 1,
 			data: { title: "First" },
 		});
 		expect(events).toContain("document:created");
-		dispose();
+		await dispose();
 	});
 
 	it("writes a form patch through the item source and refreshes the mirror from the row", async () => {
 		const { documentStates, events, row, patch, answer, dispose } =
 			await openedItem();
 		events.length = 0;
-		patch(1, "Second");
+		await patch(1, "Second");
 		await settled();
 		expect(answer()).toMatchObject({ ok: true, revision: 2 });
-		expect(row()).toMatchObject({ revision: 2, data: { title: "Second" } });
-		expect(documentStates.get("Form one")?.current).toMatchObject({
+		expect(await row()).toMatchObject({
 			revision: 2,
 			data: { title: "Second" },
 		});
-		expect(documentStates.history("Form one").map((r) => r.revision)).toEqual([
-			2,
-		]);
+		expect((await documentStates.get("Form one"))?.current).toMatchObject({
+			revision: 2,
+			data: { title: "Second" },
+		});
+		expect(
+			(await documentStates.history("Form one")).map((r) => r.revision),
+		).toEqual([2]);
 		expect(events).toContain("structured-workspace:source-changed");
 		expect(events).toContain("document-state:changed");
-		dispose();
+		await dispose();
 	});
 
 	it("refuses a stale patch with the revision conflict and the current data for the form to reload", async () => {
 		const { documentStates, events, row, patch, answer, dispose } =
 			await openedItem();
-		patch(1, "Second");
+		await patch(1, "Second");
 		await settled();
 		events.length = 0;
-		patch(1, "Late");
+		await patch(1, "Late");
 		await settled();
 		expect(answer()).toMatchObject({
 			ok: false,
@@ -2059,17 +2116,20 @@ describe("ws-handler — item document form", () => {
 			},
 		});
 		expect(events).toContain("document:saved");
-		expect(row()).toMatchObject({ revision: 2, data: { title: "Second" } });
-		expect(documentStates.get("Form one")?.current.data).toEqual({
+		expect(await row()).toMatchObject({
+			revision: 2,
+			data: { title: "Second" },
+		});
+		expect((await documentStates.get("Form one"))?.current.data).toEqual({
 			id: "one",
 			title: "Second",
 		});
-		dispose();
+		await dispose();
 	});
 
 	it("refuses a patch of the identity with the localized message naming the identity field", async () => {
 		const { patch, answer, row, documentStates, dispose } = await openedItem();
-		patch(1, "two", "/id");
+		await patch(1, "two", "/id");
 		await settled();
 		expect(answer()).toMatchObject({
 			ok: false,
@@ -2078,18 +2138,18 @@ describe("ws-handler — item document form", () => {
 				params: { item: "one", field: "/id" },
 			},
 		});
-		expect(row()).toMatchObject({
+		expect(await row()).toMatchObject({
 			revision: 1,
 			data: { id: "one", title: "First" },
 		});
-		expect(documentStates.get("Form one")?.current.data).toEqual({
+		expect((await documentStates.get("Form one"))?.current.data).toEqual({
 			id: "one",
 			title: "First",
 		});
-		patch(1, "Second");
+		await patch(1, "Second");
 		await settled();
 		expect(answer()).toMatchObject({ ok: true, revision: 2 });
-		dispose();
+		await dispose();
 	});
 
 	it("refuses a WS rename or duplicate to the name of an item never opened", async () => {
@@ -2102,15 +2162,15 @@ describe("ws-handler — item document form", () => {
 			documentName: "Form two",
 			data: { id: "two", title: "Second" },
 		});
-		current.store.saveDoc(makeDoc("Scratch"));
-		current.documents.loadAll();
+		await current.store.saveDoc(makeDoc("Scratch"));
+		await current.documents.loadAll();
 		const toasts: Array<{ key: string; params?: unknown }> = [];
 		current.bus.on("toast", (toast) => toasts.push(toast));
-		current.handler(
+		await current.handler(
 			{ type: "rename_document", name: "Scratch", newName: "Form two" },
 			STUB_WS,
 		);
-		current.handler(
+		await current.handler(
 			{ type: "duplicate_document", name: "Scratch", newName: "Form two" },
 			STUB_WS,
 		);
@@ -2126,26 +2186,29 @@ describe("ws-handler — item document form", () => {
 		]);
 		expect(current.documents.resolve("Form two")).toBeNull();
 		expect(current.documents.resolve("Scratch")).not.toBeNull();
-		current.dispose();
+		await current.dispose();
 	});
 
 	it("answers the lock refusal first on a locked item document", async () => {
 		const { document, row, patch, answer, dispose } = await openedItem();
 		document.meta.locked = true;
-		patch(1, "Forbidden");
+		await patch(1, "Forbidden");
 		await settled();
 		expect(answer()).toMatchObject({
 			ok: false,
 			message: { key: "msg_document_locked", params: { name: "Form one" } },
 		});
-		expect(row()).toMatchObject({ revision: 1, data: { title: "First" } });
-		dispose();
+		expect(await row()).toMatchObject({
+			revision: 1,
+			data: { title: "First" },
+		});
+		await dispose();
 	});
 });
 
 describe("ws-handler — collection cursor", () => {
-	function cursorFixture() {
-		const base = fixture();
+	async function cursorFixture() {
+		const base = await fixture();
 		const collections = createCollections({
 			bus: base.bus,
 			documents: base.documents,
@@ -2172,7 +2235,7 @@ describe("ws-handler — collection cursor", () => {
 			structuredWorkspaces: base.structuredWorkspaces,
 			wsRegistry: base.wsRegistry,
 		});
-		collections.save({
+		await collections.save({
 			name: "clients",
 			schema: {
 				type: "object",
@@ -2188,14 +2251,14 @@ describe("ws-handler — collection cursor", () => {
 		const doc = makeDoc("poster");
 		const page = doc.pages[0];
 		if (page) page.collection = { name: "clients" };
-		base.store.saveDoc(doc);
-		base.documents.loadAll();
+		await base.store.saveDoc(doc);
+		await base.documents.loadAll();
 		return { ...base, handler, collectionCursors };
 	}
 
-	it("moves the cursor and defaults are page-scoped", () => {
-		const { handler, collectionCursors, dispose } = cursorFixture();
-		handler(
+	it("moves the cursor and defaults are page-scoped", async () => {
+		const { handler, collectionCursors, dispose } = await cursorFixture();
+		await handler(
 			{
 				type: "collection_cursor_set",
 				docName: "poster",
@@ -2205,20 +2268,20 @@ describe("ws-handler — collection cursor", () => {
 			},
 			STUB_WS,
 		);
-		expect(collectionCursors.resolve("poster", 0)).toEqual(
+		expect(await collectionCursors.resolve("poster", 0)).toEqual(
 			expect.objectContaining({ mode: "rendered", memberId: "member_2" }),
 		);
-		dispose();
+		await dispose();
 	});
 
-	it("rejects invalid modes and toasts on unknown rows", () => {
-		const { bus, handler, collectionCursors, dispose } = cursorFixture();
+	it("rejects invalid modes and toasts on unknown rows", async () => {
+		const { bus, handler, collectionCursors, dispose } = await cursorFixture();
 		const toasts: string[] = [];
 		bus.on("toast", ({ key, params }) =>
 			toasts.push(key === "toast_detail" ? String(params?.detail ?? "") : key),
 		);
 
-		handler(
+		await handler(
 			{
 				type: "collection_cursor_set",
 				docName: "poster",
@@ -2227,9 +2290,11 @@ describe("ws-handler — collection cursor", () => {
 			} as never,
 			STUB_WS,
 		);
-		expect(collectionCursors.resolve("poster", 0)?.mode).toBe("rendered");
+		expect((await collectionCursors.resolve("poster", 0))?.mode).toBe(
+			"rendered",
+		);
 
-		handler(
+		await handler(
 			{
 				type: "collection_cursor_set",
 				docName: "poster",
@@ -2239,7 +2304,7 @@ describe("ws-handler — collection cursor", () => {
 			STUB_WS,
 		);
 		expect(toasts).toContain("msg_row_not_found");
-		dispose();
+		await dispose();
 	});
 });
 
@@ -2266,9 +2331,9 @@ function windowsOf(workspaces: StructuredWorkspaces): ItemWindows {
 	return windows;
 }
 
-describe("ws-handler — hand composition", () => {
-	it("confirms the exact created element only to the requesting socket and returns a correlated refusal", () => {
-		const { documents, handler, dispose } = fixture();
+describe("ws-handler — hand composition", async () => {
+	it("confirms the exact created element only to the requesting socket and returns a correlated refusal", async () => {
+		const { documents, handler, dispose } = await fixture();
 		const doc = createDocument({
 			name: "placement-ack",
 			canvas: {
@@ -2282,7 +2347,7 @@ describe("ws-handler — hand composition", () => {
 		});
 		documents.all().set(doc.name, doc);
 		const socket = { ...STUB_WS, send: vi.fn() };
-		handler(
+		await handler(
 			{
 				type: "element_add",
 				requestId: "place-1",
@@ -2310,7 +2375,7 @@ describe("ws-handler — hand composition", () => {
 		expect(doc.pages[0]?.html).toContain(`data-id="${answer.elementId}"`);
 		expect(doc.pages[0]?.html).toContain("Confirmed text");
 		doc.meta.locked = true;
-		handler(
+		await handler(
 			{
 				type: "element_add",
 				requestId: "place-2",
@@ -2327,13 +2392,13 @@ describe("ws-handler — hand composition", () => {
 			error: expect.stringContaining("locked"),
 		});
 		expect(doc.pages[0]?.html).not.toContain("frame-");
-		dispose();
+		await dispose();
 	});
 
 	const box = { left: 20, top: 30, width: 80, height: 40 };
 
 	function pageHtml(
-		documents: ReturnType<typeof fixture>["documents"],
+		documents: Awaited<ReturnType<typeof fixture>>["documents"],
 		name: string,
 		index = 0,
 	): string {
@@ -2344,14 +2409,14 @@ describe("ws-handler — hand composition", () => {
 		return [...html.matchAll(/data-id="([^"]+)"/g)].map((match) => match[1]!);
 	}
 
-	it("creates a blank A4 portrait document in the given category and refuses a taken name", () => {
-		const { documents, bus, handler, dispose } = fixture();
+	it("creates a blank A4 portrait document in the given category and refuses a taken name", async () => {
+		const { documents, bus, handler, dispose } = await fixture();
 		const created = vi.fn();
 		const toast = vi.fn();
 		bus.on("document:created", created);
 		bus.on("toast", toast);
 
-		handler(
+		await handler(
 			{ type: "document_create", name: "Affiche", category: "essais" },
 			STUB_WS,
 		);
@@ -2368,7 +2433,7 @@ describe("ws-handler — hand composition", () => {
 		expect(doc?.pages[0]?.html).toBe(BLANK_PAGE_HTML);
 		expect(created).toHaveBeenCalledWith({ docName: "Affiche" });
 
-		handler(
+		await handler(
 			{ type: "document_create", name: "Affiche", category: "general" },
 			STUB_WS,
 		);
@@ -2379,19 +2444,19 @@ describe("ws-handler — hand composition", () => {
 			}),
 		);
 		expect(documents.resolve("Affiche")?.category).toBe("essais");
-		dispose();
+		await dispose();
 	});
 
-	it("appends a blank page and sets a fixed format, refusing AUTO as a target", () => {
-		const { store, documents, bus, handler, dispose } = fixture();
-		store.saveDoc(makeDoc("hand"));
-		documents.loadAll();
+	it("appends a blank page and sets a fixed format, refusing AUTO as a target", async () => {
+		const { store, documents, bus, handler, dispose } = await fixture();
+		await store.saveDoc(makeDoc("hand"));
+		await documents.loadAll();
 		const loaded = vi.fn();
 		const canvas = vi.fn();
 		bus.on("document:loaded", loaded);
 		bus.on("canvas:changed", canvas);
 
-		handler({ type: "page_add", docName: "hand" }, STUB_WS);
+		await handler({ type: "page_add", docName: "hand" }, STUB_WS);
 		expect(documents.resolve("hand")?.pages.map((page) => page.name)).toEqual([
 			"Page 1",
 			"Page 2",
@@ -2399,7 +2464,7 @@ describe("ws-handler — hand composition", () => {
 		expect(pageHtml(documents, "hand", 1)).toBe(BLANK_PAGE_HTML);
 		expect(loaded).toHaveBeenCalledWith({ docName: "hand" });
 
-		handler(
+		await handler(
 			{
 				type: "canvas_format_set",
 				docName: "hand",
@@ -2408,7 +2473,7 @@ describe("ws-handler — hand composition", () => {
 			},
 			STUB_WS,
 		);
-		expect(store.loadOne("hand")?.canvas).toMatchObject({
+		expect((await store.loadOne("hand"))?.canvas).toMatchObject({
 			format: "A5",
 			orientation: "landscape",
 			w: 210,
@@ -2417,7 +2482,7 @@ describe("ws-handler — hand composition", () => {
 		expect(canvas).toHaveBeenCalledWith({ docName: "hand" });
 
 		for (const format of ["AUTO", "B9"]) {
-			handler(
+			await handler(
 				{
 					type: "canvas_format_set",
 					docName: "hand",
@@ -2427,17 +2492,20 @@ describe("ws-handler — hand composition", () => {
 				STUB_WS,
 			);
 		}
-		expect(store.loadOne("hand")?.canvas.format).toBe("A5");
-		dispose();
+		expect((await store.loadOne("hand"))?.canvas.format).toBe("A5");
+		await dispose();
 	});
 
-	it("confirms the exact added page, removes it by identity, and protects the last or locked page", () => {
-		const { store, documents, handler, dispose } = fixture();
-		store.saveDoc(makeDoc("pages"));
-		documents.loadAll();
+	it("confirms the exact added page, removes it by identity, and protects the last or locked page", async () => {
+		const { store, documents, handler, dispose } = await fixture();
+		await store.saveDoc(makeDoc("pages"));
+		await documents.loadAll();
 		const send = vi.fn();
 		const client = { send } as unknown as typeof STUB_WS;
-		handler({ type: "page_add", docName: "pages", requestId: "add" }, client);
+		await handler(
+			{ type: "page_add", docName: "pages", requestId: "add" },
+			client,
+		);
 		const doc = documents.resolve("pages");
 		if (!doc?.pages[0] || !doc.pages[1]) throw new Error("Pages missing");
 		const firstId = doc.pages[0].id;
@@ -2448,7 +2516,7 @@ describe("ws-handler — hand composition", () => {
 			ok: true,
 			pageId: added.id,
 		});
-		handler(
+		await handler(
 			{
 				type: "page_remove",
 				docName: "pages",
@@ -2457,13 +2525,13 @@ describe("ws-handler — hand composition", () => {
 			},
 			client,
 		);
-		expect(store.loadOne("pages")?.pages).toHaveLength(1);
+		expect((await store.loadOne("pages"))?.pages).toHaveLength(1);
 		expect(JSON.parse(send.mock.calls.at(-1)?.[0] ?? "{}")).toMatchObject({
 			requestId: "remove",
 			ok: true,
 			pageId: firstId,
 		});
-		handler(
+		await handler(
 			{
 				type: "page_remove",
 				docName: "pages",
@@ -2476,12 +2544,12 @@ describe("ws-handler — hand composition", () => {
 			requestId: "last",
 			ok: false,
 		});
-		handler(
+		await handler(
 			{ type: "page_add", docName: "pages", requestId: "another" },
 			client,
 		);
 		doc.meta.locked = true;
-		handler(
+		await handler(
 			{
 				type: "page_remove",
 				docName: "pages",
@@ -2495,11 +2563,11 @@ describe("ws-handler — hand composition", () => {
 			ok: false,
 		});
 		expect(doc.pages).toHaveLength(2);
-		dispose();
+		await dispose();
 	});
 
-	it("moves an AUTO document to a fixed format, after which elements can be placed", () => {
-		const { store, documents, handler, dispose } = fixture();
+	it("moves an AUTO document to a fixed format, after which elements can be placed", async () => {
+		const { store, documents, handler, dispose } = await fixture();
 		const auto = makeDoc("auto");
 		auto.canvas = {
 			format: "AUTO",
@@ -2508,10 +2576,10 @@ describe("ws-handler — hand composition", () => {
 			h: 1,
 			bg: "#fff",
 		};
-		store.saveDoc(auto);
-		documents.loadAll();
+		await store.saveDoc(auto);
+		await documents.loadAll();
 
-		handler(
+		await handler(
 			{
 				type: "element_add",
 				docName: "auto",
@@ -2523,7 +2591,7 @@ describe("ws-handler — hand composition", () => {
 		);
 		expect(pageHtml(documents, "auto")).toBe("");
 
-		handler(
+		await handler(
 			{
 				type: "canvas_format_set",
 				docName: "auto",
@@ -2537,7 +2605,7 @@ describe("ws-handler — hand composition", () => {
 			w: 210,
 			h: 297,
 		});
-		handler(
+		await handler(
 			{
 				type: "element_add",
 				docName: "auto",
@@ -2551,18 +2619,19 @@ describe("ws-handler — hand composition", () => {
 			"page",
 			expect.stringMatching(/^frame-/),
 		]);
-		dispose();
+		await dispose();
 	});
 
-	it("places text, image and frame as absolute mm HTML, moves, resizes, removes and edits them", () => {
-		const { store, documents, bus, handler, assetsDir, dispose } = fixture();
+	it("places text, image and frame as absolute mm HTML, moves, resizes, removes and edits them", async () => {
+		const { store, documents, bus, handler, assetsDir, dispose } =
+			await fixture();
 		writeFileSync(join(assetsDir, "photo.png"), Buffer.from([0x89, 0x50]));
-		store.saveDoc(makeDoc("hand"));
-		documents.loadAll();
+		await store.saveDoc(makeDoc("hand"));
+		await documents.loadAll();
 		const saved = vi.fn();
 		bus.on("document:saved", saved);
 
-		handler(
+		await handler(
 			{
 				type: "element_add",
 				docName: "hand",
@@ -2572,7 +2641,7 @@ describe("ws-handler — hand composition", () => {
 			},
 			STUB_WS,
 		);
-		handler(
+		await handler(
 			{
 				type: "element_add",
 				docName: "hand",
@@ -2583,7 +2652,7 @@ describe("ws-handler — hand composition", () => {
 			},
 			STUB_WS,
 		);
-		handler(
+		await handler(
 			{
 				type: "element_add",
 				docName: "hand",
@@ -2594,7 +2663,7 @@ describe("ws-handler — hand composition", () => {
 			},
 			STUB_WS,
 		);
-		let html = store.loadOne("hand")?.pages[0]?.html ?? "";
+		let html = (await store.loadOne("hand"))?.pages[0]?.html ?? "";
 		expect(
 			html.startsWith('<div data-id="page" style="position:relative;'),
 		).toBe(true);
@@ -2612,7 +2681,7 @@ describe("ws-handler — hand composition", () => {
 		expect(html).toContain(">Bonjour</div>");
 		expect(saved).toHaveBeenCalledTimes(3);
 
-		handler(
+		await handler(
 			{
 				type: "element_box_set",
 				docName: "hand",
@@ -2627,7 +2696,7 @@ describe("ws-handler — hand composition", () => {
 			`data-id="${textId}" style="position:absolute;box-sizing:border-box;margin:0;padding:1mm;font-size:12pt;line-height:1.3;color:var(--charte-color-text,var(--charte-color-ink,#1f2937));left:30mm;top:40mm;width:90mm;height:20mm"`,
 		);
 
-		handler(
+		await handler(
 			{
 				type: "text_edit",
 				docName: "hand",
@@ -2639,7 +2708,7 @@ describe("ws-handler — hand composition", () => {
 		);
 		expect(pageHtml(documents, "hand")).toContain(">Salut</div>");
 
-		handler(
+		await handler(
 			{
 				type: "text_edit",
 				docName: "hand",
@@ -2651,7 +2720,7 @@ describe("ws-handler — hand composition", () => {
 		);
 		expect(pageHtml(documents, "hand")).not.toContain("Texte dans le cadre");
 
-		handler(
+		await handler(
 			{
 				type: "element_remove",
 				docName: "hand",
@@ -2660,17 +2729,15 @@ describe("ws-handler — hand composition", () => {
 			},
 			STUB_WS,
 		);
-		expect(placedIds(store.loadOne("hand")?.pages[0]?.html ?? "")).toEqual([
-			"page",
-			frameId,
-			textId,
-		]);
-		dispose();
+		expect(
+			placedIds((await store.loadOne("hand"))?.pages[0]?.html ?? ""),
+		).toEqual(["page", frameId, textId]);
+		await dispose();
 	});
 
-	it("refuses a missing image, a box outside the page, and a flow element", () => {
-		const { store, documents, bus, handler, dispose } = fixture();
-		store.saveDoc(
+	it("refuses a missing image, a box outside the page, and a flow element", async () => {
+		const { store, documents, bus, handler, dispose } = await fixture();
+		await store.saveDoc(
 			createDocument({
 				name: "hand",
 				canvas: {
@@ -2683,11 +2750,11 @@ describe("ws-handler — hand composition", () => {
 				pages: [{ name: "P1", elements: [], html: '<p data-id="flow">x</p>' }],
 			}),
 		);
-		documents.loadAll();
+		await documents.loadAll();
 		const toast = vi.fn();
 		bus.on("toast", toast);
 
-		handler(
+		await handler(
 			{
 				type: "element_add",
 				docName: "hand",
@@ -2698,7 +2765,7 @@ describe("ws-handler — hand composition", () => {
 			},
 			STUB_WS,
 		);
-		handler(
+		await handler(
 			{
 				type: "element_add",
 				docName: "hand",
@@ -2708,7 +2775,7 @@ describe("ws-handler — hand composition", () => {
 			},
 			STUB_WS,
 		);
-		handler(
+		await handler(
 			{
 				type: "element_box_set",
 				docName: "hand",
@@ -2718,7 +2785,7 @@ describe("ws-handler — hand composition", () => {
 			},
 			STUB_WS,
 		);
-		handler(
+		await handler(
 			{
 				type: "element_remove",
 				docName: "hand",
@@ -2733,11 +2800,11 @@ describe("ws-handler — hand composition", () => {
 		expect(toast).toHaveBeenCalledWith(
 			expect.objectContaining({ key: "toast_page_edit_refused" }),
 		);
-		dispose();
+		await dispose();
 	});
 
-	it("refuses every edit on a locked document and element edits on a template-controlled page", () => {
-		const { store, documents, bus, handler, dispose } = fixture();
+	it("refuses every edit on a locked document and element edits on a template-controlled page", async () => {
+		const { store, documents, bus, handler, dispose } = await fixture();
 		const placed =
 			'<div data-id="frame-1" data-maket-layout="ignore" style="position:absolute;left:10mm;top:10mm;width:20mm;height:20mm"></div>';
 		const locked = createDocument({
@@ -2775,17 +2842,17 @@ describe("ws-handler — hand composition", () => {
 				},
 			],
 		});
-		store.saveDocs([locked, controlled]);
-		documents.loadAll();
+		await store.saveDocs([locked, controlled]);
+		await documents.loadAll();
 		const toast = vi.fn();
 		bus.on("toast", toast);
 
 		for (const docName of ["locked", "controlled"]) {
-			handler(
+			await handler(
 				{ type: "element_add", docName, pageIndex: 0, kind: "frame", box },
 				STUB_WS,
 			);
-			handler(
+			await handler(
 				{
 					type: "element_box_set",
 					docName,
@@ -2795,14 +2862,14 @@ describe("ws-handler — hand composition", () => {
 				},
 				STUB_WS,
 			);
-			handler(
+			await handler(
 				{ type: "element_remove", docName, pageIndex: 0, elementId: "frame-1" },
 				STUB_WS,
 			);
 			expect(pageHtml(documents, docName)).toBe(placed);
 		}
-		handler({ type: "page_add", docName: "locked" }, STUB_WS);
-		handler(
+		await handler({ type: "page_add", docName: "locked" }, STUB_WS);
+		await handler(
 			{
 				type: "canvas_format_set",
 				docName: "locked",
@@ -2821,19 +2888,19 @@ describe("ws-handler — hand composition", () => {
 		expect(
 			keys.filter((key) => key === "toast_page_template_controlled"),
 		).toHaveLength(3);
-		dispose();
+		await dispose();
 	});
 
-	it("percent-encodes the library image name in the src of a placed image", () => {
-		const { store, documents, handler, assetsDir, dispose } = fixture();
+	it("percent-encodes the library image name in the src of a placed image", async () => {
+		const { store, documents, handler, assetsDir, dispose } = await fixture();
 		writeFileSync(
 			join(assetsDir, "hero #1?50%.png"),
 			Buffer.from([0x89, 0x50]),
 		);
-		store.saveDoc(makeDoc("hand"));
-		documents.loadAll();
+		await store.saveDoc(makeDoc("hand"));
+		await documents.loadAll();
 
-		handler(
+		await handler(
 			{
 				type: "element_add",
 				docName: "hand",
@@ -2848,11 +2915,11 @@ describe("ws-handler — hand composition", () => {
 		expect(pageHtml(documents, "hand")).toContain(
 			'src="/assets/hero%20%231%3F50%25.png"',
 		);
-		dispose();
+		await dispose();
 	});
 
-	it("places elements against the page origin whatever root the agent wrote", () => {
-		const { store, documents, handler, dispose } = fixture();
+	it("places elements against the page origin whatever root the agent wrote", async () => {
+		const { store, documents, handler, dispose } = await fixture();
 		const pages = {
 			flowRoot:
 				'<div data-id="page" style="width:210mm;height:297mm;padding:15mm;display:flex"><h1 data-id="title">T</h1></div>',
@@ -2861,7 +2928,7 @@ describe("ws-handler — hand composition", () => {
 			legacyRoot: '<main data-id="p4"><h1 data-id="title">T</h1></main>',
 		};
 		for (const [name, html] of Object.entries(pages))
-			store.saveDoc(
+			await store.saveDoc(
 				createDocument({
 					name,
 					canvas: {
@@ -2874,9 +2941,9 @@ describe("ws-handler — hand composition", () => {
 					pages: [{ name: "P1", elements: [], html }],
 				}),
 			);
-		documents.loadAll();
+		await documents.loadAll();
 		for (const name of Object.keys(pages))
-			handler(
+			await handler(
 				{
 					type: "element_add",
 					docName: name,
@@ -2900,7 +2967,7 @@ describe("ws-handler — hand composition", () => {
 			/data-id="(frame-[0-9a-f]{8})"/.exec(
 				pageHtml(documents, "offsetRoot"),
 			)?.[1] ?? "";
-		handler(
+		await handler(
 			{
 				type: "element_box_set",
 				docName: "offsetRoot",
@@ -2911,6 +2978,6 @@ describe("ws-handler — hand composition", () => {
 			STUB_WS,
 		);
 		expect(pageHtml(documents, "offsetRoot")).toContain("left:5mm;top:5mm");
-		dispose();
+		await dispose();
 	});
 });

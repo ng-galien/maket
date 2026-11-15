@@ -24,9 +24,9 @@ export interface AssetRow {
 }
 
 export interface AssetRepository {
-	saveAsset(a: AssetInput): void;
-	saveAssets(assets: AssetInput[]): void;
-	loadAllAssets(): AssetRow[];
-	loadAsset(filename: string): AssetRow | null;
-	deleteAsset(filename: string): boolean;
+	saveAsset(a: AssetInput): Promise<void>;
+	saveAssets(assets: AssetInput[]): Promise<void>;
+	loadAllAssets(): Promise<AssetRow[]>;
+	loadAsset(filename: string): Promise<AssetRow | null>;
+	deleteAsset(filename: string): Promise<boolean>;
 }

@@ -27,7 +27,7 @@ function flowCount(request: PageFlowRequest, list: string): number {
 }
 
 const pageFlow: Pick<PageFlow, "pages"> = {
-	pages(request) {
+	async pages(request) {
 		const counts = request.full.lists.map((list) => flowCount(request, list));
 		const chunks = Math.max(
 			1,
@@ -120,9 +120,9 @@ async function call(current: Scenario, args: Record<string, unknown>) {
 	}
 }
 
-function safe(run: () => string): string {
+async function safe(run: () => Promise<string>): Promise<string> {
 	try {
-		return run();
+		return await run();
 	} catch (error) {
 		return `THROW ${(error as Error).message}`;
 	}
@@ -136,18 +136,22 @@ async function capture(
 ) {
 	const out: Record<string, string> = {};
 	for (const collectionId of collections) {
-		out[`index:${collectionId}`] = safe(() =>
-			pagesOf(current.workspaces.renderCollection(workspaceId, collectionId)),
+		out[`index:${collectionId}`] = await safe(async () =>
+			pagesOf(
+				await current.workspaces.renderCollection(workspaceId, collectionId),
+			),
 		);
-		out[`index-cached:${collectionId}`] = safe(() =>
-			pagesOf(current.workspaces.renderCollection(workspaceId, collectionId)),
+		out[`index-cached:${collectionId}`] = await safe(async () =>
+			pagesOf(
+				await current.workspaces.renderCollection(workspaceId, collectionId),
+			),
 		);
 	}
-	out.listViews = safe(() =>
-		masked(JSON.stringify(current.workspaces.listViews())),
+	out.listViews = await safe(async () =>
+		masked(JSON.stringify(await current.workspaces.listViews())),
 	);
-	out.get = safe(() =>
-		masked(JSON.stringify(current.workspaces.get(workspaceId))),
+	out.get = await safe(async () =>
+		masked(JSON.stringify(await current.workspaces.get(workspaceId))),
 	);
 	out.mcpView = await call(current, { action: "view", workspace: workspaceId });
 	out.mcpCheck = await call(current, {
@@ -155,8 +159,10 @@ async function capture(
 		workspace: workspaceId,
 	});
 	for (const itemId of extra)
-		out[`getItem:${itemId}`] = safe(() =>
-			masked(JSON.stringify(current.workspaces.getItem(workspaceId, itemId))),
+		out[`getItem:${itemId}`] = await safe(async () =>
+			masked(
+				JSON.stringify(await current.workspaces.getItem(workspaceId, itemId)),
+			),
 		);
 	return out;
 }
@@ -223,7 +229,7 @@ const cases: Case[] = [
 	{
 		name: "empty-collection",
 		async run(current) {
-			const ws = current.workspaces.create({
+			const ws = await current.workspaces.create({
 				name: "Empty",
 				dataSchema: schema,
 				representationSchema: itemsCollection,
@@ -234,7 +240,7 @@ const cases: Case[] = [
 	{
 		name: "two-collections-grouped-sorted",
 		async run(current) {
-			const ws = current.workspaces.create({
+			const ws = await current.workspaces.create({
 				name: "Two",
 				dataSchema: schema,
 				representationSchema: {
@@ -259,20 +265,29 @@ const cases: Case[] = [
 	{
 		name: "stored-data-missing-required-field",
 		async run(current) {
-			const ws = current.workspaces.create({
+			const ws = await current.workspaces.create({
 				name: "Broken",
 				dataSchema: schema,
 				representationSchema: itemsCollection,
 			});
 			const [first] = await add(current, ws.name, "items", 3);
-			current.store.putStructuredWorkspaceItem(ws.id, first?.id ?? "", 1, {
-				id: first?.id,
-				status: "todo",
-			});
+			await current.store.putStructuredWorkspaceItem(
+				ws.id,
+				first?.id ?? "",
+				1,
+				{
+					id: first?.id,
+					status: "todo",
+				},
+			);
 			return {
 				current: JSON.stringify(
-					current.store.loadStructuredWorkspaceItem(ws.id, first?.id ?? "")
-						?.data,
+					(
+						await current.store.loadStructuredWorkspaceItem(
+							ws.id,
+							first?.id ?? "",
+						)
+					)?.data,
 				),
 				...(await capture(current, ws.id, ["items"], ["items-1", "items-2"])),
 			};
@@ -281,7 +296,7 @@ const cases: Case[] = [
 	{
 		name: "deleted-item",
 		async run(current) {
-			const ws = current.workspaces.create({
+			const ws = await current.workspaces.create({
 				name: "Deleted",
 				dataSchema: schema,
 				representationSchema: itemsCollection,
@@ -294,13 +309,13 @@ const cases: Case[] = [
 	{
 		name: "item-document-gone-from-registry",
 		async run(current) {
-			const ws = current.workspaces.create({
+			const ws = await current.workspaces.create({
 				name: "Orphan",
 				dataSchema: schema,
 				representationSchema: itemsCollection,
 			});
 			const [first] = await add(current, ws.name, "items", 3);
-			current.workspaces.openItem(ws.id, first?.documentName ?? "");
+			await current.workspaces.openItem(ws.id, first?.documentName ?? "");
 			current.documents.all().delete(first?.documentName ?? "");
 			return capture(current, ws.id, ["items"], ["items-1", "items-2"]);
 		},
@@ -308,7 +323,7 @@ const cases: Case[] = [
 	{
 		name: "update-item-wrong-revision",
 		async run(current) {
-			const ws = current.workspaces.create({
+			const ws = await current.workspaces.create({
 				name: "Stale",
 				dataSchema: schema,
 				representationSchema: itemsCollection,
@@ -338,13 +353,13 @@ const cases: Case[] = [
 	{
 		name: "locked-item-document",
 		async run(current) {
-			const ws = current.workspaces.create({
+			const ws = await current.workspaces.create({
 				name: "Locked",
 				dataSchema: schema,
 				representationSchema: itemsCollection,
 			});
 			const [first] = await add(current, ws.name, "items", 3);
-			const document = current.workspaces.openItem(
+			const document = await current.workspaces.openItem(
 				ws.id,
 				first?.documentName ?? "",
 			);
@@ -392,7 +407,7 @@ const cases: Case[] = [
 					},
 				},
 			});
-			const ws = current.workspaces.get("Nested");
+			const ws = await current.workspaces.get("Nested");
 			if (!ws) return { created };
 			await add(current, ws.name, "items", 3, (index) => ({
 				title: `T${index}`,
@@ -427,7 +442,7 @@ async function outputOf(run: Case["run"]): Promise<Record<string, string>> {
 	} catch (error) {
 		return { setup: `THROW ${(error as Error).message}` };
 	} finally {
-		current.store.close();
+		await current.store.close();
 	}
 }
 
@@ -605,13 +620,13 @@ describe("the local item source writes rows at a revision", () => {
 	it("answers stale, unknown and duplicate refusals with their code, the engine answers lock and invalid data, and closes on deletion", async () => {
 		const current = scenario();
 		const sources = createItemSources(current);
-		const ws = current.workspaces.create({
+		const ws = await current.workspaces.create({
 			name: "Src",
 			dataSchema: schema,
 			representationSchema: itemsCollection,
 		});
 		await add(current, ws.name, "items", 2);
-		const source = sources.sourceFor(ws.id);
+		const source = await sources.sourceFor(ws.id);
 		const codeOf = async (run: () => Promise<unknown>) => {
 			try {
 				await run();
@@ -620,7 +635,10 @@ describe("the local item source writes rows at a revision", () => {
 				return isItemSourceError(error) ? error.code : (error as Error).message;
 			}
 		};
-		const document = current.workspaces.openItem(ws.id, `${ws.name} items 1`);
+		const document = await current.workspaces.openItem(
+			ws.id,
+			`${ws.name} items 1`,
+		);
 		if (document) document.meta.locked = true;
 		const lockedUpdate = await codeOf(async () =>
 			current.workspaces.updateItem(ws.name, "items-1", 1, {
@@ -680,13 +698,16 @@ describe("the local item source writes rows at a revision", () => {
 				source.put?.("items-2", { title: "y", status: "done" }, "1"),
 			),
 		};
-		const row = current.store.loadStructuredWorkspaceItem(ws.id, "items-2");
-		current.workspaces.delete(ws.name);
-		const afterDelete = await codeOf(async () =>
-			source.list({ collectionId: "items", limit: 10 }),
+		const row = await current.store.loadStructuredWorkspaceItem(
+			ws.id,
+			"items-2",
 		);
-		const reopened = sources.sourceFor(ws.id) !== source;
-		current.store.close();
+		await current.workspaces.delete(ws.name);
+		const afterDelete = await codeOf(
+			async () => await source.list({ collectionId: "items", limit: 10 }),
+		);
+		const reopened = (await sources.sourceFor(ws.id)) !== source;
+		await current.store.close();
 		expect(results).toEqual({
 			lockedUpdate:
 				'Document "Src items 1" is locked. Unlock it before changing its Workspace.',

@@ -14,7 +14,7 @@ import {
 
 export interface ItemSources {
 	/** The source serving the items of a workspace, opened on first use. */
-	sourceFor(workspaceId: string): ItemSource;
+	sourceFor(workspaceId: string): Promise<ItemSource>;
 	/** Close and forget a workspace's source; the next sourceFor opens a new one. */
 	close(workspaceId: string): Promise<void>;
 }
@@ -27,8 +27,8 @@ export function createItemSources(deps: ItemSourcesDeps): ItemSources {
 	const open = new Map<string, ItemSource>();
 	const definitions = new Map<string, string>();
 	const sources: ItemSources = {
-		sourceFor(workspaceId) {
-			const workspace = deps.store.loadStructuredWorkspace(workspaceId);
+		async sourceFor(workspaceId) {
+			const workspace = await deps.store.loadStructuredWorkspace(workspaceId);
 			const signature = JSON.stringify([
 				workspace?.dataSource,
 				workspace?.dataSchema,
@@ -37,6 +37,7 @@ export function createItemSources(deps: ItemSourcesDeps): ItemSources {
 			const existing = open.get(workspaceId);
 			if (existing && definitions.get(workspaceId) === signature)
 				return existing;
+			// biome-ignore lint/complexity/noVoid: closing a source only clears its memory
 			if (existing) void existing.close();
 			if (workspace)
 				validateDataSource(
@@ -59,6 +60,7 @@ export function createItemSources(deps: ItemSourcesDeps): ItemSources {
 		},
 	};
 	deps.bus.on("structured-workspace:deleted", ({ workspaceId }) => {
+		// biome-ignore lint/complexity/noVoid: closing a source only clears its memory
 		void sources.close(workspaceId);
 	});
 	return sources;

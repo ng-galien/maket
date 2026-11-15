@@ -18,74 +18,74 @@ function makeDoc(name: string, category = "general") {
 }
 
 describe("documents service", () => {
-	it("loadAll hydrates the in-memory registry from the store", () => {
+	it("loadAll hydrates the in-memory registry from the store", async () => {
 		const store = createSQLiteStore(":memory:");
-		store.saveDoc(makeDoc("a"));
-		store.saveDoc(makeDoc("b"));
+		await store.saveDoc(makeDoc("a"));
+		await store.saveDoc(makeDoc("b"));
 
 		const docs = createDocuments({ store });
-		docs.loadAll();
+		await docs.loadAll();
 
 		expect(docs.resolve("a")?.name).toBe("a");
 		expect(docs.resolve("b")?.name).toBe("b");
 		expect(docs.all().size).toBe(2);
-		store.close();
+		await store.close();
 	});
 
-	it("resolve returns null for an unknown document", () => {
+	it("resolve returns null for an unknown document", async () => {
 		const store = createSQLiteStore(":memory:");
 		const docs = createDocuments({ store });
 		expect(docs.resolve("missing")).toBeNull();
-		store.close();
+		await store.close();
 	});
 
-	it("resolveOrLoad falls back to the store and caches the hit", () => {
+	it("resolveOrLoad falls back to the store and caches the hit", async () => {
 		const store = createSQLiteStore(":memory:");
-		store.saveDoc(makeDoc("persisted"));
+		await store.saveDoc(makeDoc("persisted"));
 
 		const docs = createDocuments({ store });
 		// Not loaded yet
 		expect(docs.all().size).toBe(0);
 
-		const first = docs.resolveOrLoad("persisted");
+		const first = await docs.resolveOrLoad("persisted");
 		expect(first?.name).toBe("persisted");
 		expect(docs.all().size).toBe(1); // cached
 
 		// Second call returns cached instance (same reference)
-		expect(docs.resolveOrLoad("persisted")).toBe(first);
-		store.close();
+		expect(await docs.resolveOrLoad("persisted")).toBe(first);
+		await store.close();
 	});
 
-	it("persist writes the cached instance to the store", () => {
+	it("persist writes the cached instance to the store", async () => {
 		const store = createSQLiteStore(":memory:");
 		const docs = createDocuments({ store });
 		const d = makeDoc("draft");
 		docs.all().set(d.name, d);
 
-		docs.persist("draft");
+		await docs.persist("draft");
 
-		const reloaded = store.loadOne("draft");
+		const reloaded = await store.loadOne("draft");
 		expect(reloaded?.name).toBe("draft");
-		store.close();
+		await store.close();
 	});
 
-	it("persist is a no-op when the document is not in memory", () => {
+	it("persist is a no-op when the document is not in memory", async () => {
 		const store = createSQLiteStore(":memory:");
 		const docs = createDocuments({ store });
 		// Should not throw
-		docs.persist("ghost");
-		expect(store.isEmpty()).toBe(true);
-		store.close();
+		await docs.persist("ghost");
+		expect(await store.isEmpty()).toBe(true);
+		await store.close();
 	});
 
-	it("rejects an invalid state template and restores the cached document", () => {
+	it("rejects an invalid state template and restores the cached document", async () => {
 		const store = createSQLiteStore(":memory:");
 		const doc = makeDoc("living");
 		const page = doc.pages[0];
 		if (!page) throw new Error("Fixture page missing.");
 		page.html = '<p data-id="title">{{ state.title }}</p>';
-		store.saveDoc(doc);
-		store.initializeDocumentState(
+		await store.saveDoc(doc);
+		await store.initializeDocumentState(
 			doc.id,
 			{
 				type: "object",
@@ -95,33 +95,35 @@ describe("documents service", () => {
 			{ title: "Safe" },
 		);
 		const docs = createDocuments({ store });
-		docs.loadAll();
+		await docs.loadAll();
 		const cached = docs.resolve("living");
 		if (!cached?.pages[0]) throw new Error("Fixture page missing.");
 		cached.pages[0].html = '<p data-id="bad">{{ page.number }}</p>';
 
-		expect(() => docs.persist("living")).toThrow(/state namespace/);
+		await expect(docs.persist("living")).rejects.toThrow(/state namespace/);
 		expect(docs.resolve("living")?.pages[0]?.html).toContain("state.title");
-		expect(store.loadOne("living")?.pages[0]?.html).toContain("state.title");
-		store.close();
+		expect((await store.loadOne("living"))?.pages[0]?.html).toContain(
+			"state.title",
+		);
+		await store.close();
 	});
 
-	it("delete removes from both the store and memory", () => {
+	it("delete removes from both the store and memory", async () => {
 		const store = createSQLiteStore(":memory:");
 		const d = makeDoc("to-delete");
-		store.saveDoc(d);
+		await store.saveDoc(d);
 
 		const docs = createDocuments({ store });
-		docs.loadAll();
+		await docs.loadAll();
 
-		docs.delete("to-delete");
+		await docs.delete("to-delete");
 
 		expect(docs.resolve("to-delete")).toBeNull();
-		expect(store.loadOne("to-delete")).toBeNull();
-		store.close();
+		expect(await store.loadOne("to-delete")).toBeNull();
+		await store.close();
 	});
 
-	it("protects Structured Workspace documents from generic deletion", () => {
+	it("protects Structured Workspace documents from generic deletion", async () => {
 		const store = createSQLiteStore(":memory:");
 		const document = makeDoc("instance");
 		document.meta.structuredWorkspace = {
@@ -131,20 +133,20 @@ describe("documents service", () => {
 			itemId: "item-1",
 			bindingId: "task",
 		};
-		store.saveDoc(document);
+		await store.saveDoc(document);
 		const docs = createDocuments({ store });
-		docs.loadAll();
+		await docs.loadAll();
 
-		expect(docs.delete("instance")).toBe(false);
-		expect(docs.resolveOrLoad("instance")).not.toBeNull();
-		expect(docs.delete("instance", { allowStructuredWorkspace: true })).toBe(
-			true,
-		);
+		expect(await docs.delete("instance")).toBe(false);
+		expect(await docs.resolveOrLoad("instance")).not.toBeNull();
+		expect(
+			await docs.delete("instance", { allowStructuredWorkspace: true }),
+		).toBe(true);
 		expect(docs.resolve("instance")).toBeNull();
-		store.close();
+		await store.close();
 	});
 
-	it("omits every Workspace-owned resource from the Documents library", () => {
+	it("omits every Workspace-owned resource from the Documents library", async () => {
 		const store = createSQLiteStore(":memory:");
 		const a = makeDoc("a", "poster");
 		const firstPage = a.pages[0];
@@ -180,8 +182,8 @@ describe("documents service", () => {
 			itemId: "item-1",
 			bindingId: "task",
 		};
-		store.saveDocs([a, b]);
-		store.createStructuredWorkspace({
+		await store.saveDocs([a, b]);
+		await store.createStructuredWorkspace({
 			id: "workspace-1",
 			name: "Delivery",
 			dataSchema: { type: "object" },
@@ -203,17 +205,14 @@ describe("documents service", () => {
 		});
 
 		const docs = createDocuments({ store });
-		docs.loadAll();
+		await docs.loadAll();
 
-		const names = docs
-			.list()
-			.map((s) => s.name)
-			.sort();
+		const names = (await docs.list()).map((s) => s.name).sort();
 		expect(names).toEqual([]);
-		store.close();
+		await store.close();
 	});
 
-	it("keeps item documents out of the boot load and the library listing, and loads them by id and name on demand", () => {
+	it("keeps item documents out of the boot load and the library listing, and loads them by id and name on demand", async () => {
 		const store = createSQLiteStore(":memory:");
 		const item = makeDoc("Item one", "Structured Workspaces/W");
 		item.meta.structuredWorkspace = {
@@ -229,45 +228,52 @@ describe("documents service", () => {
 			workspaceId: "w",
 			collectionId: "items",
 		};
-		store.saveDocs([item, index, makeDoc("Plain")]);
+		await store.saveDocs([item, index, makeDoc("Plain")]);
 		const docs = createDocuments({ store });
-		docs.loadAll();
+		await docs.loadAll();
 
-		expect(docs.list().map((summary) => summary.name)).toEqual(["Plain"]);
+		expect((await docs.list()).map((summary) => summary.name)).toEqual([
+			"Plain",
+		]);
 		expect(docs.resolve("Item one")).toBeNull();
-		const workspaceListing = () =>
-			docs
-				.list({ includeWorkspaceDocuments: true })
+		const workspaceListing = async () =>
+			(await docs.list({ includeWorkspaceDocuments: true }))
 				.map((summary) => summary.name)
 				.sort();
-		expect(workspaceListing()).toEqual(["Plain", "W — Items"]);
-		expect(docs.resolveById(item.id)?.name).toBe("Item one");
-		expect(docs.resolveOrLoad("Item one")?.id).toBe(item.id);
+		expect(await workspaceListing()).toEqual(["Plain", "W — Items"]);
+		expect((await docs.resolveById(item.id))?.name).toBe("Item one");
+		expect((await docs.resolveOrLoad("Item one"))?.id).toBe(item.id);
 		expect(docs.resolve("Item one")?.id).toBe(item.id);
-		expect(workspaceListing()).toEqual(["Item one", "Plain", "W — Items"]);
-		expect(docs.list().map((summary) => summary.name)).toEqual(["Plain"]);
-		store.close();
+		expect(await workspaceListing()).toEqual([
+			"Item one",
+			"Plain",
+			"W — Items",
+		]);
+		expect((await docs.list()).map((summary) => summary.name)).toEqual([
+			"Plain",
+		]);
+		await store.close();
 	});
 
-	it("restores cached categories when an atomic category move fails", () => {
+	it("restores cached categories when an atomic category move fails", async () => {
 		const store = createSQLiteStore(":memory:");
-		store.saveDocs([
+		await store.saveDocs([
 			makeDoc("root", "Products/Heroes"),
 			makeDoc("child", "Products/Heroes/Portraits"),
 		]);
 		const docs = createDocuments({ store });
-		docs.loadAll();
+		await docs.loadAll();
 		vi.spyOn(store, "saveDocs").mockImplementationOnce(() => {
 			throw new Error("transaction failed");
 		});
 
-		expect(() =>
+		await expect(
 			docs.moveCategory("Products/Heroes", "Campaigns/Heroes"),
-		).toThrow("transaction failed");
+		).rejects.toThrow("transaction failed");
 
 		expect(docs.resolve("root")?.category).toBe("Products/Heroes");
 		expect(docs.resolve("child")?.category).toBe("Products/Heroes/Portraits");
-		expect(store.loadOne("root")?.category).toBe("Products/Heroes");
-		store.close();
+		expect((await store.loadOne("root"))?.category).toBe("Products/Heroes");
+		await store.close();
 	});
 });

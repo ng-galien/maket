@@ -1,10 +1,11 @@
 import type { DatabaseSync } from "node:sqlite";
 import { MessageError } from "@maket/shared";
 import type { AnnotationRepository } from "@maket/store";
+import type { Synchronous } from "./synchronous.js";
 
 export function createAnnotationRepository(
 	db: DatabaseSync,
-): AnnotationRepository {
+): Synchronous<AnnotationRepository> {
 	const selectDocument = db.prepare(
 		"SELECT id FROM documents WHERE name = $name",
 	);

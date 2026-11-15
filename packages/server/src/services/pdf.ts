@@ -132,6 +132,7 @@ async function runWithRenderDeadline<T>(
 			const step = run.step;
 			const pages = [...run.pages];
 			run.pages.clear();
+			// biome-ignore lint/complexity/noVoid: the close failure is caught
 			for (const page of pages) void page.close().catch(() => {});
 			reject(
 				new Error(
@@ -181,9 +182,10 @@ async function renderPdfDocument(
 	} = ctx;
 	run.step = "render document";
 	const renderedDoc = await renderDocumentSettled(documentRenderer, doc, {
-		collection: cursorRenderOptions(
+		collection: await cursorRenderOptions(
 			doc,
-			(docName, pageIndex) => collectionCursors.resolve(docName, pageIndex),
+			async (docName, pageIndex) =>
+				await collectionCursors.resolve(docName, pageIndex),
 			rows === "preview" ? undefined : forcedMode[rows],
 		),
 	});
@@ -195,7 +197,7 @@ async function renderPdfDocument(
 		);
 	if (sourcePages.length === 0) throw new Error("No pages with HTML content");
 
-	const charteCss = documents.charteCss(renderedDoc);
+	const charteCss = await documents.charteCss(renderedDoc);
 	run.step = "inline images";
 	const pageHtmls = await Promise.all(
 		sourcePages.map((p) =>
@@ -327,9 +329,11 @@ export function createPdfService(
 ): PdfService {
 	const { documents, config, assets, browserPool } = deps;
 	const documentRenderer = deps.documentRenderer ?? {
-		render: (doc: Document) => doc,
+		render: async (doc: Document) => doc,
 	};
-	const collectionCursors = deps.collectionCursors ?? { resolve: () => null };
+	const collectionCursors = deps.collectionCursors ?? {
+		resolve: async () => null,
+	};
 	const forcedMode: Record<
 		Exclude<PdfRowsSelection, "preview">,
 		CollectionRenderMode

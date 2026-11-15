@@ -167,21 +167,23 @@ function refusal(
 }
 
 export interface StructuredWorkspaces {
-	list(): StructuredWorkspaceDefinition[];
-	listViews(): StructuredWorkspaceView[];
-	get(name: string): StructuredWorkspaceView | null;
+	list(): Promise<StructuredWorkspaceDefinition[]>;
+	listViews(): Promise<StructuredWorkspaceView[]>;
+	get(name: string): Promise<StructuredWorkspaceView | null>;
 	/** Every finding about the Workspace and its documents; never writes. */
-	check(name: string): StructuredWorkspaceCheck;
-	create(input: CreateStructuredWorkspaceInput): StructuredWorkspaceDefinition;
+	check(name: string): Promise<StructuredWorkspaceCheck>;
+	create(
+		input: CreateStructuredWorkspaceInput,
+	): Promise<StructuredWorkspaceDefinition>;
 	updateDefinition(
 		input: UpdateStructuredWorkspaceInput,
-	): StructuredWorkspaceView;
+	): Promise<StructuredWorkspaceView>;
 	rename(
 		workspace: string,
 		newName: string,
 		expectedRevision: number,
-	): StructuredWorkspaceView;
-	delete(workspace: string): string[];
+	): Promise<StructuredWorkspaceView>;
+	delete(workspace: string): Promise<string[]>;
 	/** Add an item through the workspace's source; its document is created
 	 * only when the item is opened or exported. */
 	addItem(
@@ -199,18 +201,15 @@ export interface StructuredWorkspaces {
 	/** The item a document renders, or null when it renders none. */
 	itemOfDocument(
 		documentName: string,
-	): { workspaceId: string; itemId: string } | null;
+	): Promise<{ workspaceId: string; itemId: string } | null>;
 	/**
 	 * The document of the item bearing `documentName` in a workspace, created
 	 * on first open with its deterministic id, its state mirror refreshed from
 	 * the source. Null when no item of a ready workspace bears that name.
 	 */
-	openItem(workspaceId: string, documentName: string): Document | null;
+	openItem(workspaceId: string, documentName: string): Promise<Document | null>;
 	/** Read a remote item before opening it; no preparation needed for local items. */
-	prepareItem(
-		workspaceId: string,
-		documentName: string,
-	): Promise<void> | undefined;
+	prepareItem(workspaceId: string, documentName: string): Promise<void>;
 	/** Create, without announcing them, the missing documents of the named
 	 * items, or of every item of the ready workspaces, and refresh their
 	 * mirrors. Answers the names of the documents this export holds, and the
@@ -218,28 +217,31 @@ export interface StructuredWorkspaces {
 	 * document, or their Workspace is incomplete. */
 	materializeItemDocuments(
 		documentNames?: readonly string[],
-	): MaterializedItemDocuments;
+	): Promise<MaterializedItemDocuments>;
 	/** Remove, without announcing it, item documents created by
 	 * materializeItemDocuments once their export is written, unless the user
 	 * opened, pinned, locked, annotated or changed them meanwhile. */
-	releaseItemDocuments(documentNames: readonly string[]): void;
+	releaseItemDocuments(documentNames: readonly string[]): Promise<void>;
 	/** Every item row of a workspace in insertion order, for a bundle. */
-	portableItems(workspaceId: string): BundleStructuredWorkspaceItem[];
+	portableItems(workspaceId: string): Promise<BundleStructuredWorkspaceItem[]>;
 	syncTemplates(
 		workspaceName: string,
 		collectionId?: string,
 		bindingId?: string,
-	): number;
-	renderCollection(workspaceId: string, collectionId: string): Document;
+	): Promise<number>;
+	renderCollection(
+		workspaceId: string,
+		collectionId: string,
+	): Promise<Document>;
 	/** Current view of one item, or null when the workspace or item is gone. */
 	getItem(
 		workspaceId: string,
 		itemId: string,
-	): StructuredWorkspaceItemView | null;
+	): Promise<StructuredWorkspaceItemView | null>;
 	restorePortable(
 		snapshot: BundleStructuredWorkspaceSnapshot,
 		documentsBySourceId: ReadonlyMap<string, Document>,
-	): StructuredWorkspaceView;
+	): Promise<StructuredWorkspaceView>;
 }
 
 /** An item an export leaves without its document, and why. */
@@ -351,54 +353,60 @@ export function createStructuredWorkspaces(
 		},
 	};
 	return {
-		list() {
-			return deps.store.loadAllStructuredWorkspaces();
+		async list() {
+			return await deps.store.loadAllStructuredWorkspaces();
 		},
-		listViews() {
-			return deps.store
-				.loadAllStructuredWorkspaces()
-				.map((workspace) => workspaceView(deps, workspace));
+		async listViews() {
+			const views: StructuredWorkspaceView[] = [];
+			for (const workspace of await deps.store.loadAllStructuredWorkspaces())
+				views.push(await workspaceView(deps, workspace));
+			return views;
 		},
-		get(name) {
-			const workspace = deps.store.loadStructuredWorkspace(name);
-			return workspace ? workspaceView(deps, workspace) : null;
+		async get(name) {
+			const workspace = await deps.store.loadStructuredWorkspace(name);
+			return workspace ? await workspaceView(deps, workspace) : null;
 		},
-		check(name) {
-			return checkWorkspace(deps, requiredWorkspace(deps.store, name));
+		async check(name) {
+			return await checkWorkspace(
+				deps,
+				await requiredWorkspace(deps.store, name),
+			);
 		},
-		create(input) {
-			const workspace = createWorkspace(deps, input);
-			deps.bus.emit("structured-workspace:changed", {
+		async create(input) {
+			const workspace = await createWorkspace(deps, input);
+			await deps.bus.emit("structured-workspace:changed", {
 				workspaceId: workspace.id,
 			});
 			return workspace;
 		},
-		updateDefinition(input) {
-			const workspace = updateDefinition(deps, input);
-			deps.bus.emit("structured-workspace:changed", {
+		async updateDefinition(input) {
+			const workspace = await updateDefinition(deps, input);
+			await deps.bus.emit("structured-workspace:changed", {
 				workspaceId: workspace.id,
 			});
 			return workspace;
 		},
-		rename(workspaceReference, newName, expectedRevision) {
-			return renameWorkspace(
+		async rename(workspaceReference, newName, expectedRevision) {
+			return await renameWorkspace(
 				deps,
 				workspaceReference,
 				newName,
 				expectedRevision,
 			);
 		},
-		delete(workspaceReference) {
-			const workspace = requiredWorkspace(deps.store, workspaceReference);
-			assertWorkspaceUnlocked(deps, workspace);
-			const deleted = deps.store.deleteStructuredWorkspaceCascade(workspace.id);
-			publishWorkspaceDeletion(deps, workspace.id, deleted);
+		async delete(workspaceReference) {
+			const workspace = await requiredWorkspace(deps.store, workspaceReference);
+			await assertWorkspaceUnlocked(deps, workspace);
+			const deleted = await deps.store.deleteStructuredWorkspaceCascade(
+				workspace.id,
+			);
+			await publishWorkspaceDeletion(deps, workspace.id, deleted);
 			return deleted.map((document) => document.name);
 		},
 		async addItem(input) {
 			const item = await addItem(deps, input);
-			const workspace = requiredWorkspace(deps.store, input.workspace);
-			deps.bus.emit("structured-workspace:changed", {
+			const workspace = await requiredWorkspace(deps.store, input.workspace);
+			await deps.bus.emit("structured-workspace:changed", {
 				workspaceId: workspace.id,
 			});
 			return item;
@@ -407,34 +415,34 @@ export function createStructuredWorkspaces(
 			return updateItem(deps, workspaceName, itemId, expectedRevision, data);
 		},
 		async deleteItem(workspaceName, itemId) {
-			const workspace = requiredWorkspace(deps.store, workspaceName);
+			const workspace = await requiredWorkspace(deps.store, workspaceName);
 			const deleted = await deleteItem(deps, workspaceName, itemId);
-			deps.bus.emit("structured-workspace:changed", {
+			await deps.bus.emit("structured-workspace:changed", {
 				workspaceId: workspace.id,
 			});
 			return deleted;
 		},
-		itemOfDocument(documentName) {
-			return itemOfDocument(deps, documentName);
+		async itemOfDocument(documentName) {
+			return await itemOfDocument(deps, documentName);
 		},
-		prepareItem(workspaceId, documentName) {
-			const source = deps.itemSources.sourceFor(workspaceId);
+		async prepareItem(workspaceId, documentName) {
+			const source = await deps.itemSources.sourceFor(workspaceId);
 			const item = source.referenceForDocument?.(documentName);
-			return item ? source.refresh({ scope: "item", id: item.id }) : undefined;
+			if (item) await source.refresh({ scope: "item", id: item.id });
 		},
-		openItem(workspaceId, documentName) {
-			const document = openItem(deps, workspaceId, documentName);
+		async openItem(workspaceId, documentName) {
+			const document = await openItem(deps, workspaceId, documentName);
 			if (document) exportOnly.delete(document.id);
 			return document;
 		},
-		materializeItemDocuments(documentNames) {
-			return materializeItemDocuments(deps, documentNames, exportOnly);
+		async materializeItemDocuments(documentNames) {
+			return await materializeItemDocuments(deps, documentNames, exportOnly);
 		},
-		releaseItemDocuments(documentNames) {
-			releaseItemDocuments(deps, documentNames, exportOnly);
+		async releaseItemDocuments(documentNames) {
+			await releaseItemDocuments(deps, documentNames, exportOnly);
 		},
-		portableItems(workspaceId) {
-			const workspace = loadedWorkspace(deps.store, workspaceId);
+		async portableItems(workspaceId) {
+			const workspace = await loadedWorkspace(deps.store, workspaceId);
 			if (workspace?.dataSource?.kind === "http")
 				throw itemSourceError(
 					"query_unsupported",
@@ -442,7 +450,7 @@ export function createStructuredWorkspaces(
 				);
 			const items: BundleStructuredWorkspaceItem[] = [];
 			if (!workspace) return items;
-			forEachItemRow(deps.store, workspace, (row) => {
+			await forEachItemRow(deps.store, workspace, (row) => {
 				if (row.data === null) return;
 				items.push({
 					id: row.id,
@@ -456,37 +464,50 @@ export function createStructuredWorkspaces(
 			});
 			return items;
 		},
-		syncTemplates(workspaceName, collectionId, bindingId) {
-			const workspace = requiredWorkspace(deps.store, workspaceName);
-			const count = syncTemplates(deps, workspaceName, collectionId, bindingId);
-			deps.bus.emit("structured-workspace:changed", {
+		async syncTemplates(workspaceName, collectionId, bindingId) {
+			const workspace = await requiredWorkspace(deps.store, workspaceName);
+			const count = await syncTemplates(
+				deps,
+				workspaceName,
+				collectionId,
+				bindingId,
+			);
+			await deps.bus.emit("structured-workspace:changed", {
 				workspaceId: workspace.id,
 			});
 			return count;
 		},
-		renderCollection(workspaceId, collectionId) {
-			return renderCollection(deps, compactCards, {
+		async renderCollection(workspaceId, collectionId) {
+			return await renderCollection(deps, compactCards, {
 				workspaceId,
 				collectionId,
 			});
 		},
-		getItem(workspaceId, itemId) {
-			return getWorkspaceItem(deps, workspaceId, itemId);
+		async getItem(workspaceId, itemId) {
+			return await getWorkspaceItem(deps, workspaceId, itemId);
 		},
-		restorePortable(snapshot, documentsBySourceId) {
-			return restorePortableWorkspace(deps, snapshot, documentsBySourceId);
+		async restorePortable(snapshot, documentsBySourceId) {
+			return await restorePortableWorkspace(
+				deps,
+				snapshot,
+				documentsBySourceId,
+			);
 		},
 	};
 }
 
-function restorePortableWorkspace(
+async function restorePortableWorkspace(
 	deps: EngineDeps,
 	snapshot: BundleStructuredWorkspaceSnapshot,
 	documentsBySourceId: ReadonlyMap<string, Document>,
-): StructuredWorkspaceView {
+): Promise<StructuredWorkspaceView> {
 	const source = snapshot.workspace;
 	let name = source.name;
-	for (let suffix = 2; deps.store.loadStructuredWorkspace(name); suffix++) {
+	for (
+		let suffix = 2;
+		await deps.store.loadStructuredWorkspace(name);
+		suffix++
+	) {
 		name = `${source.name} (imported${suffix === 2 ? "" : ` ${suffix}`})`;
 	}
 	const resolveId = (sourceId: string): string => {
@@ -523,14 +544,14 @@ function restorePortableWorkspace(
 			identity.kept ? [] : [[identity.collectionId, identity.property]],
 		),
 	);
-	const workspace = deps.store.createStructuredWorkspace({
+	const workspace = await deps.store.createStructuredWorkspace({
 		id: crypto.randomUUID(),
 		name,
 		description: source.description,
 		dataSchema: identities.dataSchema,
 		representationSchema: identities.representationSchema,
 	});
-	reconcileTemplateOwnership(deps, workspace);
+	await reconcileTemplateOwnership(deps, workspace);
 	const provenanceByPage = new Map(
 		snapshot.pageProvenance.map((entry) => [
 			`${entry.documentId}:${entry.pageId}`,
@@ -542,19 +563,22 @@ function restorePortableWorkspace(
 			item.documentId === undefined
 				? undefined
 				: documentsBySourceId.get(item.documentId);
-		const reference = deps.store.addStructuredWorkspaceItem(workspace.id, {
-			id: item.id,
-			collectionId: item.collectionId,
-			bindingId: item.bindingId,
-			documentId: document?.id ?? itemDocumentId(workspace.id, item.id),
-			documentName:
-				document?.name ??
-				allocatedDocumentName(deps.documents, item.documentName),
-			data: identifiedData(item, copiedIdentity.get(item.collectionId)),
-			revision: item.revision,
-		});
+		const reference = await deps.store.addStructuredWorkspaceItem(
+			workspace.id,
+			{
+				id: item.id,
+				collectionId: item.collectionId,
+				bindingId: item.bindingId,
+				documentId: document?.id ?? itemDocumentId(workspace.id, item.id),
+				documentName:
+					document?.name ??
+					(await allocatedDocumentName(deps.documents, item.documentName)),
+				data: identifiedData(item, copiedIdentity.get(item.collectionId)),
+				revision: item.revision,
+			},
+		);
 		if (document)
-			reconnectItemDocument(deps, workspace, {
+			await reconnectItemDocument(deps, workspace, {
 				document,
 				item: itemReference(reference),
 				restore: (target) =>
@@ -581,9 +605,9 @@ function restorePortableWorkspace(
 			);
 		const preferredName = `${name} — ${collection.name}`;
 		if (document.name !== preferredName)
-			deps.documents.rename(
+			await deps.documents.rename(
 				document.name,
-				allocatedDocumentName(deps.documents, preferredName),
+				await allocatedDocumentName(deps.documents, preferredName),
 			);
 		document.category = `Structured Workspaces/${name}`;
 		document.meta.structuredWorkspace = {
@@ -598,13 +622,15 @@ function restorePortableWorkspace(
 			provenanceByPage,
 			resolveId,
 		);
-		deps.documents.persist(document.name);
+		await deps.documents.persist(document.name);
 	}
-	const restored = requiredWorkspace(deps.store, workspace.id);
-	if (workspaceIntegrity(deps, restored).status === "ready")
-		ensureCollectionDocuments(deps, restored);
-	deps.bus.emit("structured-workspace:changed", { workspaceId: workspace.id });
-	return workspaceView(deps, restored);
+	const restored = await requiredWorkspace(deps.store, workspace.id);
+	if ((await workspaceIntegrity(deps, restored)).status === "ready")
+		await ensureCollectionDocuments(deps, restored);
+	await deps.bus.emit("structured-workspace:changed", {
+		workspaceId: workspace.id,
+	});
+	return await workspaceView(deps, restored);
 }
 
 /** The data of a bundled item, its id copied under the identity property
@@ -621,7 +647,7 @@ function identifiedData(
 /** A bundled item document, imported as a static copy, made the item's
  * document again: its ownership, its page provenance, its template pages
  * from the detail template and its state mirrored from the item row. */
-function reconnectItemDocument(
+async function reconnectItemDocument(
 	deps: EngineDeps,
 	workspace: StructuredWorkspaceDefinition,
 	target: {
@@ -629,7 +655,7 @@ function reconnectItemDocument(
 		item: StructuredWorkspaceItemReference;
 		restore: (document: Document) => void;
 	},
-): void {
+): Promise<void> {
 	const { document, item } = target;
 	document.category = `Structured Workspaces/${workspace.name}`;
 	document.meta.structuredWorkspace = {
@@ -645,53 +671,49 @@ function reconnectItemDocument(
 			item.bindingId
 		];
 	const template = binding
-		? deps.documents.resolveById(binding.detailTemplateDocumentId)
+		? await deps.documents.resolveById(binding.detailTemplateDocumentId)
 		: null;
 	if (template)
 		document.pages = synchronizedPages(workspace.id, template, document.pages);
-	deps.documents.persist(document.name);
-	refreshItemMirror(deps, workspace, item, false);
+	await deps.documents.persist(document.name);
+	await refreshItemMirror(deps, workspace, item, false);
 }
 
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
 // Aggregate rename owns the domain plan and cache/event reconciliation around
 // the repository's single atomic persistence transaction.
-function renameWorkspace(
+async function renameWorkspace(
 	deps: EngineDeps,
 	workspaceReference: string,
 	newName: string,
 	expectedRevision: number,
-): StructuredWorkspaceView {
-	const workspace = requiredWorkspace(deps.store, workspaceReference);
-	assertWorkspaceUnlocked(deps, workspace);
+): Promise<StructuredWorkspaceView> {
+	const workspace = await requiredWorkspace(deps.store, workspaceReference);
+	await assertWorkspaceUnlocked(deps, workspace);
 	const trimmed = newName.trim();
 	if (!trimmed) throw new Error("Workspace name must not be empty.");
-	const collision = deps.store.loadStructuredWorkspace(trimmed);
+	const collision = await deps.store.loadStructuredWorkspace(trimmed);
 	if (collision && collision.id !== workspace.id) {
 		throw new Error(`Workspace "${trimmed}" already exists.`);
 	}
-	const collectionRenames = [...deps.documents.all().values()].flatMap(
-		(document) => {
-			const owner = document.meta.structuredWorkspace;
-			if (owner?.role !== "collection" || owner.workspaceId !== workspace.id)
-				return [];
-			const collection =
-				workspace.representationSchema.collections[owner.collectionId];
-			return collection
-				? [
-						{
-							id: document.id,
-							newName: allocatedDocumentName(
-								deps.documents,
-								`${trimmed} — ${collection.name}`,
-								document,
-							),
-						},
-					]
-				: [];
-		},
-	);
-	const result = deps.store.renameStructuredWorkspace(
+	const collectionRenames: Array<{ id: string; newName: string }> = [];
+	for (const document of [...deps.documents.all().values()]) {
+		const owner = document.meta.structuredWorkspace;
+		if (owner?.role !== "collection" || owner.workspaceId !== workspace.id)
+			continue;
+		const collection =
+			workspace.representationSchema.collections[owner.collectionId];
+		if (!collection) continue;
+		collectionRenames.push({
+			id: document.id,
+			newName: await allocatedDocumentName(
+				deps.documents,
+				`${trimmed} — ${collection.name}`,
+				document,
+			),
+		});
+	}
+	const result = await deps.store.renameStructuredWorkspace(
 		workspace.id,
 		trimmed,
 		expectedRevision,
@@ -712,28 +734,28 @@ function renameWorkspace(
 	}
 	for (const renamed of result.renamedDocuments) {
 		if (renamed.oldName === renamed.newName) continue;
-		deps.bus.emit("document:renamed", {
+		await deps.bus.emit("document:renamed", {
 			oldName: renamed.oldName,
 			docName: renamed.newName,
 		});
 	}
-	deps.bus.emit("structured-workspace:changed", {
+	await deps.bus.emit("structured-workspace:changed", {
 		workspaceId: workspace.id,
 	});
-	return workspaceView(deps, result.workspace);
+	return await workspaceView(deps, result.workspace);
 }
 
-function renderCollection(
+async function renderCollection(
 	deps: EngineDeps,
 	compactCards: CompactCardCache,
 	target: { workspaceId: string; collectionId: string },
-): Document {
+): Promise<Document> {
 	const { workspaceId, collectionId } = target;
-	const workspace = loadedWorkspace(deps.store, workspaceId);
+	const workspace = await loadedWorkspace(deps.store, workspaceId);
 	if (!workspace) {
 		throw new Error(`Structured Workspace "${workspaceId}" not found.`);
 	}
-	const integrity = workspaceIntegrity(deps, workspace);
+	const integrity = await workspaceIntegrity(deps, workspace);
 	if (integrity.status === "incomplete") {
 		throw new Error(
 			`Workspace "${workspace.name}" is incomplete:\n${integrity.issues.join("\n")}`,
@@ -748,8 +770,8 @@ function renderCollection(
 	const collectionDocument =
 		existing?.dataModel === "state"
 			? existing
-			: requiredCollectionDocument(deps, workspace, collectionId);
-	const window = deps.itemWindows.current(workspace.id, collectionId);
+			: await requiredCollectionDocument(deps, workspace, collectionId);
+	const window = await deps.itemWindows.current(workspace.id, collectionId);
 	const items: CollectionItem[] = window.items.map((item) => ({
 		id: item.id,
 		bindingId: item.bindingId,
@@ -763,7 +785,9 @@ function renderCollection(
 			group.count,
 		]),
 	);
-	const collectionState = deps.documentStates.get(collectionDocument.name);
+	const collectionState = await deps.documentStates.get(
+		collectionDocument.name,
+	);
 	if (!collectionState) {
 		throw new Error(
 			`Collection document "${collectionDocument.name}" has no live state.`,
@@ -777,7 +801,7 @@ function renderCollection(
 			pages.push(structuredClone(page));
 			continue;
 		}
-		const flowed = renderCollectionPage(
+		const flowed = await renderCollectionPage(
 			deps,
 			{ workspace, collection, items, groupCounts, compactCards },
 			{ doc: collectionDocument, pageId: page.id },
@@ -904,12 +928,12 @@ function cachedCompactCard(
  */
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
 // Collection page composition: assembles DOM slots, card groups and the page flow planner, each owning its part.
-function renderCollectionPage(
+async function renderCollectionPage(
 	deps: EngineDeps,
 	source: CollectionPageSource,
 	owner: { doc: Document; pageId: string },
 	html: string,
-): string[] {
+): Promise<string[]> {
 	const { collection } = source;
 	const { document } = parseHTML(`<html><body>${html}</body></html>`);
 	const slots = [
@@ -918,9 +942,10 @@ function renderCollectionPage(
 		),
 	];
 	const compactStyles = new Map<string, string>();
-	const slotPages = slots.map((slot, slotIndex) => {
+	const slotPages: ReturnType<typeof flowCollectionGroups>[] = [];
+	for (const [slotIndex, slot] of slots.entries()) {
 		assertSlotGrouping(slot.namespaceURI === SVG_NAMESPACE, collection.groupBy);
-		const entries = collectionCardEntries(
+		const entries = await collectionCardEntries(
 			deps,
 			source,
 			document,
@@ -932,7 +957,7 @@ function renderCollectionPage(
 		}
 		slot.replaceChildren();
 		if (collection.groupBy === undefined) {
-			return [
+			slotPages.push([
 				[
 					{
 						label: null,
@@ -942,16 +967,19 @@ function renderCollectionPage(
 						cards: entries.flatMap((entry) => entry.cards),
 					},
 				],
-			];
+			]);
+			continue;
 		}
-		return flowCollectionGroups(
-			windowGroups(entries, collection.groupBy),
-			source.groupCounts,
-			owner.doc.canvas.format === "AUTO"
-				? Number.POSITIVE_INFINITY
-				: (collection.pageSize ?? structuredWorkspaceDefaultPageSize),
+		slotPages.push(
+			flowCollectionGroups(
+				windowGroups(entries, collection.groupBy),
+				source.groupCounts,
+				owner.doc.canvas.format === "AUTO"
+					? Number.POSITIVE_INFINITY
+					: (collection.pageSize ?? structuredWorkspaceDefaultPageSize),
+			),
 		);
-	});
+	}
 	prependCompactStyles(document, compactStyles);
 	const lists = slots.map((_, slotIndex) => String(slotIndex));
 	const baseCount = Math.max(1, ...slotPages.map((pages) => pages.length));
@@ -975,7 +1003,7 @@ function renderCollectionPage(
 			owner.doc.canvas.format !== "AUTO" &&
 			deps.pageFlow &&
 			segments.some((slot) => slot.length > 0)
-				? deps.pageFlow.pages({
+				? await deps.pageFlow.pages({
 						doc: owner.doc,
 						pageKey: `${owner.pageId}#${base}`,
 						full: compose(undefined, true),
@@ -1033,13 +1061,13 @@ function slotNodes(
 	return nodes;
 }
 
-function collectionCardEntries(
+async function collectionCardEntries(
 	deps: EngineDeps,
 	source: CollectionPageSource,
 	document: ReturnType<typeof parseHTML>["document"],
 	slot: HTMLElement,
 	slotIndex: number,
-): CollectionCardEntry[] {
+): Promise<CollectionCardEntry[]> {
 	const { workspace, collection, items } = source;
 	const bindingId = slot.getAttribute("data-maket-structured-items") ?? "";
 	const filter = parseItemFilter(
@@ -1051,7 +1079,7 @@ function collectionCardEntries(
 		if (filter && String(item.data[filter.field]) !== filter.value) continue;
 		const binding = collection.bindings[item.bindingId];
 		if (!binding?.compactTemplateDocumentId) continue;
-		const compact = requiredDocument(
+		const compact = await requiredDocument(
 			deps.documents,
 			binding.compactTemplateDocumentId,
 			"compact template",
@@ -1328,11 +1356,11 @@ function assertCompactNamespace(compactRoot: Element, svgSlot: boolean): void {
 
 /** Check the same namespace contract before a definition can be ready, even
  * when an empty collection has no compact card to render yet. */
-function validateCollectionCardSlots(
+async function validateCollectionCardSlots(
 	deps: EngineDeps,
 	collection: StructuredWorkspaceCollectionRepresentation,
 	html: string,
-): void {
+): Promise<void> {
 	const dom = parseHTML(`<html><body>${html}</body></html>`).document;
 	for (const slot of dom.body.querySelectorAll(
 		"[data-maket-structured-items]",
@@ -1343,7 +1371,7 @@ function validateCollectionCardSlots(
 		for (const [id, binding] of Object.entries(collection.bindings)) {
 			if (bindingId && bindingId !== id) continue;
 			if (!binding.compactTemplateDocumentId) continue;
-			const compact = requiredDocument(
+			const compact = await requiredDocument(
 				deps.documents,
 				binding.compactTemplateDocumentId,
 				"compact template",
@@ -1383,20 +1411,20 @@ function safeToken(value: string): string {
 	return value.replace(/[^a-zA-Z0-9_-]+/g, "-");
 }
 
-function updateDefinition(
+async function updateDefinition(
 	deps: EngineDeps,
 	input: UpdateStructuredWorkspaceInput,
-): StructuredWorkspaceView {
+): Promise<StructuredWorkspaceView> {
 	if (!input.dataSchema && !input.representationSchema && !input.dataSource) {
 		throw new Error(
 			"data_schema, representation_schema or data_source is required for update_definition.",
 		);
 	}
-	const workspace = requiredWorkspace(deps.store, input.workspace);
-	assertWorkspaceUnlocked(deps, workspace);
+	const workspace = await requiredWorkspace(deps.store, input.workspace);
+	await assertWorkspaceUnlocked(deps, workspace);
 	const dataSchema = input.dataSchema ?? workspace.dataSchema;
 	const materialized = input.representationSchema
-		? materializeRepresentation(deps, {
+		? await materializeRepresentation(deps, {
 				workspaceName: workspace.name,
 				dataSchema,
 				input: input.representationSchema,
@@ -1408,27 +1436,27 @@ function updateDefinition(
 				preferredNames: new Map<string, string>(),
 			};
 	try {
-		replaceDefinition(deps, workspace, input, {
+		await replaceDefinition(deps, workspace, input, {
 			dataSchema,
-			representationSchema: normalizeTemplateDocumentReferences(
+			representationSchema: await normalizeTemplateDocumentReferences(
 				deps.documents,
 				materialized.representation,
 			),
 		});
-		adoptPreferredNames(deps, materialized);
-		announceCreatedTemplates(deps, materialized.created);
-		const updated = requiredWorkspace(deps.store, workspace.id);
-		reformatGeneratedIndexes(deps, updated);
-		return workspaceView(deps, updated);
+		await adoptPreferredNames(deps, materialized);
+		await announceCreatedTemplates(deps, materialized.created);
+		const updated = await requiredWorkspace(deps.store, workspace.id);
+		await reformatGeneratedIndexes(deps, updated);
+		return await workspaceView(deps, updated);
 	} catch (error) {
-		const persisted = deps.store.loadStructuredWorkspace(workspace.id);
+		const persisted = await deps.store.loadStructuredWorkspace(workspace.id);
 		if (persisted?.revision === workspace.revision)
-			discardDocuments(deps, materialized.created);
+			await discardDocuments(deps, materialized.created);
 		throw error;
 	}
 }
 
-function replaceDefinition(
+async function replaceDefinition(
 	deps: EngineDeps,
 	workspace: StructuredWorkspaceDefinition,
 	input: UpdateStructuredWorkspaceInput,
@@ -1436,9 +1464,9 @@ function replaceDefinition(
 		dataSchema: StructuredWorkspaceDataSchema;
 		representationSchema: StructuredWorkspaceRepresentationSchema;
 	},
-): StructuredWorkspaceView {
+): Promise<StructuredWorkspaceView> {
 	const { dataSchema, representationSchema } = next;
-	assertTemplatesUnlocked(deps.documents, representationSchema);
+	await assertTemplatesUnlocked(deps.documents, representationSchema);
 	const candidate = {
 		...workspace,
 		dataSchema,
@@ -1463,7 +1491,7 @@ function replaceDefinition(
 			`Structured Workspace "${workspace.name}" keeps its definition at revision ${workspace.revision}: a collection holding items keeps its identity.`,
 			repointed,
 		);
-	const errors = definitionErrors(deps, candidate, call);
+	const errors = await definitionErrors(deps, candidate, call);
 	if (errors.length > 0) {
 		if (!input.allowIncomplete) {
 			throw refusal(
@@ -1471,16 +1499,16 @@ function replaceDefinition(
 				errors,
 			);
 		}
-		const updated = deps.store.updateStructuredWorkspace(
+		const updated = await deps.store.updateStructuredWorkspace(
 			workspace.id,
 			input.expectedRevision,
 			dataSchema,
 			representationSchema,
 			candidate.dataSource,
 		);
-		retireReplacedTemplates(deps, updated);
-		reconcileTemplateOwnership(deps, updated);
-		return workspaceView(deps, updated);
+		await retireReplacedTemplates(deps, updated);
+		await reconcileTemplateOwnership(deps, updated);
+		return await workspaceView(deps, updated);
 	}
 	const currentCollectionDocuments = Object.keys(
 		workspace.representationSchema.collections,
@@ -1492,31 +1520,34 @@ function replaceDefinition(
 		);
 		return document ? [collectionDocumentView(collectionId, document)] : [];
 	});
-	const collectionPlans = Object.entries(
+	const collectionPlans: Array<{
+		document: Document;
+		pages: Page[];
+		template: Document;
+	}> = [];
+	for (const [collectionId, collection] of Object.entries(
 		representationSchema.collections,
-	).flatMap(([collectionId, collection]) => {
+	)) {
 		const current = currentCollectionDocuments.find(
 			(candidate) => candidate.collectionId === collectionId,
 		);
-		if (!current) return [];
-		const document = requiredDocument(
+		if (!current) continue;
+		const document = await requiredDocument(
 			deps.documents,
 			current.documentId,
 			"collection document",
 		);
-		const template = requiredDocument(
+		const template = await requiredDocument(
 			deps.documents,
 			collection.collectionTemplateDocumentId,
 			"collection template",
 		);
-		return [
-			{
-				document,
-				pages: synchronizedPages(workspace.id, template, document.pages),
-				template,
-			},
-		];
-	});
+		collectionPlans.push({
+			document,
+			pages: synchronizedPages(workspace.id, template, document.pages),
+			template,
+		});
+	}
 	const removedCollectionDocuments = currentCollectionDocuments.filter(
 		(document) => !representationSchema.collections[document.collectionId],
 	);
@@ -1524,58 +1555,65 @@ function replaceDefinition(
 	const breaches =
 		workspace.dataSource?.kind === "http"
 			? []
-			: itemBreaches(deps, workspace, next, call);
+			: await itemBreaches(deps, workspace, next, call);
 	if (breaches.length > 0)
 		throw refusal(
 			`Structured Workspace "${workspace.name}" keeps its definition at revision ${workspace.revision}: ${breaches.length}${breaches.length === MAX_REPORTED_BREACHES ? " or more" : ""} item breach(es) of the new definition, first: ${breaches[0]?.message}`,
 			breaches,
 		);
-	const source = deps.itemSources.sourceFor(workspace.id);
-	const plans = deps.store
-		.loadOpenedStructuredWorkspaceItems(workspace.id)
-		.flatMap((item) => {
-			const binding =
-				representationSchema.collections[item.collectionId]?.bindings[
-					item.bindingId
-				];
-			if (!binding) return [];
-			const record = sourcedRecord(source, item.id);
-			if (!record) return [];
-			const concreteSchema = structuredWorkspaceBindingSchema(
-				dataSchema,
-				binding,
+	const source = await deps.itemSources.sourceFor(workspace.id);
+	const plans: Array<{
+		document: Document;
+		record: ItemRecord;
+		concreteSchema: StructuredWorkspaceDataSchema;
+		pages: Page[];
+		template: Document;
+	}> = [];
+	for (const item of await deps.store.loadOpenedStructuredWorkspaceItems(
+		workspace.id,
+	)) {
+		const binding =
+			representationSchema.collections[item.collectionId]?.bindings[
+				item.bindingId
+			];
+		if (!binding) continue;
+		const record = await sourcedRecord(source, item.id);
+		if (!record) continue;
+		const concreteSchema = structuredWorkspaceBindingSchema(
+			dataSchema,
+			binding,
+		);
+		const document = await itemDocument(deps.documents, item);
+		if (!document) continue;
+		const template = await requiredDocument(
+			deps.documents,
+			binding.detailTemplateDocumentId,
+			"detail template",
+		);
+		const pages = synchronizedPages(workspace.id, template, document.pages);
+		const previousPages = document.pages;
+		document.pages = pages;
+		try {
+			await deps.documentStates.validateSchema(
+				document.name,
+				concreteSchema,
+				record.data,
 			);
-			const document = itemDocument(deps.documents, item);
-			if (!document) return [];
-			const template = requiredDocument(
-				deps.documents,
-				binding.detailTemplateDocumentId,
-				"detail template",
-			);
-			const pages = synchronizedPages(workspace.id, template, document.pages);
-			const previousPages = document.pages;
-			document.pages = pages;
-			try {
-				deps.documentStates.validateSchema(
-					document.name,
-					concreteSchema,
-					record.data,
-				);
-			} finally {
-				document.pages = previousPages;
-			}
-			return [{ document, record, concreteSchema, pages, template }];
-		});
+		} finally {
+			document.pages = previousPages;
+		}
+		plans.push({ document, record, concreteSchema, pages, template });
+	}
 
-	const updated = deps.store.updateStructuredWorkspace(
+	const updated = await deps.store.updateStructuredWorkspace(
 		workspace.id,
 		input.expectedRevision,
 		dataSchema,
 		representationSchema,
 		candidate.dataSource,
 	);
-	retireReplacedTemplates(deps, updated);
-	reconcileTemplateOwnership(deps, updated);
+	await retireReplacedTemplates(deps, updated);
+	await reconcileTemplateOwnership(deps, updated);
 	for (const plan of collectionPlans) {
 		plan.document.pages = plan.pages;
 		syncResponsivePresentation(plan.document, plan.template);
@@ -1583,28 +1621,32 @@ function replaceDefinition(
 			plan.document.activePage,
 			Math.max(0, plan.document.pages.length - 1),
 		);
-		deps.documents.persist(plan.document.name);
-		deps.bus.emit("document:loaded", { docName: plan.document.name });
+		await deps.documents.persist(plan.document.name);
+		await deps.bus.emit("document:loaded", { docName: plan.document.name });
 	}
 	for (const collectionDocument of removedCollectionDocuments) {
-		const document = deps.documents.resolveById(collectionDocument.documentId);
+		const document = await deps.documents.resolveById(
+			collectionDocument.documentId,
+		);
 		if (!document) continue;
-		deps.documents.delete(document.name, { allowStructuredWorkspace: true });
-		deps.bus.emit("document:deleted", { docName: document.name });
+		await deps.documents.delete(document.name, {
+			allowStructuredWorkspace: true,
+		});
+		await deps.bus.emit("document:deleted", { docName: document.name });
 	}
 	for (const plan of plans) {
 		plan.document.pages = plan.pages;
 		syncResponsivePresentation(plan.document, plan.template);
-		deps.documentStates.mirror(
+		await deps.documentStates.mirror(
 			plan.document.name,
 			Number(plan.record.revision),
 			plan.concreteSchema,
 			plan.record.data,
 		);
-		deps.documents.persist(plan.document.name);
-		deps.bus.emit("document:loaded", { docName: plan.document.name });
+		await deps.documents.persist(plan.document.name);
+		await deps.bus.emit("document:loaded", { docName: plan.document.name });
 	}
-	return workspaceView(deps, updated);
+	return await workspaceView(deps, updated);
 }
 
 /** A collection holding items keeps its identity pointer: its items are
@@ -1646,7 +1688,7 @@ const MAX_REPORTED_BREACHES = 20;
  * an item of a removed collection or binding, data that breaks the new
  * schemas, an identity value that is not the item id. The first
  * MAX_REPORTED_BREACHES are answered; the read stops there. */
-function itemBreaches(
+async function itemBreaches(
 	deps: EngineDeps,
 	workspace: StructuredWorkspaceDefinition,
 	next: {
@@ -1654,7 +1696,7 @@ function itemBreaches(
 		representationSchema: StructuredWorkspaceRepresentationSchema;
 	},
 	call: string,
-): StructuredWorkspaceFinding[] {
+): Promise<StructuredWorkspaceFinding[]> {
 	const findings: StructuredWorkspaceFinding[] = [];
 	const breach = (
 		collection: string,
@@ -1671,7 +1713,7 @@ function itemBreaches(
 			fix,
 			next: call,
 		});
-	const source = deps.itemSources.sourceFor(workspace.id);
+	const source = await deps.itemSources.sourceFor(workspace.id);
 	for (const [collectionId, count] of Object.entries(workspace.itemCounts)) {
 		if (count === 0 || findings.length >= MAX_REPORTED_BREACHES) continue;
 		const collection = next.representationSchema.collections[collectionId];
@@ -1684,7 +1726,7 @@ function itemBreaches(
 			);
 			continue;
 		}
-		forEachSourceBatch(source, collectionId, (items) => {
+		await forEachSourceBatch(source, collectionId, (items) => {
 			for (const item of items) {
 				if (item.issues?.some((issue) => issue.rule === "missing")) continue;
 				itemBreach(next, { collectionId, collection, item }, breach);
@@ -1755,14 +1797,14 @@ function itemBreach(
 
 /** Visit every item of a collection, whole data included, batch after
  * batch, until the visitor answers false. */
-function forEachSourceBatch(
+async function forEachSourceBatch(
 	source: ItemSource,
 	collectionId: string,
 	visit: (items: ItemSummary[]) => boolean,
-): void {
+): Promise<void> {
 	let cursor: string | undefined;
 	do {
-		const page = source.list({
+		const page = await source.list({
 			collectionId,
 			limit: structuredWorkspaceMaxBatch,
 			whole: true,
@@ -1773,14 +1815,14 @@ function forEachSourceBatch(
 	} while (cursor !== undefined);
 }
 
-function createWorkspace(
+async function createWorkspace(
 	deps: EngineDeps,
 	input: CreateStructuredWorkspaceInput,
-): StructuredWorkspaceDefinition {
-	if (deps.store.loadStructuredWorkspace(input.name)) {
+): Promise<StructuredWorkspaceDefinition> {
+	if (await deps.store.loadStructuredWorkspace(input.name)) {
 		throw new Error(`Structured Workspace "${input.name}" already exists.`);
 	}
-	const materialized = materializeRepresentation(deps, {
+	const materialized = await materializeRepresentation(deps, {
 		workspaceName: input.name,
 		dataSchema: input.dataSchema,
 		input: input.representationSchema,
@@ -1788,11 +1830,11 @@ function createWorkspace(
 	});
 	let candidate: StructuredWorkspaceDefinition;
 	try {
-		const representationSchema = normalizeTemplateDocumentReferences(
+		const representationSchema = await normalizeTemplateDocumentReferences(
 			deps.documents,
 			materialized.representation,
 		);
-		assertTemplatesUnlocked(deps.documents, representationSchema);
+		await assertTemplatesUnlocked(deps.documents, representationSchema);
 		candidate = {
 			id: crypto.randomUUID(),
 			name: input.name,
@@ -1810,7 +1852,7 @@ function createWorkspace(
 			updatedAt: "",
 		};
 		validateDataSource(candidate.dataSource, candidate.representationSchema);
-		const errors = definitionErrors(
+		const errors = await definitionErrors(
 			deps,
 			candidate,
 			`maket_structured_workspace action=create workspace=${input.name} data_schema=<schema> representation_schema=<corrected, or omit it for generated templates>`,
@@ -1822,10 +1864,10 @@ function createWorkspace(
 			);
 		}
 	} catch (error) {
-		discardDocuments(deps, materialized.created);
+		await discardDocuments(deps, materialized.created);
 		throw error;
 	}
-	const workspace = deps.store.createStructuredWorkspace({
+	const workspace = await deps.store.createStructuredWorkspace({
 		id: candidate.id,
 		name: candidate.name,
 		description: candidate.description,
@@ -1833,10 +1875,10 @@ function createWorkspace(
 		dataSchema: candidate.dataSchema,
 		representationSchema: candidate.representationSchema,
 	});
-	reconcileTemplateOwnership(deps, workspace);
-	announceCreatedTemplates(deps, materialized.created);
-	if (workspaceIntegrity(deps, workspace).status === "ready") {
-		ensureCollectionDocuments(deps, workspace);
+	await reconcileTemplateOwnership(deps, workspace);
+	await announceCreatedTemplates(deps, materialized.created);
+	if ((await workspaceIntegrity(deps, workspace)).status === "ready") {
+		await ensureCollectionDocuments(deps, workspace);
 	}
 	return workspace;
 }
@@ -1845,9 +1887,9 @@ async function addItem(
 	deps: EngineDeps,
 	input: AddStructuredWorkspaceItemInput,
 ): Promise<StructuredWorkspaceItemView> {
-	const workspace = requiredReadyWorkspace(deps, input.workspace);
+	const workspace = await requiredReadyWorkspace(deps, input.workspace);
 	if (workspace.dataSource?.kind === "http")
-		sourceWrite(deps.itemSources.sourceFor(workspace.id), "create");
+		sourceWrite(await deps.itemSources.sourceFor(workspace.id), "create");
 	assertCollectionUnlocked(deps, workspace, input.collectionId);
 	const collection = requiredCollection(workspace, input.collectionId);
 	const binding = collection.bindings[input.bindingId];
@@ -1865,17 +1907,17 @@ async function addItem(
 	assertValidItemData(bindingSchema, input.data);
 	assertStateMermaidSources(bindingSchema, input.data);
 	if (
-		deps.documents.nameTaken(input.documentName) ||
-		deps.documents.resolveOrLoad(input.documentName)
+		(await deps.documents.nameTaken(input.documentName)) ||
+		(await deps.documents.resolveOrLoad(input.documentName))
 	) {
 		throw new Error(`Document "${input.documentName}" already exists.`);
 	}
-	requiredDocument(
+	await requiredDocument(
 		deps.documents,
 		binding.detailTemplateDocumentId,
 		"detail template",
 	);
-	const source = deps.itemSources.sourceFor(workspace.id);
+	const source = await deps.itemSources.sourceFor(workspace.id);
 	await sourceWrite(
 		source,
 		"create",
@@ -1889,12 +1931,12 @@ async function addItem(
 			name: input.documentName,
 		},
 	});
-	const updated = requiredWorkspace(deps.store, workspace.id);
+	const updated = await requiredWorkspace(deps.store, workspace.id);
 	await source.refresh({ scope: "index" });
-	const view = presentItem(
+	const view = await presentItem(
 		deps,
 		source,
-		requiredItem(deps.store, updated, itemId),
+		await requiredItem(deps.store, updated, itemId),
 	);
 	if (!view) throw new Error(`Item "${itemId}" has no data in its source.`);
 	return view;
@@ -1907,30 +1949,34 @@ async function updateItem(
 	expectedRevision: number,
 	data: Record<string, unknown>,
 ): Promise<StructuredWorkspaceItemView> {
-	const workspace = requiredReadyWorkspace(deps, workspaceName);
+	const workspace = await requiredReadyWorkspace(deps, workspaceName);
 	if (workspace.dataSource?.kind === "http")
-		sourceWrite(deps.itemSources.sourceFor(workspace.id), "put");
-	const item = requiredItem(deps.store, workspace, itemId);
+		sourceWrite(await deps.itemSources.sourceFor(workspace.id), "put");
+	const item = await requiredItem(deps.store, workspace, itemId);
 	assertIdentityKept(workspace, item, data);
 	assertValidItemData(workspace.dataSchema, data);
 	const schema = itemSchema(workspace, item);
 	if (schema !== workspace.dataSchema) assertValidItemData(schema, data);
-	const document = itemDocument(deps.documents, item);
+	const document = await itemDocument(deps.documents, item);
 	if (document) assertDocumentUnlocked(document);
 	assertCollectionUnlocked(deps, workspace, item.collectionId);
-	const source = deps.itemSources.sourceFor(workspace.id);
-	assertStateMermaidSources(schema, data, sourcedRecord(source, item.id)?.data);
+	const source = await deps.itemSources.sourceFor(workspace.id);
+	assertStateMermaidSources(
+		schema,
+		data,
+		(await sourcedRecord(source, item.id))?.data,
+	);
 	try {
 		await sourceWrite(source, "put")(item.id, data, String(expectedRevision));
 	} catch (error) {
 		if (!isItemSourceError(error) || error.code !== "stale_revision")
 			throw error;
-		refreshItemMirror(deps, workspace, item);
+		await refreshItemMirror(deps, workspace, item);
 		throw staleItemRevision(expectedRevision, error.currentRevision);
 	}
 	await source.refresh({ scope: "item", id: item.id });
-	refreshItemMirror(deps, workspace, item);
-	const view = presentItem(deps, source, item);
+	await refreshItemMirror(deps, workspace, item);
+	const view = await presentItem(deps, source, item);
 	if (!view) throw new Error(`Item "${itemId}" has no data in its source.`);
 	return view;
 }
@@ -2011,29 +2057,32 @@ async function deleteItem(
 	workspaceName: string,
 	itemId: string,
 ): Promise<boolean> {
-	const workspace = requiredReadyWorkspace(deps, workspaceName);
+	const workspace = await requiredReadyWorkspace(deps, workspaceName);
 	if (workspace.dataSource?.kind === "http")
-		sourceWrite(deps.itemSources.sourceFor(workspace.id), "delete");
-	const item = requiredItem(deps.store, workspace, itemId);
-	const document = itemDocument(deps.documents, item);
+		sourceWrite(await deps.itemSources.sourceFor(workspace.id), "delete");
+	const item = await requiredItem(deps.store, workspace, itemId);
+	const document = await itemDocument(deps.documents, item);
 	if (document) assertDocumentUnlocked(document);
 	assertCollectionUnlocked(deps, workspace, item.collectionId);
-	const source = deps.itemSources.sourceFor(workspace.id);
+	const source = await deps.itemSources.sourceFor(workspace.id);
 	await sourceWrite(source, "delete")(item.id);
 	if (document)
-		deps.documents.delete(document.name, { allowStructuredWorkspace: true });
+		await deps.documents.delete(document.name, {
+			allowStructuredWorkspace: true,
+		});
 	await source.refresh({ scope: "index" });
-	if (document) deps.bus.emit("document:deleted", { docName: document.name });
+	if (document)
+		await deps.bus.emit("document:deleted", { docName: document.name });
 	return true;
 }
 
-function syncTemplates(
+async function syncTemplates(
 	deps: EngineDeps,
 	workspaceName: string,
 	collectionId?: string,
 	bindingId?: string,
-): number {
-	const workspace = requiredReadyWorkspace(deps, workspaceName);
+): Promise<number> {
+	const workspace = await requiredReadyWorkspace(deps, workspaceName);
 	const affected = [...deps.documents.all().values()].filter((document) => {
 		const owner = document.meta.structuredWorkspace;
 		return (
@@ -2046,21 +2095,24 @@ function syncTemplates(
 		);
 	});
 	for (const document of affected) assertDocumentUnlocked(document);
-	reformatGeneratedIndexes(deps, workspace, collectionId);
+	await reformatGeneratedIndexes(deps, workspace, collectionId);
 	let updated = 0;
-	for (const collectionDocument of ensureCollectionDocuments(deps, workspace)) {
+	for (const collectionDocument of await ensureCollectionDocuments(
+		deps,
+		workspace,
+	)) {
 		if (collectionId && collectionDocument.collectionId !== collectionId)
 			continue;
 		const collection = requiredCollection(
 			workspace,
 			collectionDocument.collectionId,
 		);
-		const template = requiredDocument(
+		const template = await requiredDocument(
 			deps.documents,
 			collection.collectionTemplateDocumentId,
 			"collection template",
 		);
-		const document = requiredDocument(
+		const document = await requiredDocument(
 			deps.documents,
 			collectionDocument.documentId,
 			"collection document",
@@ -2071,11 +2123,11 @@ function syncTemplates(
 			Math.max(0, document.pages.length - 1),
 		);
 		syncResponsivePresentation(document, template);
-		deps.documents.persist(document.name);
-		deps.bus.emit("document:loaded", { docName: document.name });
+		await deps.documents.persist(document.name);
+		await deps.bus.emit("document:loaded", { docName: document.name });
 		updated += 1;
 	}
-	for (const item of deps.store.loadOpenedStructuredWorkspaceItems(
+	for (const item of await deps.store.loadOpenedStructuredWorkspaceItems(
 		workspace.id,
 	)) {
 		if (collectionId && item.collectionId !== collectionId) continue;
@@ -2087,9 +2139,9 @@ function syncTemplates(
 				`Unknown binding "${item.collectionId}.${item.bindingId}".`,
 			);
 		}
-		const document = itemDocument(deps.documents, item);
+		const document = await itemDocument(deps.documents, item);
 		if (!document) continue;
-		const template = requiredDocument(
+		const template = await requiredDocument(
 			deps.documents,
 			binding.detailTemplateDocumentId,
 			"detail template",
@@ -2101,78 +2153,85 @@ function syncTemplates(
 			document.pages.length - 1,
 		);
 		try {
-			const state = deps.documentStates.get(document.name);
+			const state = await deps.documentStates.get(document.name);
 			if (!state) {
 				throw new Error(`Document "${document.name}" has no item data.`);
 			}
-			deps.documentStates.validateSchema(
+			await deps.documentStates.validateSchema(
 				document.name,
 				state.current.schema,
 				state.current.data,
 			);
 			syncResponsivePresentation(document, template);
-			deps.documents.persist(document.name);
+			await deps.documents.persist(document.name);
 		} catch (error) {
 			document.pages = previousPages;
 			throw error;
 		}
-		deps.bus.emit("document:loaded", { docName: document.name });
+		await deps.bus.emit("document:loaded", { docName: document.name });
 		updated += 1;
 	}
 	return updated;
 }
 
-function workspaceView(
+async function workspaceView(
 	deps: EngineDeps,
 	workspace: StructuredWorkspaceDefinition,
-): StructuredWorkspaceView {
-	reconcileTemplateOwnership(deps, workspace);
-	const integrity = workspaceIntegrity(deps, workspace);
+): Promise<StructuredWorkspaceView> {
+	await reconcileTemplateOwnership(deps, workspace);
+	const integrity = await workspaceIntegrity(deps, workspace);
 	const { itemCounts, ...definition } = workspace;
 	return {
 		...definition,
 		integrity,
 		itemCounts,
-		pinnedItems: deps.store
-			.loadOpenedStructuredWorkspaceItems(workspace.id)
-			.flatMap((item) =>
-				item.pinnedAt
-					? [
-							{
-								id: item.id,
-								collectionId: item.collectionId,
-								documentName: item.documentName,
-								pinnedAt: item.pinnedAt,
-							},
-						]
-					: [],
-			),
+		pinnedItems: (
+			await deps.store.loadOpenedStructuredWorkspaceItems(workspace.id)
+		).flatMap((item) =>
+			item.pinnedAt
+				? [
+						{
+							id: item.id,
+							collectionId: item.collectionId,
+							documentName: item.documentName,
+							pinnedAt: item.pinnedAt,
+						},
+					]
+				: [],
+		),
 		collectionDocuments:
 			integrity.status === "ready"
-				? ensureCollectionDocuments(deps, workspace)
+				? await ensureCollectionDocuments(deps, workspace)
 				: [],
-		templateDocuments: templateDocumentViews(deps, workspace),
+		templateDocuments: await templateDocumentViews(deps, workspace),
 	};
 }
 
-function ensureCollectionDocuments(
+async function ensureCollectionDocuments(
 	deps: EngineDeps,
 	workspace: StructuredWorkspaceDefinition,
-): StructuredWorkspaceCollectionDocumentView[] {
-	return Object.entries(workspace.representationSchema.collections).map(
-		([collectionId, collection]) =>
-			ensureCollectionDocument(deps, workspace, { collectionId, collection }),
-	);
+): Promise<StructuredWorkspaceCollectionDocumentView[]> {
+	const views: StructuredWorkspaceCollectionDocumentView[] = [];
+	for (const [collectionId, collection] of Object.entries(
+		workspace.representationSchema.collections,
+	))
+		views.push(
+			await ensureCollectionDocument(deps, workspace, {
+				collectionId,
+				collection,
+			}),
+		);
+	return views;
 }
 
-function ensureCollectionDocument(
+async function ensureCollectionDocument(
 	deps: EngineDeps,
 	workspace: StructuredWorkspaceDefinition,
 	target: {
 		collectionId: string;
 		collection: StructuredWorkspaceRepresentationSchema["collections"][string];
 	},
-): StructuredWorkspaceCollectionDocumentView {
+): Promise<StructuredWorkspaceCollectionDocumentView> {
 	const { collectionId, collection } = target;
 	const existing = findCollectionDocument(
 		deps.documents,
@@ -2180,15 +2239,15 @@ function ensureCollectionDocument(
 		collectionId,
 	);
 	if (existing) {
-		ensureCollectionDocumentState(deps, existing);
+		await ensureCollectionDocumentState(deps, existing);
 		return collectionDocumentView(collectionId, existing);
 	}
-	const template = requiredDocument(
+	const template = await requiredDocument(
 		deps.documents,
 		collection.collectionTemplateDocumentId,
 		"collection template",
 	);
-	const document = instantiateCollectionDocument(
+	const document = await instantiateCollectionDocument(
 		deps.documents,
 		workspace,
 		collectionId,
@@ -2196,9 +2255,9 @@ function ensureCollectionDocument(
 		template,
 	);
 	deps.documents.all().set(document.name, document);
-	deps.documents.persist(document.name);
-	ensureCollectionDocumentState(deps, document);
-	deps.bus.emit("document:created", { docName: document.name });
+	await deps.documents.persist(document.name);
+	await ensureCollectionDocumentState(deps, document);
+	await deps.bus.emit("document:created", { docName: document.name });
 	return collectionDocumentView(collectionId, document);
 }
 
@@ -2219,12 +2278,12 @@ function findCollectionDocument(
 	);
 }
 
-function requiredCollectionDocument(
+async function requiredCollectionDocument(
 	deps: EngineDeps,
 	workspace: StructuredWorkspaceDefinition,
 	collectionId: string,
-): Document {
-	ensureCollectionDocuments(deps, workspace);
+): Promise<Document> {
+	await ensureCollectionDocuments(deps, workspace);
 	const document = findCollectionDocument(
 		deps.documents,
 		workspace.id,
@@ -2249,14 +2308,14 @@ function collectionDocumentView(
 	};
 }
 
-function instantiateCollectionDocument(
+async function instantiateCollectionDocument(
 	documents: Documents,
 	workspace: StructuredWorkspaceDefinition,
 	collectionId: string,
 	collectionName: string,
 	template: Document,
-): Document {
-	const name = allocatedDocumentName(
+): Promise<Document> {
+	const name = await allocatedDocumentName(
 		documents,
 		`${workspace.name} — ${collectionName}`,
 	);
@@ -2288,31 +2347,31 @@ const collectionDocumentStateSchema: StructuredWorkspaceDataSchema = {
 	additionalProperties: false,
 };
 
-function ensureCollectionDocumentState(
+async function ensureCollectionDocumentState(
 	deps: EngineDeps,
 	document: Document,
-): void {
-	const state = deps.documentStates.get(document.name);
+): Promise<void> {
+	const state = await deps.documentStates.get(document.name);
 	if (!state) {
 		document.dataModel = "static";
-		deps.documents.persist(document.name);
-		deps.documentStates.initialize(
+		await deps.documents.persist(document.name);
+		await deps.documentStates.initialize(
 			document.name,
 			structuredClone(collectionDocumentStateSchema),
 			{},
 		);
-		deps.documents.persist(document.name);
+		await deps.documents.persist(document.name);
 		return;
 	}
 	if (document.dataModel !== "state") {
 		document.dataModel = "state";
-		deps.documents.persist(document.name);
+		await deps.documents.persist(document.name);
 	}
 	if (
 		JSON.stringify(state.current.schema) !==
 		JSON.stringify(collectionDocumentStateSchema)
 	)
-		deps.documentStates.changeSchema(
+		await deps.documentStates.changeSchema(
 			document.name,
 			state.current.revision,
 			structuredClone(collectionDocumentStateSchema),
@@ -2322,38 +2381,42 @@ function ensureCollectionDocumentState(
 
 /** Whether a document the engine names may take `name`: its own current
  * name, or a name no document bears and no item reserves in any workspace. */
-function documentNameFree(
+async function documentNameFree(
 	documents: Documents,
 	name: string,
 	owner?: Document,
-): boolean {
+): Promise<boolean> {
 	if (owner?.name === name) return true;
-	return !documents.nameTaken(name) && documents.resolveOrLoad(name) === null;
+	return (
+		!(await documents.nameTaken(name)) &&
+		(await documents.resolveOrLoad(name)) === null
+	);
 }
 
 /** The single allocation of every document name the engine fabricates or
  * adopts: `base` when free, else `base 2`, `base 3`… in that order. */
-function allocatedDocumentName(
+async function allocatedDocumentName(
 	documents: Documents,
 	base: string,
 	owner?: Document,
-): string {
-	if (documentNameFree(documents, base, owner)) return base;
+): Promise<string> {
+	if (await documentNameFree(documents, base, owner)) return base;
 	let suffix = 2;
-	while (!documentNameFree(documents, `${base} ${suffix}`, owner)) suffix += 1;
+	while (!(await documentNameFree(documents, `${base} ${suffix}`, owner)))
+		suffix += 1;
 	return `${base} ${suffix}`;
 }
 
 /** An item row as the views show it: the data and revision its source
  * holds, the document that renders it. Null when the source has no such item. */
-function presentItem(
+async function presentItem(
 	deps: Pick<StructuredWorkspacesDeps, "documents">,
 	source: ItemSource,
 	item: StructuredWorkspaceItemReference,
-): StructuredWorkspaceItemView | null {
-	const record = source.get(item.id);
+): Promise<StructuredWorkspaceItemView | null> {
+	const record = await source.get(item.id);
 	if (!record) return null;
-	const pinnedAt = itemDocument(deps.documents, item)?.pinnedAt;
+	const pinnedAt = (await itemDocument(deps.documents, item))?.pinnedAt;
 	return {
 		...item,
 		...(pinnedAt ? { pinnedAt } : {}),
@@ -2367,9 +2430,12 @@ function presentItem(
 
 /** One item's record from its source; null when the source has no such item
  * or cannot serve it. */
-function sourcedRecord(source: ItemSource, itemId: string): ItemRecord | null {
+async function sourcedRecord(
+	source: ItemSource,
+	itemId: string,
+): Promise<ItemRecord | null> {
 	try {
-		return source.get(itemId);
+		return await source.get(itemId);
 	} catch (error) {
 		if (isItemSourceError(error)) return null;
 		throw error;
@@ -2407,11 +2473,11 @@ function itemDocumentId(workspaceId: string, itemId: string): string {
 
 /** The existing document of an item, loaded on demand (item documents are
  * not loaded at boot), or null before it is opened. */
-function itemDocument(
+async function itemDocument(
 	documents: Documents,
 	item: StructuredWorkspaceItemReference,
-): Document | null {
-	const document = documents.resolveOrLoad(item.documentName);
+): Promise<Document | null> {
+	const document = await documents.resolveOrLoad(item.documentName);
 	return document?.id === item.documentId ? document : null;
 }
 
@@ -2430,16 +2496,16 @@ function itemSchema(
 
 /** Copy the item's source record into its document's state, when the
  * document exists; the state then holds the source revision alone. */
-function refreshItemMirror(
+async function refreshItemMirror(
 	deps: EngineDeps,
 	workspace: StructuredWorkspaceDefinition,
 	item: StructuredWorkspaceItemReference,
 	announce = true,
-): void {
-	const document = itemDocument(deps.documents, item);
+): Promise<void> {
+	const document = await itemDocument(deps.documents, item);
 	if (!document) return;
-	const record = sourcedRecord(
-		deps.itemSources.sourceFor(workspace.id),
+	const record = await sourcedRecord(
+		await deps.itemSources.sourceFor(workspace.id),
 		item.id,
 	);
 	if (!record) return;
@@ -2449,9 +2515,9 @@ function refreshItemMirror(
 	) {
 		document.meta.structuredWorkspace.sourceReadOnly = true;
 		document.meta.structuredWorkspace.sourceRevision = record.revision;
-		deps.documents.persist(document.name);
+		await deps.documents.persist(document.name);
 	}
-	deps.documentStates.mirror(
+	await deps.documentStates.mirror(
 		document.name,
 		workspace.dataSource?.kind === "http" ? 1 : Number(record.revision),
 		itemSchema(workspace, item),
@@ -2460,11 +2526,11 @@ function refreshItemMirror(
 	);
 }
 
-function itemOfDocument(
+async function itemOfDocument(
 	deps: EngineDeps,
 	documentName: string,
-): { workspaceId: string; itemId: string } | null {
-	const document = deps.documents.resolveOrLoad(documentName);
+): Promise<{ workspaceId: string; itemId: string } | null> {
+	const document = await deps.documents.resolveOrLoad(documentName);
 	const owner = document?.meta.structuredWorkspace;
 	if (
 		!document ||
@@ -2474,11 +2540,11 @@ function itemOfDocument(
 	)
 		return null;
 	if (
-		deps.store.loadStructuredWorkspace(owner.workspaceId)?.dataSource?.kind ===
-		"http"
+		(await deps.store.loadStructuredWorkspace(owner.workspaceId))?.dataSource
+			?.kind === "http"
 	)
 		return { workspaceId: owner.workspaceId, itemId: owner.itemId };
-	const row = deps.store.loadStructuredWorkspaceItem(
+	const row = await deps.store.loadStructuredWorkspaceItem(
 		owner.workspaceId,
 		owner.itemId,
 	);
@@ -2487,100 +2553,116 @@ function itemOfDocument(
 		: null;
 }
 
-function openItem(
+async function openItem(
 	deps: EngineDeps,
 	workspaceId: string,
 	documentName: string,
-): Document | null {
-	const remoteWorkspace = loadedWorkspace(deps.store, workspaceId);
+): Promise<Document | null> {
+	const remoteWorkspace = await loadedWorkspace(deps.store, workspaceId);
 	if (remoteWorkspace?.dataSource?.kind === "http") {
-		const source = deps.itemSources.sourceFor(workspaceId);
+		const source = await deps.itemSources.sourceFor(workspaceId);
 		const item = source.referenceForDocument?.(documentName);
-		if (!item || !source.get(item.id)) return null;
-		if (workspaceIntegrity(deps, remoteWorkspace).status !== "ready")
+		if (!item || !(await source.get(item.id))) return null;
+		if ((await workspaceIntegrity(deps, remoteWorkspace)).status !== "ready")
 			return null;
-		return openedItemDocument(deps, remoteWorkspace, {
-			...item,
-			documentId: itemDocumentId(workspaceId, item.id),
-		}).document;
+		return (
+			await openedItemDocument(deps, remoteWorkspace, {
+				...item,
+				documentId: itemDocumentId(workspaceId, item.id),
+			})
+		).document;
 	}
 	const found =
-		deps.store.loadStructuredWorkspaceItemByDocumentName(documentName);
+		await deps.store.loadStructuredWorkspaceItemByDocumentName(documentName);
 	if (!found || found.workspaceId !== workspaceId) return null;
-	const workspace = loadedWorkspace(deps.store, workspaceId);
-	if (!workspace || workspaceIntegrity(deps, workspace).status !== "ready")
+	const workspace = await loadedWorkspace(deps.store, workspaceId);
+	if (
+		!workspace ||
+		(await workspaceIntegrity(deps, workspace)).status !== "ready"
+	)
 		return null;
-	return openedItemDocument(deps, workspace, itemReference(found.item))
+	return (await openedItemDocument(deps, workspace, itemReference(found.item)))
 		.document;
 }
 
-function materializeItemDocuments(
+async function materializeItemDocuments(
 	deps: EngineDeps,
 	documentNames: readonly string[] | undefined,
 	exportOnly: Map<string, number>,
-): MaterializedItemDocuments {
+): Promise<MaterializedItemDocuments> {
 	const held: string[] = [];
 	const leftOut: ItemLeftOut[] = [];
-	for (const workspace of deps.store.loadAllStructuredWorkspaces()) {
-		const ready = workspaceIntegrity(deps, workspace).status === "ready";
-		forEachExportedItem(deps.store, workspace, documentNames, (item) => {
-			const left = (reason: string) =>
-				leftOut.push({
-					workspace: workspace.name,
-					item: item.id,
-					documentName: item.documentName,
-					reason,
-				});
-			if (!ready) return left("its Workspace is incomplete");
-			const holder = deps.documents.resolveOrLoad(item.documentName);
-			if (holder && holder.id !== item.documentId)
-				return left(`another document bears the name "${item.documentName}"`);
-			const opened = openedItemDocument(deps, workspace, item, false);
-			const holding = exportOnly.get(opened.document.id);
-			if (!opened.created && holding === undefined) return;
-			exportOnly.set(opened.document.id, (holding ?? 0) + 1);
-			held.push(opened.document.name);
-		});
+	for (const workspace of await deps.store.loadAllStructuredWorkspaces()) {
+		const ready =
+			(await workspaceIntegrity(deps, workspace)).status === "ready";
+		await forEachExportedItem(
+			deps.store,
+			workspace,
+			documentNames,
+			async (item) => {
+				const left = (reason: string) =>
+					leftOut.push({
+						workspace: workspace.name,
+						item: item.id,
+						documentName: item.documentName,
+						reason,
+					});
+				if (!ready) return left("its Workspace is incomplete");
+				const holder = await deps.documents.resolveOrLoad(item.documentName);
+				if (holder && holder.id !== item.documentId)
+					return left(`another document bears the name "${item.documentName}"`);
+				const opened = await openedItemDocument(deps, workspace, item, false);
+				const holding = exportOnly.get(opened.document.id);
+				if (!opened.created && holding === undefined) return;
+				exportOnly.set(opened.document.id, (holding ?? 0) + 1);
+				held.push(opened.document.name);
+			},
+		);
 	}
 	return { held, leftOut };
 }
 
 /** Visit the items an export covers: the named ones, or every item of the
  * workspace, batch after batch. */
-function forEachExportedItem(
+async function forEachExportedItem(
 	store: StructuredWorkspaceRepository,
 	workspace: StructuredWorkspaceDefinition,
 	documentNames: readonly string[] | undefined,
-	visit: (item: StructuredWorkspaceItemReference) => void,
-): void {
+	visit: (item: StructuredWorkspaceItemReference) => unknown,
+): Promise<void> {
 	if (documentNames) {
 		for (const name of documentNames) {
-			const found = store.loadStructuredWorkspaceItemByDocumentName(name);
-			if (found?.workspaceId === workspace.id) visit(itemReference(found.item));
+			const found = await store.loadStructuredWorkspaceItemByDocumentName(name);
+			if (found?.workspaceId === workspace.id)
+				await visit(itemReference(found.item));
 		}
 		return;
 	}
-	forEachItemRow(store, workspace, (row) => visit(itemReference(row)));
+	await forEachItemRow(
+		store,
+		workspace,
+		async (row) => await visit(itemReference(row)),
+	);
 }
 
 /** Every item row of a workspace, collection after collection, in batches
  * of at most structuredWorkspaceMaxBatch rows. */
-function forEachItemRow(
+async function forEachItemRow(
 	store: StructuredWorkspaceRepository,
 	workspace: StructuredWorkspaceDefinition,
-	visit: (row: StoredItemQueryRow) => void,
-): void {
+	visit: (row: StoredItemQueryRow) => unknown,
+): Promise<void> {
 	for (const [collectionId, count] of Object.entries(workspace.itemCounts)) {
 		if (count === 0) continue;
 		let after: StoredItemQueryRow["key"] | undefined;
 		for (;;) {
-			const { rows } = store.loadStructuredWorkspaceItemBatch({
+			const { rows } = await store.loadStructuredWorkspaceItemBatch({
 				workspaceId: workspace.id,
 				collectionId,
 				limit: structuredWorkspaceMaxBatch,
 				...(after ? { after } : {}),
 			});
-			for (const row of rows) visit(row);
+			for (const row of rows) await visit(row);
 			if (rows.length < structuredWorkspaceMaxBatch) break;
 			after = rows.at(-1)?.key;
 		}
@@ -2590,11 +2672,11 @@ function forEachItemRow(
 /** Remove the item documents an export created, unless the last export
  * holding them is still in flight or the user opened, pinned, locked,
  * annotated or changed them meanwhile. */
-function releaseItemDocuments(
+async function releaseItemDocuments(
 	deps: EngineDeps,
 	documentNames: readonly string[],
 	exportOnly: Map<string, number>,
-): void {
+): Promise<void> {
 	for (const name of documentNames) {
 		const document = deps.documents.resolve(name);
 		const holding = document ? exportOnly.get(document.id) : undefined;
@@ -2605,25 +2687,25 @@ function releaseItemDocuments(
 		}
 		exportOnly.delete(document.id);
 		if (document.pinnedAt || document.meta.locked === true) continue;
-		deps.documents.delete(name, { allowStructuredWorkspace: true });
+		await deps.documents.delete(name, { allowStructuredWorkspace: true });
 	}
 }
 
 /** The item's document, instantiated from its detail template when missing,
  * with its state mirror refreshed from the source. */
-function openedItemDocument(
+async function openedItemDocument(
 	deps: EngineDeps,
 	workspace: StructuredWorkspaceDefinition,
 	item: StructuredWorkspaceItemReference,
 	announce = true,
-): { document: Document; created: boolean } {
-	const existing = deps.documents.resolveOrLoad(item.documentName);
+): Promise<{ document: Document; created: boolean }> {
+	const existing = await deps.documents.resolveOrLoad(item.documentName);
 	if (existing && existing.id !== item.documentId)
 		throw new Error(
 			`Document "${item.documentName}" is not the document of item "${item.id}".`,
 		);
 	if (existing) {
-		refreshItemMirror(deps, workspace, item, announce);
+		await refreshItemMirror(deps, workspace, item, announce);
 		return { document: existing, created: false };
 	}
 	const binding = requiredCollection(workspace, item.collectionId).bindings[
@@ -2636,7 +2718,7 @@ function openedItemDocument(
 	const document = instantiateDocument(
 		workspace,
 		item,
-		requiredDocument(
+		await requiredDocument(
 			deps.documents,
 			binding.detailTemplateDocumentId,
 			"detail template",
@@ -2644,13 +2726,16 @@ function openedItemDocument(
 	);
 	deps.documents.all().set(document.name, document);
 	try {
-		deps.documents.persist(document.name);
-		refreshItemMirror(deps, workspace, item, announce);
+		await deps.documents.persist(document.name);
+		await refreshItemMirror(deps, workspace, item, announce);
 	} catch (error) {
-		deps.documents.delete(document.name, { allowStructuredWorkspace: true });
+		await deps.documents.delete(document.name, {
+			allowStructuredWorkspace: true,
+		});
 		throw error;
 	}
-	if (announce) deps.bus.emit("document:created", { docName: document.name });
+	if (announce)
+		await deps.bus.emit("document:created", { docName: document.name });
 	return { document, created: true };
 }
 
@@ -2747,10 +2832,10 @@ function templateRoles(
 	return roles;
 }
 
-function reconcileTemplateOwnership(
+async function reconcileTemplateOwnership(
 	deps: EngineDeps,
 	workspace: StructuredWorkspaceDefinition,
-): void {
+): Promise<void> {
 	const desired = templateRoles(workspace);
 	for (const document of deps.documents.all().values()) {
 		const owner = document.meta.structuredWorkspace;
@@ -2760,7 +2845,7 @@ function reconcileTemplateOwnership(
 		if (!roles) {
 			delete document.meta.structuredWorkspace;
 			document.category = owner.previousCategory ?? "Templates";
-			deps.documents.persist(document.name);
+			await deps.documents.persist(document.name);
 			continue;
 		}
 		const category = `Structured Workspaces/${workspace.name}`;
@@ -2770,12 +2855,12 @@ function reconcileTemplateOwnership(
 		) {
 			owner.templateRoles = roles;
 			document.category = category;
-			deps.documents.persist(document.name);
+			await deps.documents.persist(document.name);
 		}
 		desired.delete(document.id);
 	}
 	for (const [documentId, roles] of desired) {
-		const document = deps.documents.resolveById(documentId);
+		const document = await deps.documents.resolveById(documentId);
 		if (!document) continue;
 		const owner = document.meta.structuredWorkspace;
 		if (owner && owner.workspaceId !== workspace.id) continue;
@@ -2790,27 +2875,30 @@ function reconcileTemplateOwnership(
 				: { previousCategory: document.category }),
 		};
 		document.category = category;
-		deps.documents.persist(document.name);
+		await deps.documents.persist(document.name);
 	}
 }
 
-function templateDocumentViews(
+async function templateDocumentViews(
 	deps: EngineDeps,
 	workspace: StructuredWorkspaceDefinition,
-): StructuredWorkspaceTemplateDocumentView[] {
-	return [...templateRoles(workspace)].flatMap(([documentId, roles]) => {
-		const document = deps.documents.resolveById(documentId);
-		return document ? [{ documentId, documentName: document.name, roles }] : [];
-	});
+): Promise<StructuredWorkspaceTemplateDocumentView[]> {
+	const views: StructuredWorkspaceTemplateDocumentView[] = [];
+	for (const [documentId, roles] of templateRoles(workspace)) {
+		const document = await deps.documents.resolveById(documentId);
+		if (document)
+			views.push({ documentId, documentName: document.name, roles });
+	}
+	return views;
 }
 
-function workspaceIntegrity(
+async function workspaceIntegrity(
 	deps: EngineDeps,
 	workspace: StructuredWorkspaceDefinition,
-): StructuredWorkspaceView["integrity"] {
+): Promise<StructuredWorkspaceView["integrity"]> {
 	const issues = deps.definitionIssues(workspace);
 	for (const documentId of templateRoles(workspace).keys()) {
-		const document = deps.documents.resolveById(documentId);
+		const document = await deps.documents.resolveById(documentId);
 		if (!document) {
 			issues.push(`Template document "${documentId}" was not found.`);
 			continue;
@@ -2825,7 +2913,7 @@ function workspaceIntegrity(
 			);
 		}
 	}
-	for (const item of deps.store.loadOpenedStructuredWorkspaceItems(
+	for (const item of await deps.store.loadOpenedStructuredWorkspaceItems(
 		workspace.id,
 	)) {
 		if (item.owner.workspaceId !== workspace.id)
@@ -2838,7 +2926,7 @@ function workspaceIntegrity(
 			workspace.representationSchema.collections,
 		)) {
 			try {
-				const template = requiredDocument(
+				const template = await requiredDocument(
 					deps.documents,
 					collection.collectionTemplateDocumentId,
 					"collection template",
@@ -2857,7 +2945,7 @@ function workspaceIntegrity(
 						template.pages.includes(page) ||
 						page.provenance?.kind === "instance"
 					) {
-						validateCollectionCardSlots(deps, collection, rendered.html);
+						await validateCollectionCardSlots(deps, collection, rendered.html);
 					}
 				}
 			} catch (error) {
@@ -2910,66 +2998,70 @@ function templatePage(
 	};
 }
 
-function normalizeTemplateDocumentReferences(
+async function normalizeTemplateDocumentReferences(
 	documents: Documents,
 	representation: StructuredWorkspaceRepresentationSchema,
-): StructuredWorkspaceRepresentationSchema {
+): Promise<StructuredWorkspaceRepresentationSchema> {
 	const normalized = structuredClone(representation);
 	for (const collection of Object.values(normalized.collections)) {
-		collection.collectionTemplateDocumentId = resolveTemplateDocumentReference(
-			documents,
-			collection.collectionTemplateDocumentId,
-		);
+		collection.collectionTemplateDocumentId =
+			await resolveTemplateDocumentReference(
+				documents,
+				collection.collectionTemplateDocumentId,
+			);
 		for (const binding of Object.values(collection.bindings)) {
-			binding.detailTemplateDocumentId = resolveTemplateDocumentReference(
+			binding.detailTemplateDocumentId = await resolveTemplateDocumentReference(
 				documents,
 				binding.detailTemplateDocumentId,
 			);
 			if (binding.compactTemplateDocumentId) {
-				binding.compactTemplateDocumentId = resolveTemplateDocumentReference(
-					documents,
-					binding.compactTemplateDocumentId,
-				);
+				binding.compactTemplateDocumentId =
+					await resolveTemplateDocumentReference(
+						documents,
+						binding.compactTemplateDocumentId,
+					);
 			}
 		}
 	}
 	return normalized;
 }
 
-function resolveTemplateDocumentReference(
+async function resolveTemplateDocumentReference(
 	documents: Documents,
 	reference: string,
-): string {
+): Promise<string> {
 	return (
-		(documents.resolveById(reference) ?? documents.resolveOrLoad(reference))
-			?.id ?? reference
+		(
+			(await documents.resolveById(reference)) ??
+			(await documents.resolveOrLoad(reference))
+		)?.id ?? reference
 	);
 }
 
-function requiredWorkspace(
+async function requiredWorkspace(
 	store: StructuredWorkspaceRepository,
 	name: string,
-): StructuredWorkspaceDefinition {
-	const workspace = store.loadStructuredWorkspace(name);
+): Promise<StructuredWorkspaceDefinition> {
+	const workspace = await store.loadStructuredWorkspace(name);
 	if (!workspace) throw new Error(`Structured Workspace "${name}" not found.`);
 	return workspace;
 }
 
 /** The workspace with this id, never one merely named like it. */
-function loadedWorkspace(
+async function loadedWorkspace(
 	store: StructuredWorkspaceRepository,
 	workspaceId: string,
-): StructuredWorkspaceDefinition | null {
-	const workspace = store.loadStructuredWorkspace(workspaceId);
+): Promise<StructuredWorkspaceDefinition | null> {
+	const workspace = await store.loadStructuredWorkspace(workspaceId);
 	return workspace?.id === workspaceId ? workspace : null;
 }
 
-function requiredReadyWorkspace(
+async function requiredReadyWorkspace(
 	deps: EngineDeps,
 	reference: string,
-): StructuredWorkspaceDefinition {
-	const workspace = requiredWorkspace(deps.store, reference);
-	const integrity = workspaceIntegrity(deps, workspace);
+): Promise<StructuredWorkspaceDefinition> {
+	const workspace = await requiredWorkspace(deps.store, reference);
+	const integrity = await workspaceIntegrity(deps, workspace);
 	if (integrity.status === "incomplete") {
 		throw new Error(
 			`Workspace "${workspace.name}" is incomplete:\n${integrity.issues.join("\n")}`,
@@ -2978,12 +3070,12 @@ function requiredReadyWorkspace(
 	return workspace;
 }
 
-function requiredItem(
+async function requiredItem(
 	store: StructuredWorkspaceRepository,
 	workspace: StructuredWorkspaceDefinition,
 	itemId: string,
-): StructuredWorkspaceItemReference {
-	const row = store.loadStructuredWorkspaceItem(workspace.id, itemId);
+): Promise<StructuredWorkspaceItemReference> {
+	const row = await store.loadStructuredWorkspaceItem(workspace.id, itemId);
 	if (!row) {
 		throw new Error(
 			`Item "${itemId}" not found in Structured Workspace "${workspace.name}".`,
@@ -3019,12 +3111,12 @@ function requiredCollection(
 	return collection;
 }
 
-function requiredDocument(
+async function requiredDocument(
 	documents: Documents,
 	documentId: string,
 	role: string,
-): Document {
-	const document = documents.resolveById(documentId);
+): Promise<Document> {
+	const document = await documents.resolveById(documentId);
 	if (!document) throw new Error(`Structured Workspace ${role} not found.`);
 	return document;
 }
@@ -3077,13 +3169,15 @@ function assertDocumentUnlocked(document: Document): void {
 		);
 }
 
-function assertWorkspaceUnlocked(
+async function assertWorkspaceUnlocked(
 	deps: EngineDeps,
 	workspace: StructuredWorkspaceDefinition,
-): void {
-	const locked = deps.store.loadLockedStructuredWorkspaceDocument(workspace.id);
+): Promise<void> {
+	const locked = await deps.store.loadLockedStructuredWorkspaceDocument(
+		workspace.id,
+	);
 	if (locked) {
-		const document = deps.documents.resolveOrLoad(locked);
+		const document = await deps.documents.resolveOrLoad(locked);
 		if (document) assertDocumentUnlocked(document);
 	}
 	for (const document of deps.documents.all().values()) {
@@ -3108,23 +3202,23 @@ function assertCollectionUnlocked(
 	if (document) assertDocumentUnlocked(document);
 }
 
-function publishWorkspaceDeletion(
+async function publishWorkspaceDeletion(
 	deps: EngineDeps,
 	workspaceId: string,
 	deleted: Array<{ name: string }>,
-): void {
+): Promise<void> {
 	for (const document of deleted) {
 		deps.documents.all().delete(document.name);
-		deps.bus.emit("document:deleted", { docName: document.name });
+		await deps.bus.emit("document:deleted", { docName: document.name });
 	}
-	deps.bus.emit("structured-workspace:deleted", { workspaceId });
-	deps.bus.emit("structured-workspace:changed", { workspaceId });
+	await deps.bus.emit("structured-workspace:deleted", { workspaceId });
+	await deps.bus.emit("structured-workspace:changed", { workspaceId });
 }
 
-function assertTemplatesUnlocked(
+async function assertTemplatesUnlocked(
 	documents: Documents,
 	representationSchema: StructuredWorkspaceRepresentationSchema,
-): void {
+): Promise<void> {
 	for (const collection of Object.values(representationSchema.collections)) {
 		for (const id of [
 			collection.collectionTemplateDocumentId,
@@ -3135,7 +3229,7 @@ function assertTemplatesUnlocked(
 					: []),
 			]),
 		]) {
-			const document = documents.resolveById(id);
+			const document = await documents.resolveById(id);
 			if (document) assertDocumentUnlocked(document);
 		}
 	}
@@ -3173,16 +3267,16 @@ function outdatedGeneratedIndex(template: Document): boolean {
  * outdatedGeneratedIndex) the narrow markup with their own title and, when
  * not already AUTO, the narrow content-height canvas; their collection
  * documents follow. Locked templates stay as they are. */
-function reformatGeneratedIndexes(
+async function reformatGeneratedIndexes(
 	deps: EngineDeps,
 	workspace: StructuredWorkspaceDefinition,
 	onlyCollectionId?: string,
-): void {
+): Promise<void> {
 	for (const [collectionId, collection] of Object.entries(
 		workspace.representationSchema.collections ?? {},
 	)) {
 		if (onlyCollectionId && collectionId !== onlyCollectionId) continue;
-		const template = deps.documents.resolveById(
+		const template = await deps.documents.resolveById(
 			collection.collectionTemplateDocumentId,
 		);
 		if (
@@ -3202,8 +3296,8 @@ function reformatGeneratedIndexes(
 				bg: template.canvas.bg,
 			};
 		page.html = structuredWorkspaceGeneratedIndexHtml(generated.title);
-		deps.documents.persist(template.name);
-		deps.bus.emit("document:loaded", { docName: template.name });
+		await deps.documents.persist(template.name);
+		await deps.bus.emit("document:loaded", { docName: template.name });
 		const document = findCollectionDocument(
 			deps.documents,
 			workspace.id,
@@ -3216,8 +3310,8 @@ function reformatGeneratedIndexes(
 			document.activePage,
 			Math.max(0, document.pages.length - 1),
 		);
-		deps.documents.persist(document.name);
-		deps.bus.emit("document:loaded", { docName: document.name });
+		await deps.documents.persist(document.name);
+		await deps.bus.emit("document:loaded", { docName: document.name });
 	}
 }
 
@@ -3236,16 +3330,17 @@ interface MaterializedRepresentation {
 }
 
 function templateReferences(deps: EngineDeps) {
-	const resolve = (id: string | undefined) =>
+	const resolve = async (id: string | undefined) =>
 		id === undefined
 			? null
-			: (deps.documents.resolveById(id) ??
+			: ((await deps.documents.resolveById(id)) ??
 				deps.documents.all().get(id) ??
 				null);
 	return {
-		live: (id: string | undefined) => (resolve(id) ? id : undefined),
-		generatedTemplate: (id: string | undefined) =>
-			resolve(id)?.meta.structuredWorkspaceGenerated === true,
+		live: async (id: string | undefined) =>
+			(await resolve(id)) ? id : undefined,
+		generatedTemplate: async (id: string | undefined) =>
+			(await resolve(id))?.meta.structuredWorkspaceGenerated === true,
 	};
 }
 
@@ -3253,7 +3348,7 @@ function templateReferences(deps: EngineDeps) {
 function templateWriter(deps: EngineDeps, workspaceName: string) {
 	const created: Document[] = [];
 	const preferredNames = new Map<string, string>();
-	const write = (
+	const write = async (
 		name: string,
 		html: string,
 		form?: JsonFormsTemplate,
@@ -3261,7 +3356,7 @@ function templateWriter(deps: EngineDeps, workspaceName: string) {
 		meta: Document["meta"] = { structuredWorkspaceGenerated: true },
 	) => {
 		const document = createDocument({
-			name: allocatedDocumentName(deps.documents, name),
+			name: await allocatedDocumentName(deps.documents, name),
 			category: `Structured Workspaces/${workspaceName}`,
 			canvas: structuredClone(canvas),
 			meta,
@@ -3271,7 +3366,7 @@ function templateWriter(deps: EngineDeps, workspaceName: string) {
 			],
 		});
 		deps.documents.all().set(document.name, document);
-		deps.documents.persist(document.name);
+		await deps.documents.persist(document.name);
 		created.push(document);
 		preferredNames.set(document.id, name);
 		return document.id;
@@ -3295,10 +3390,10 @@ interface BindingMaterialization {
 }
 
 /** One binding with its detail template and, when it has one, its card. */
-function materializeBinding(
+async function materializeBinding(
 	binding: StructuredWorkspaceBindingInput,
 	context: BindingMaterialization,
-): StructuredWorkspaceCollectionRepresentation["bindings"][string] {
+): Promise<StructuredWorkspaceCollectionRepresentation["bindings"][string]> {
 	const { dataSchema, collection, name, label, before, references, write } =
 		context;
 	const schemaPath = binding.schemaPath ?? before?.schemaPath ?? "";
@@ -3312,26 +3407,26 @@ function materializeBinding(
 	const detailForm = binding.detailForm ?? collection.detailForm;
 	const inlineDetail = detailHtml !== undefined || detailForm !== undefined;
 	const rebound = before !== undefined && schemaPath !== before.schemaPath;
-	const kept = (id: string | undefined) =>
-		rebound && references.generatedTemplate(id)
+	const kept = async (id: string | undefined) =>
+		rebound && (await references.generatedTemplate(id))
 			? undefined
-			: references.live(id);
+			: await references.live(id);
 	let detailId =
 		binding.detailTemplateDocumentId ??
-		(inlineDetail ? undefined : kept(before?.detailTemplateDocumentId));
+		(inlineDetail ? undefined : await kept(before?.detailTemplateDocumentId));
 	if (detailId === undefined) {
 		const form =
 			detailForm ??
 			(detailHtml === undefined ? generated.detailForm : undefined);
 		const html = detailHtml ?? generated.detailHtml;
-		detailId = write(`${label} — detail template`, html, form);
+		detailId = await write(`${label} — detail template`, html, form);
 	}
 	const compactHtml =
 		binding.compactTemplateHtml ?? collection.compactTemplateHtml;
 	let compactId =
 		binding.compactTemplateDocumentId ??
 		(compactHtml === undefined
-			? kept(before?.compactTemplateDocumentId)
+			? await kept(before?.compactTemplateDocumentId)
 			: undefined);
 	if (
 		compactId === undefined &&
@@ -3339,9 +3434,9 @@ function materializeBinding(
 			(binding.detailTemplateDocumentId === undefined &&
 				(!before ||
 					(before.compactTemplateDocumentId !== undefined &&
-						!kept(before.compactTemplateDocumentId)))))
+						!(await kept(before.compactTemplateDocumentId))))))
 	) {
-		compactId = write(
+		compactId = await write(
 			`${label} — card template`,
 			compactHtml ?? generated.compactHtml,
 		);
@@ -3363,10 +3458,10 @@ function materializeBinding(
  * Workspace category, generated from the binding schema when no HTML is
  * given. `preferredNames` holds the name each new document asked for.
  */
-function materializeRepresentation(
+async function materializeRepresentation(
 	deps: EngineDeps,
 	request: MaterializeRequest,
-): MaterializedRepresentation {
+): Promise<MaterializedRepresentation> {
 	const { workspaceName, dataSchema, input, current } = request;
 	const references = templateReferences(deps);
 	const { write, created, preferredNames } = templateWriter(
@@ -3404,7 +3499,7 @@ function materializeRepresentation(
 			const bindings: StructuredWorkspaceCollectionRepresentation["bindings"] =
 				{};
 			for (const [bindingId, binding] of Object.entries(bindingsInput)) {
-				bindings[bindingId] = materializeBinding(binding, {
+				bindings[bindingId] = await materializeBinding(binding, {
 					dataSchema,
 					collection,
 					name,
@@ -3428,16 +3523,16 @@ function materializeRepresentation(
 			const collectionTemplateId =
 				collectionTemplateDocumentId ??
 				(indexTemplateHtml === undefined
-					? references.live(previous?.collectionTemplateDocumentId)
+					? await references.live(previous?.collectionTemplateDocumentId)
 					: undefined) ??
 				(indexTemplateHtml === undefined
-					? write(
+					? await write(
 							`${label} — index template`,
 							generateStructuredWorkspaceTemplates(name, {}).indexHtml,
 							undefined,
 							structuredWorkspaceIndexCanvas,
 						)
-					: write(
+					: await write(
 							`${label} — index template`,
 							indexTemplateHtml,
 							undefined,
@@ -3453,7 +3548,7 @@ function materializeRepresentation(
 			};
 		}
 	} catch (error) {
-		discardDocuments(deps, created);
+		await discardDocuments(deps, created);
 		throw error;
 	}
 	return {
@@ -3480,16 +3575,19 @@ function bindingSchemaOrEmpty(
 	}
 }
 
-function discardDocuments(deps: EngineDeps, documents: Document[]): void {
-	for (const document of documents) deps.documents.delete(document.name);
+async function discardDocuments(
+	deps: EngineDeps,
+	documents: Document[],
+): Promise<void> {
+	for (const document of documents) await deps.documents.delete(document.name);
 }
 
 /** Delete the templates Maket wrote for this Workspace that its definition
  * no longer references. */
-function retireReplacedTemplates(
+async function retireReplacedTemplates(
 	deps: EngineDeps,
 	workspace: StructuredWorkspaceDefinition,
-): void {
+): Promise<void> {
 	const referenced = templateRoles(workspace);
 	for (const document of [...deps.documents.all().values()]) {
 		const owner = document.meta.structuredWorkspace;
@@ -3501,54 +3599,56 @@ function retireReplacedTemplates(
 			referenced.has(document.id)
 		)
 			continue;
-		deps.documents.delete(document.name, { allowStructuredWorkspace: true });
-		deps.bus.emit("document:deleted", { docName: document.name });
+		await deps.documents.delete(document.name, {
+			allowStructuredWorkspace: true,
+		});
+		await deps.bus.emit("document:deleted", { docName: document.name });
 	}
 }
 
 /** Give each template written for the call the name it asked for once the
  * template it replaces is gone. */
-function adoptPreferredNames(
+async function adoptPreferredNames(
 	deps: EngineDeps,
 	materialized: MaterializedRepresentation,
-): void {
+): Promise<void> {
 	for (const document of materialized.created) {
 		const preferred = materialized.preferredNames.get(document.id);
 		if (
 			!preferred ||
 			preferred === document.name ||
-			!documentNameFree(deps.documents, preferred, document)
+			!(await documentNameFree(deps.documents, preferred, document))
 		)
 			continue;
 		const oldName = document.name;
-		deps.documents.rename(oldName, preferred);
-		deps.bus.emit("document:renamed", { oldName, docName: preferred });
+		await deps.documents.rename(oldName, preferred);
+		await deps.bus.emit("document:renamed", { oldName, docName: preferred });
 	}
 }
 
-function announceCreatedTemplates(
+async function announceCreatedTemplates(
 	deps: EngineDeps,
 	documents: Document[],
-): void {
+): Promise<void> {
 	for (const document of documents)
-		deps.bus.emit("document:created", { docName: document.name });
+		await deps.bus.emit("document:created", { docName: document.name });
 }
 
-function definitionErrors(
+async function definitionErrors(
 	deps: EngineDeps,
 	workspace: StructuredWorkspaceDefinition,
 	next: string,
-): StructuredWorkspaceFinding[] {
-	return diagnoseWorkspace(deps, workspace, { items: false, next }).filter(
-		(finding) => finding.severity === "error",
-	);
+): Promise<StructuredWorkspaceFinding[]> {
+	return (
+		await diagnoseWorkspace(deps, workspace, { items: false, next })
+	).filter((finding) => finding.severity === "error");
 }
 
-function checkWorkspace(
+async function checkWorkspace(
 	deps: EngineDeps,
 	workspace: StructuredWorkspaceDefinition,
-): StructuredWorkspaceCheck {
-	const findings = diagnoseWorkspace(deps, workspace, {
+): Promise<StructuredWorkspaceCheck> {
+	const findings = await diagnoseWorkspace(deps, workspace, {
 		items: true,
 		next: `maket_structured_workspace action=update_definition workspace=${workspace.id} expected_workspace_revision=${workspace.revision} representation_schema=<corrected>`,
 	});
@@ -3563,11 +3663,11 @@ function checkWorkspace(
 
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
 // Workspace diagnosis: reads the definition, its template documents and its items, each owning its own rule.
-function diagnoseWorkspace(
+async function diagnoseWorkspace(
 	deps: EngineDeps,
 	workspace: StructuredWorkspaceDefinition,
 	options: { items: boolean; next: string },
-): StructuredWorkspaceFinding[] {
+): Promise<StructuredWorkspaceFinding[]> {
 	const { next } = options;
 	const findings: StructuredWorkspaceFinding[] =
 		diagnoseStructuredWorkspaceDefinition(
@@ -3580,7 +3680,7 @@ function diagnoseWorkspace(
 		const base = `representation_schema.collections.${collectionId}`;
 		const reference = { workspace, collectionId, next };
 		const index = collection.collectionTemplateDocumentId
-			? templateDocument(deps, reference, findings, {
+			? await templateDocument(deps, reference, findings, {
 					path: `${base}.collectionTemplateDocumentId`,
 					id: collection.collectionTemplateDocumentId,
 				})
@@ -3591,13 +3691,13 @@ function diagnoseWorkspace(
 		)) {
 			const path = `${base}.bindings.${bindingId}`;
 			const detail = binding.detailTemplateDocumentId
-				? templateDocument(deps, reference, findings, {
+				? await templateDocument(deps, reference, findings, {
 						path: `${path}.detailTemplateDocumentId`,
 						id: binding.detailTemplateDocumentId,
 					})
 				: null;
 			const compact = binding.compactTemplateDocumentId
-				? templateDocument(deps, reference, findings, {
+				? await templateDocument(deps, reference, findings, {
 						path: `${path}.compactTemplateDocumentId`,
 						id: binding.compactTemplateDocumentId,
 					})
@@ -3693,8 +3793,8 @@ function diagnoseWorkspace(
 				});
 		}
 	}
-	if (options.items) findings.push(...itemFindings(deps, workspace));
-	const integrity = workspaceIntegrity(deps, workspace);
+	if (options.items) findings.push(...(await itemFindings(deps, workspace)));
+	const integrity = await workspaceIntegrity(deps, workspace);
 	if (
 		integrity.status === "incomplete" &&
 		!findings.some((finding) => finding.severity === "error")
@@ -3732,16 +3832,16 @@ interface FindingReference {
 }
 
 /** The template document a reference names, or null with a finding. */
-function templateDocument(
+async function templateDocument(
 	deps: EngineDeps,
 	reference: FindingReference,
 	findings: StructuredWorkspaceFinding[],
 	target: { path: string; id: string },
-): Document | null {
+): Promise<Document | null> {
 	const { workspace, collectionId, next } = reference;
 	const field = target.path.slice(target.path.lastIndexOf(".") + 1);
 	const document =
-		deps.documents.resolveById(target.id) ??
+		(await deps.documents.resolveById(target.id)) ??
 		deps.documents.all().get(target.id) ??
 		null;
 	if (!document) {
@@ -3975,10 +4075,10 @@ function errorMessage(error: unknown): string {
 
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
 // Item diagnosis: reads the items by batches through their source, and the item documents that exist.
-function itemFindings(
+async function itemFindings(
 	deps: EngineDeps,
 	workspace: StructuredWorkspaceDefinition,
-): StructuredWorkspaceFinding[] {
+): Promise<StructuredWorkspaceFinding[]> {
 	const findings: StructuredWorkspaceFinding[] = [];
 	const ref = workspace.id;
 	const [firstCollectionId, firstCollection] =
@@ -3996,16 +4096,17 @@ function itemFindings(
 			next: `maket_structured_workspace action=add_item workspace=${ref} collection=${firstCollectionId ?? "<collection>"} binding=${Object.keys(firstCollection?.bindings ?? {})[0] ?? "<binding>"} document_name=<name> data=<json>`,
 		});
 	const conflicts = new Map(
-		deps.store
-			.loadStructuredWorkspaceItemNameConflicts(workspace.id)
-			.map((conflict) => [conflict.item.id, conflict.holder]),
+		(
+			await deps.store.loadStructuredWorkspaceItemNameConflicts(workspace.id)
+		).map((conflict) => [conflict.item.id, conflict.holder]),
 	);
-	const source = deps.itemSources.sourceFor(workspace.id);
+	const source = await deps.itemSources.sourceFor(workspace.id);
 	for (const [collectionId, collection] of Object.entries(
 		workspace.representationSchema.collections ?? {},
 	)) {
 		if (workspace.dataSource?.kind === "http") {
-			const items = deps.itemWindows.current(workspace.id, collectionId).items;
+			const items = (await deps.itemWindows.current(workspace.id, collectionId))
+				.items;
 			for (const item of items)
 				findings.push(
 					...recordFindings(
@@ -4017,7 +4118,7 @@ function itemFindings(
 			continue;
 		}
 		if ((workspace.itemCounts[collectionId] ?? 0) === 0) continue;
-		forEachSourceBatch(source, collectionId, (items) => {
+		await forEachSourceBatch(source, collectionId, (items) => {
 			for (const item of items)
 				findings.push(
 					...recordFindings(
@@ -4030,7 +4131,7 @@ function itemFindings(
 		});
 	}
 	const unsynced = new Set<string>();
-	for (const item of deps.store.loadOpenedStructuredWorkspaceItems(
+	for (const item of await deps.store.loadOpenedStructuredWorkspaceItems(
 		workspace.id,
 	)) {
 		if (item.owner.itemId !== item.id)
@@ -4048,9 +4149,9 @@ function itemFindings(
 				item.bindingId
 			];
 		const template = binding
-			? deps.documents.resolveById(binding.detailTemplateDocumentId)
+			? await deps.documents.resolveById(binding.detailTemplateDocumentId)
 			: null;
-		const document = itemDocument(deps.documents, item);
+		const document = await itemDocument(deps.documents, item);
 		if (document && template && !pagesInSync(template, document.pages))
 			unsynced.add(item.collectionId);
 	}
@@ -4062,7 +4163,7 @@ function itemFindings(
 			workspace.id,
 			collectionId,
 		);
-		const template = deps.documents.resolveById(
+		const template = await deps.documents.resolveById(
 			collection.collectionTemplateDocumentId,
 		);
 		if (document && template && !pagesInSync(template, document.pages))
@@ -4179,29 +4280,33 @@ function pagesInSync(template: Document, pages: Page[]): boolean {
 	});
 }
 
-function getWorkspaceItem(
+async function getWorkspaceItem(
 	deps: EngineDeps,
 	workspaceId: string,
 	itemId: string,
-): StructuredWorkspaceItemView | null {
-	const workspace = loadedWorkspace(deps.store, workspaceId);
+): Promise<StructuredWorkspaceItemView | null> {
+	const workspace = await loadedWorkspace(deps.store, workspaceId);
 	if (workspace?.dataSource?.kind === "http") {
-		const source = deps.itemSources.sourceFor(workspaceId);
+		const source = await deps.itemSources.sourceFor(workspaceId);
 		const item = source.reference?.(itemId);
 		return item
-			? presentItem(deps, source, {
+			? await presentItem(deps, source, {
 					...item,
 					documentId: itemDocumentId(workspaceId, itemId),
 				})
 			: null;
 	}
-	const row = loadedWorkspace(deps.store, workspaceId)
-		? deps.store.loadStructuredWorkspaceItem(workspaceId, itemId)
+	const row = (await loadedWorkspace(deps.store, workspaceId))
+		? await deps.store.loadStructuredWorkspaceItem(workspaceId, itemId)
 		: null;
 	if (!row) return null;
 	const item = itemReference(row);
 	try {
-		return presentItem(deps, deps.itemSources.sourceFor(workspaceId), item);
+		return await presentItem(
+			deps,
+			await deps.itemSources.sourceFor(workspaceId),
+			item,
+		);
 	} catch {
 		return null;
 	}

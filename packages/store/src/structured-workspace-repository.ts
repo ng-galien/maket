@@ -56,54 +56,59 @@ export type StructuredWorkspaceItemWrite =
 export interface StructuredWorkspaceRepository {
 	createStructuredWorkspace(
 		workspace: NewStructuredWorkspace,
-	): StructuredWorkspaceDefinition;
+	): Promise<StructuredWorkspaceDefinition>;
 	/** The definition with its item count per collection; no item row. */
-	loadStructuredWorkspace(name: string): StructuredWorkspaceDefinition | null;
-	loadAllStructuredWorkspaces(): StructuredWorkspaceDefinition[];
+	loadStructuredWorkspace(
+		name: string,
+	): Promise<StructuredWorkspaceDefinition | null>;
+	loadAllStructuredWorkspaces(): Promise<StructuredWorkspaceDefinition[]>;
 	/** The items of a workspace whose document exists. */
 	loadOpenedStructuredWorkspaceItems(
 		workspaceId: string,
-	): OpenedStructuredWorkspaceItem[];
+	): Promise<OpenedStructuredWorkspaceItem[]>;
 	/** The items of a workspace whose document name another document bears. */
 	loadStructuredWorkspaceItemNameConflicts(
 		workspaceId: string,
-	): StructuredWorkspaceItemNameConflict[];
+	): Promise<StructuredWorkspaceItemNameConflict[]>;
 	/** The name of a locked document the workspace owns, or null. */
-	loadLockedStructuredWorkspaceDocument(workspaceId: string): string | null;
+	loadLockedStructuredWorkspaceDocument(
+		workspaceId: string,
+	): Promise<string | null>;
 	/** One item row of a workspace with its data, or null when the workspace
 	 * has no such item. */
 	loadStructuredWorkspaceItem(
 		workspaceId: string,
 		itemId: string,
-	): StoredStructuredWorkspaceItem | null;
+	): Promise<StoredStructuredWorkspaceItem | null>;
 	/** One batch of the items of a collection matching `query`, in index
 	 * order after `query.after`, with the total and the group counts. */
 	loadStructuredWorkspaceItemBatch(
 		query: StoredItemQuery,
-	): StoredItemQueryResult;
+	): Promise<StoredItemQueryResult>;
 	/** The item whose document bears `documentName`, in any workspace. */
-	loadStructuredWorkspaceItemByDocumentName(
-		documentName: string,
-	): { workspaceId: string; item: StoredStructuredWorkspaceItem } | null;
+	loadStructuredWorkspaceItemByDocumentName(documentName: string): Promise<{
+		workspaceId: string;
+		item: StoredStructuredWorkspaceItem;
+	} | null>;
 	renameStructuredWorkspace(
 		workspaceId: string,
 		newName: string,
 		expectedRevision: number,
 		documentRenames: Array<{ id: string; newName: string }>,
-	): {
+	): Promise<{
 		workspace: StructuredWorkspaceDefinition;
 		renamedDocuments: Array<{ id: string; oldName: string; newName: string }>;
-	};
+	}>;
 	deleteStructuredWorkspaceCascade(
 		workspaceId: string,
-	): Array<{ id: string; name: string }>;
+	): Promise<Array<{ id: string; name: string }>>;
 	updateStructuredWorkspace(
 		name: string,
 		expectedRevision: number,
 		dataSchema: StructuredWorkspaceDataSchema,
 		representationSchema: StructuredWorkspaceRepresentationSchema,
 		dataSource?: StructuredWorkspaceDataSource,
-	): StructuredWorkspaceDefinition;
+	): Promise<StructuredWorkspaceDefinition>;
 	/** Insert an item last in its collection under the next value of the
 	 * collection's sequence counter, at revision 1 unless given. A sequence is
 	 * never given twice, even after deletes, so a cursor keyed on it stays
@@ -111,19 +116,19 @@ export interface StructuredWorkspaceRepository {
 	addStructuredWorkspaceItem(
 		workspaceId: string,
 		item: NewStructuredWorkspaceItem,
-	): StoredStructuredWorkspaceItem;
+	): Promise<StoredStructuredWorkspaceItem>;
 	/** Replace an item's data when its revision is `expectedRevision`. */
 	putStructuredWorkspaceItem(
 		workspaceId: string,
 		itemId: string,
 		expectedRevision: number,
 		data: Record<string, unknown>,
-	): StructuredWorkspaceItemWrite;
+	): Promise<StructuredWorkspaceItemWrite>;
 	/** Delete an item, only at `expectedRevision` when given, leaving the
 	 * other sequences as they are; false when no row matched. */
 	deleteStructuredWorkspaceItem(
 		workspaceId: string,
 		itemId: string,
 		expectedRevision?: number,
-	): boolean;
+	): Promise<boolean>;
 }

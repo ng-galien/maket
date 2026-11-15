@@ -110,7 +110,7 @@ describe("page flow — lists longer than their page, laid out in Chromium", () 
 	it("continues a state list onto generated pages and the rendered check finds no overflow", async () => {
 		const { store, bus, documents, documentStates, pageFlow, layout, flowed } =
 			services();
-		store.saveDoc(
+		await store.saveDoc(
 			createDocument({
 				name: "decisions",
 				canvas,
@@ -128,8 +128,8 @@ describe("page flow — lists longer than their page, laid out in Chromium", () 
 				],
 			}),
 		);
-		documents.loadAll();
-		documentStates.initialize("decisions", ITEMS_SCHEMA, {
+		await documents.loadAll();
+		await documentStates.initialize("decisions", ITEMS_SCHEMA, {
 			items: Array.from({ length: 12 }, (_, index) => ({
 				label: `Decision ${index + 1}`,
 			})),
@@ -150,7 +150,7 @@ describe("page flow — lists longer than their page, laid out in Chromium", () 
 		const doc = documents.resolve("decisions");
 		if (!doc) throw new Error("Expected the decisions document");
 		try {
-			expect(documentRenderer.render(doc).pages).toHaveLength(2);
+			expect((await documentRenderer.render(doc)).pages).toHaveLength(2);
 
 			const rendered = await documentRenderer.renderSettled(doc);
 
@@ -178,7 +178,7 @@ describe("page flow — lists longer than their page, laid out in Chromium", () 
 			);
 			expect(rendered.pages[3]?.html).toContain('href="#page=1"');
 			expect(rendered.pages[3]?.html).toContain('href="#page=4"');
-			expect(stateRenderer.renderPages(doc, ["/items/0"])).toMatchObject({
+			expect(await stateRenderer.renderPages(doc, ["/items/0"])).toMatchObject({
 				flowed: true,
 				pages: [{ index: 0 }, { index: 1 }, { index: 2 }, { index: 3 }],
 			});
@@ -189,7 +189,11 @@ describe("page flow — lists longer than their page, laid out in Chromium", () 
 				layout,
 				assets: createAssetsService({ assetsDir: "/nonexistent" }),
 				documentRenderer,
-				collectionCursors: createCollectionCursors({ bus, documents, store }),
+				collectionCursors: createCollectionCursors({
+					bus,
+					documents,
+					store,
+				}),
 			});
 			const result = await tool.handler(
 				{ action: "check", doc: "decisions", page: 1 },
@@ -204,7 +208,7 @@ describe("page flow — lists longer than their page, laid out in Chromium", () 
 			expect(report).toContain("✓");
 			expect(report).not.toContain("⛔");
 		} finally {
-			store.close();
+			await store.close();
 		}
 	}, 60_000);
 
@@ -242,7 +246,7 @@ describe("page flow — lists longer than their page, laid out in Chromium", () 
 		});
 		for (const document of [detail, compact, board]) {
 			documents.all().set(document.name, document);
-			documents.persist(document.name);
+			await documents.persist(document.name);
 		}
 		const workspaces = structuredWorkspacesWithSources({
 			store,
@@ -251,7 +255,7 @@ describe("page flow — lists longer than their page, laid out in Chromium", () 
 			bus,
 			pageFlow,
 		});
-		const workspace = workspaces.create({
+		const workspace = await workspaces.create({
 			name: "Portfolio",
 			dataSchema: {
 				type: "object",
@@ -287,9 +291,12 @@ describe("page flow — lists longer than their page, laid out in Chromium", () 
 			});
 		}
 		try {
-			workspaces.renderCollection(workspace.id, "projects");
+			await workspaces.renderCollection(workspace.id, "projects");
 			await pageFlow.settle();
-			const rendered = workspaces.renderCollection(workspace.id, "projects");
+			const rendered = await workspaces.renderCollection(
+				workspace.id,
+				"projects",
+			);
 
 			expect(rendered.pages.map((page) => page.name)).toEqual([
 				"Index",
@@ -320,13 +327,13 @@ describe("page flow — lists longer than their page, laid out in Chromium", () 
 				expect(measured.status).toBe("ok");
 			}
 		} finally {
-			store.close();
+			await store.close();
 		}
 	}, 60_000);
 
 	it("puts an item taller than its page alone on its page and continues with the rest", async () => {
 		const { store, bus, documents, documentStates, pageFlow } = services();
-		store.saveDoc(
+		await store.saveDoc(
 			createDocument({
 				name: "tall",
 				canvas,
@@ -339,9 +346,9 @@ describe("page flow — lists longer than their page, laid out in Chromium", () 
 				],
 			}),
 		);
-		documents.loadAll();
+		await documents.loadAll();
 		const heights = [50, 150, 20, 20, 20, 20];
-		documentStates.initialize(
+		await documentStates.initialize(
 			"tall",
 			{
 				type: "object",
@@ -387,7 +394,7 @@ describe("page flow — lists longer than their page, laid out in Chromium", () 
 				{ sourcePageId: doc.pages[0]?.id, index: 2, count: 3 },
 			]);
 		} finally {
-			store.close();
+			await store.close();
 		}
 	}, 60_000);
 
@@ -424,7 +431,7 @@ describe("page flow — lists longer than their page, laid out in Chromium", () 
 		});
 		for (const document of [detail, compact, board]) {
 			documents.all().set(document.name, document);
-			documents.persist(document.name);
+			await documents.persist(document.name);
 		}
 		const workspaces = structuredWorkspacesWithSources({
 			store,
@@ -433,7 +440,7 @@ describe("page flow — lists longer than their page, laid out in Chromium", () 
 			bus,
 			pageFlow,
 		});
-		const workspace = workspaces.create({
+		const workspace = await workspaces.create({
 			name: "Tall cards",
 			dataSchema: {
 				type: "object",
@@ -473,9 +480,9 @@ describe("page flow — lists longer than their page, laid out in Chromium", () 
 			});
 		}
 		try {
-			workspaces.renderCollection(workspace.id, "cards");
+			await workspaces.renderCollection(workspace.id, "cards");
 			await pageFlow.settle();
-			const rendered = workspaces.renderCollection(workspace.id, "cards");
+			const rendered = await workspaces.renderCollection(workspace.id, "cards");
 
 			expect(
 				rendered.pages.map((page) => {
@@ -490,7 +497,7 @@ describe("page flow — lists longer than their page, laid out in Chromium", () 
 				}),
 			).toEqual([["Card 1"], ["Card 2"], ["Card 3", "Card 4"]]);
 		} finally {
-			store.close();
+			await store.close();
 		}
 	}, 60_000);
 });

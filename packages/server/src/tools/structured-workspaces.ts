@@ -263,38 +263,38 @@ function refusalNext(
 	return calls;
 }
 
-function dispatch(args: Args, deps: StructuredWorkspacesToolDeps) {
+async function dispatch(args: Args, deps: StructuredWorkspacesToolDeps) {
 	const workspaces = deps.structuredWorkspaces;
-	if (args.action === "list") return runList(workspaces);
+	if (args.action === "list") return await runList(workspaces);
 	if (args.action === "view") return runView(args, deps);
-	if (args.action === "check") return runCheck(args, workspaces);
-	if (args.action === "create") return runCreate(args, workspaces);
+	if (args.action === "check") return await runCheck(args, workspaces);
+	if (args.action === "create") return await runCreate(args, workspaces);
 	if (args.action === "update_definition")
-		return runUpdateDefinition(args, workspaces);
+		return await runUpdateDefinition(args, workspaces);
 	if (args.action === "add_item") return runAddItem(args, workspaces);
 	if (args.action === "update_item") return runUpdateItem(args, workspaces);
 	if (args.action === "delete_item") return runDeleteItem(args, workspaces);
-	if (args.action === "rename") return runRename(args, workspaces);
-	if (args.action === "delete") return runDelete(args, workspaces);
-	return runSyncTemplate(args, workspaces);
+	if (args.action === "rename") return await runRename(args, workspaces);
+	if (args.action === "delete") return await runDelete(args, workspaces);
+	return await runSyncTemplate(args, workspaces);
 }
 
-function runCheck(args: Args, workspaces: StructuredWorkspaces) {
-	return json(workspaces.check(required(args.workspace, "workspace")), {
+async function runCheck(args: Args, workspaces: StructuredWorkspaces) {
+	return json(await workspaces.check(required(args.workspace, "workspace")), {
 		indent: 2,
 	});
 }
 
 /** What the agent must read after a definition change: the verdict, the
  * template documents Maket owns, and the errors when incomplete. */
-function definitionReport(
+async function definitionReport(
 	headline: string,
 	workspaces: StructuredWorkspaces,
 	workspace: Pick<StructuredWorkspaceDefinition, "id" | "name">,
 	defaulted: readonly string[] = [],
 ) {
-	const view = workspaces.get(workspace.id);
-	const check = workspaces.check(workspace.id);
+	const view = await workspaces.get(workspace.id);
+	const check = await workspaces.check(workspace.id);
 	const errors = check.findings.filter(
 		(finding) => finding.severity === "error",
 	);
@@ -353,9 +353,12 @@ function undeclaredIdentities(
 	);
 }
 
-function runUpdateDefinition(args: Args, workspaces: StructuredWorkspaces) {
-	const before = workspaces.get(required(args.workspace, "workspace"));
-	const workspace = workspaces.updateDefinition({
+async function runUpdateDefinition(
+	args: Args,
+	workspaces: StructuredWorkspaces,
+) {
+	const before = await workspaces.get(required(args.workspace, "workspace"));
+	const workspace = await workspaces.updateDefinition({
 		workspace: required(args.workspace, "workspace"),
 		expectedRevision: requiredValue(
 			args.expected_workspace_revision,
@@ -368,7 +371,7 @@ function runUpdateDefinition(args: Args, workspaces: StructuredWorkspaces) {
 			| undefined,
 		allowIncomplete: args.allow_incomplete,
 	});
-	return definitionReport(
+	return await definitionReport(
 		`Structured Workspace "${workspace.name}" updated to revision ${workspace.revision}.`,
 		workspaces,
 		workspace,
@@ -376,8 +379,8 @@ function runUpdateDefinition(args: Args, workspaces: StructuredWorkspaces) {
 	);
 }
 
-function runList(workspaces: StructuredWorkspaces) {
-	const list = workspaces.list();
+async function runList(workspaces: StructuredWorkspaces) {
+	const list = await workspaces.list();
 	if (list.length === 0)
 		return text("No Structured Workspaces.", {
 			next: [
@@ -385,24 +388,24 @@ function runList(workspaces: StructuredWorkspaces) {
 				LEARN_CALL,
 			],
 		});
-	return text(
-		list
-			.map((workspace) => {
-				const verdict = workspaces.check(workspace.id).verdict;
-				const items = Object.values(workspace.itemCounts).reduce(
-					(sum, count) => sum + count,
-					0,
-				);
-				return `- [${verdict === "ready" ? "ready" : "incomplete"}] ${workspace.name} (${workspace.id}): ${workspace.dataSource?.kind === "http" ? "HTTP source" : `${items} item(s)`}, revision ${workspace.revision}`;
-			})
-			.join("\n"),
-	);
+	const lines: string[] = [];
+	for (const workspace of list) {
+		const verdict = (await workspaces.check(workspace.id)).verdict;
+		const items = Object.values(workspace.itemCounts).reduce(
+			(sum, count) => sum + count,
+			0,
+		);
+		lines.push(
+			`- [${verdict === "ready" ? "ready" : "incomplete"}] ${workspace.name} (${workspace.id}): ${workspace.dataSource?.kind === "http" ? "HTTP source" : `${items} item(s)`}, revision ${workspace.revision}`,
+		);
+	}
+	return text(lines.join("\n"));
 }
 
 async function runView(args: Args, deps: StructuredWorkspacesToolDeps) {
 	const workspaces = deps.structuredWorkspaces;
 	const name = required(args.workspace, "workspace");
-	const workspace = workspaces.get(name);
+	const workspace = await workspaces.get(name);
 	if (!workspace)
 		throw itemSourceError(
 			"unknown_workspace",
@@ -410,7 +413,7 @@ async function runView(args: Args, deps: StructuredWorkspacesToolDeps) {
 		);
 	const call = `maket_structured_workspace action=check workspace=${workspace.id}`;
 	const window = await viewWindow(args, deps.itemWindows, workspace);
-	const check = workspaces.check(workspace.id);
+	const check = await workspaces.check(workspace.id);
 	const index = workspace.collectionDocuments.find(
 		(document) => document.collectionId === window?.collection,
 	);
@@ -475,12 +478,12 @@ async function viewWindow(
 	const page =
 		args.cursor !== undefined ||
 		(Object.keys(query).length === 0 && workspace.dataSource?.kind !== "http")
-			? itemWindows.page(workspace.id, collectionId, {
+			? await itemWindows.page(workspace.id, collectionId, {
 					...query,
 					...(args.cursor === undefined ? {} : { cursor: args.cursor }),
 				})
-			: (() => {
-					const { window } = itemWindows.query(
+			: await (async () => {
+					const { window } = await itemWindows.query(
 						workspace.id,
 						collectionId,
 						query,
@@ -551,9 +554,9 @@ function viewItem(item: StructuredCollectionWindowItem, remote = false) {
 	};
 }
 
-function runCreate(args: Args, workspaces: StructuredWorkspaces) {
+async function runCreate(args: Args, workspaces: StructuredWorkspaces) {
 	const name = required(args.workspace, "workspace");
-	const workspace = workspaces.create({
+	const workspace = await workspaces.create({
 		name,
 		description: args.description,
 		dataSource: args.data_source,
@@ -563,7 +566,7 @@ function runCreate(args: Args, workspaces: StructuredWorkspaces) {
 			| undefined,
 		allowIncomplete: args.allow_incomplete,
 	});
-	return definitionReport(
+	return await definitionReport(
 		`Structured Workspace "${workspace.name}" created (id ${workspace.id}).`,
 		workspaces,
 		workspace,
@@ -571,8 +574,8 @@ function runCreate(args: Args, workspaces: StructuredWorkspaces) {
 	);
 }
 
-function runRename(args: Args, workspaces: StructuredWorkspaces) {
-	const updated = workspaces.rename(
+async function runRename(args: Args, workspaces: StructuredWorkspaces) {
+	const updated = await workspaces.rename(
 		required(args.workspace, "workspace"),
 		required(args.new_name, "new_name"),
 		requiredValue(
@@ -585,9 +588,9 @@ function runRename(args: Args, workspaces: StructuredWorkspaces) {
 	);
 }
 
-function runDelete(args: Args, workspaces: StructuredWorkspaces) {
+async function runDelete(args: Args, workspaces: StructuredWorkspaces) {
 	const workspace = required(args.workspace, "workspace");
-	const deletedDocuments = workspaces.delete(workspace);
+	const deletedDocuments = await workspaces.delete(workspace);
 	return text(
 		`Workspace "${workspace}" deleted with ${deletedDocuments.length} owned document(s).`,
 	);
@@ -633,9 +636,9 @@ async function runDeleteItem(args: Args, workspaces: StructuredWorkspaces) {
 	return text(`Item "${item}" was deleted from its source.`);
 }
 
-function runSyncTemplate(args: Args, workspaces: StructuredWorkspaces) {
+async function runSyncTemplate(args: Args, workspaces: StructuredWorkspaces) {
 	const workspace = required(args.workspace, "workspace");
-	const updated = workspaces.syncTemplates(
+	const updated = await workspaces.syncTemplates(
 		workspace,
 		args.collection,
 		args.binding,

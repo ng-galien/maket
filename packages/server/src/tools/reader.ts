@@ -96,7 +96,7 @@ export function createMaketReaderTool(deps: ReaderDeps): ToolHandler {
 		},
 		handler: async (rawArgs) => {
 			const args = MaketReaderSchema.parse(rawArgs);
-			const document = deps.documents.resolveOrLoad(args.doc);
+			const document = await deps.documents.resolveOrLoad(args.doc);
 			if (!document) return text(`Document "${args.doc}" not found`, true);
 			if (args.action === "write") return writeAnswer(document, args, deps);
 			return readAnswer(document, args, deps);
@@ -122,7 +122,7 @@ async function readAnswer(
 	return pageAnswer(
 		document,
 		page,
-		{ html, charteCss, state: stateOf(document, deps) },
+		{ html, charteCss, state: await stateOf(document, deps) },
 		deps,
 	);
 }
@@ -138,14 +138,16 @@ async function renderedPage(
 		deps.documentRenderer,
 		document,
 		{
-			collection: cursorRenderOptions(document, (name, index) =>
-				deps.collectionCursors.resolve(name, index),
+			collection: await cursorRenderOptions(
+				document,
+				async (name, index) =>
+					await deps.collectionCursors.resolve(name, index),
 			),
 		},
 	);
 	return {
 		html: stripActiveHtml(rendered.pages[page - 1]?.html ?? ""),
-		charteCss: deps.documents.charteCss(rendered),
+		charteCss: await deps.documents.charteCss(rendered),
 	};
 }
 
@@ -222,9 +224,12 @@ async function imageAnswer(
  * schema, data and revision, without the page templates. */
 type ReaderState = Omit<DocumentStateClientView, "templates">;
 
-function stateOf(document: Document, deps: ReaderDeps): ReaderState | null {
+async function stateOf(
+	document: Document,
+	deps: ReaderDeps,
+): Promise<ReaderState | null> {
 	if (document.dataModel !== "state") return null;
-	const view = deps.documentRenderer.stateView(document);
+	const view = await deps.documentRenderer.stateView(document);
 	if (!view) return null;
 	const { templates: _templates, ...state } = view;
 	return state;
@@ -258,7 +263,7 @@ async function writeAnswer(
 			{
 				ok: true,
 				revision: revision.revision,
-				state: stateOf(document, deps),
+				state: await stateOf(document, deps),
 			},
 			{
 				text: `Wrote ${args.path} of "${document.name}": revision ${revision.revision}.`,
@@ -272,7 +277,7 @@ async function writeAnswer(
 				ok: false,
 				reason: stale ? "stale" : "refused",
 				message: error instanceof Error ? error.message : String(error),
-				state: stateOf(document, deps),
+				state: await stateOf(document, deps),
 			},
 			{
 				isError: true,

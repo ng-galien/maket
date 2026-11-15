@@ -103,15 +103,15 @@ export function createMaketImageTool(deps: AssetsDeps): ToolHandler {
 			const args = MaketImageSchema.parse(rawArgs);
 			switch (args.action) {
 				case "list":
-					return runList(args, store, assets);
+					return await runList(args, store, assets);
 				case "view":
 					return await runView(args, store, assets);
 				case "meta":
-					return runMeta(args, store, bus, assets);
+					return await runMeta(args, store, bus, assets);
 				case "import":
 					return runImport(args, store, bus, assets);
 				case "delete":
-					return runDelete(args, store, bus, assets);
+					return await runDelete(args, store, bus, assets);
 			}
 		},
 	};
@@ -121,14 +121,14 @@ type Args = z.infer<typeof MaketImageSchema>;
 
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
 // MCP tool action `runList`: edge adapter over services/store/bus, not domain ownership.
-function runList(
+async function runList(
 	args: Args,
 	store: Store,
 	assets: AssetsService,
-): CallToolResult {
+): Promise<CallToolResult> {
 	const files = assets.listFilenames();
 	if (!files.length) return text("No images");
-	const rows = store.loadAllAssets();
+	const rows = await store.loadAllAssets();
 	const entries = files.map((f) => {
 		const meta = rows.find((a: AssetRow) => a.filename === f);
 		return { file: f, meta, category: meta?.category || "uncategorized" };
@@ -197,7 +197,7 @@ async function runView(
 	}
 	const r = assets.readBase64(args.filename, true);
 	if (!r) return text(`Asset not readable: ${args.filename}`, true);
-	const entry = store.loadAsset(args.filename);
+	const entry = await store.loadAsset(args.filename);
 	const lines: string[] = [`File: ${args.filename}`];
 	if (entry) {
 		if (entry.title) lines.push(`Title: ${entry.title}`);
@@ -230,12 +230,12 @@ async function runView(
 
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
 // MCP tool action `runMeta`: edge adapter over services/store/bus, not domain ownership.
-function runMeta(
+async function runMeta(
 	args: Args,
 	store: Store,
 	bus: Bus,
 	assets: AssetsService,
-): CallToolResult {
+): Promise<CallToolResult> {
 	if (!args.filename) return text("filename is required for action=meta", true);
 	if (!assets.exists(args.filename))
 		return text(`Asset not found: ${args.filename}`, true);
@@ -248,7 +248,7 @@ function runMeta(
 	);
 	if (!check.valid) return text(check.reason || "Invalid token", true);
 
-	store.saveAsset({
+	await store.saveAsset({
 		filename: args.filename,
 		title: args.title,
 		description: args.description,
@@ -265,7 +265,7 @@ function runMeta(
 		"credit",
 		"orientation",
 	].filter((k) => (args as Record<string, unknown>)[k] !== undefined);
-	bus.emit("assets:changed", {});
+	await bus.emit("assets:changed", {});
 	return text(`${args.filename} — metadata updated (${fields.join(", ")})`);
 }
 
@@ -328,7 +328,7 @@ async function runImport(
 	const dims = optimized || assets.getDimensions(filename);
 	const dimInfo = dims ? ` (${dims.w}×${dims.h})` : "";
 
-	store.saveAsset({
+	await store.saveAsset({
 		filename,
 		title: args.title,
 		description: args.description,
@@ -348,25 +348,25 @@ async function runImport(
 	]
 		.filter(Boolean)
 		.join(", ");
-	bus.emit("assets:changed", {});
+	await bus.emit("assets:changed", {});
 	return text(
 		`${filename}${dimInfo} — ${mode}${metaInfo ? ` · ${metaInfo}` : ""}`,
 	);
 }
 
-function runDelete(
+async function runDelete(
 	args: Args,
 	store: Store,
 	bus: Bus,
 	assets: AssetsService,
-): CallToolResult {
+): Promise<CallToolResult> {
 	if (!args.filename)
 		return text("filename is required for action=delete", true);
 	if (!assets.exists(args.filename))
 		return text(`Asset not found: ${args.filename}`, true);
 	assets.remove(args.filename);
-	store.deleteAsset(args.filename);
-	bus.emit("assets:changed", {});
+	await store.deleteAsset(args.filename);
+	await bus.emit("assets:changed", {});
 	return text(`Deleted asset "${args.filename}" (file + thumbnail + metadata)`);
 }
 

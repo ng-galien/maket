@@ -282,12 +282,12 @@ function formatViolations(
 	return lines.join("\n");
 }
 
-function resolveDocPage(
+async function resolveDocPage(
 	documents: Documents,
 	docName: string,
 	page1based: number,
-): { doc: Document; page: Page; pageIdx: number } | string {
-	const doc = documents.resolveOrLoad(docName);
+): Promise<{ doc: Document; page: Page; pageIdx: number } | string> {
+	const doc = await documents.resolveOrLoad(docName);
 	if (!doc) return `Document "${docName}" not found`;
 	const pageIdx = page1based - 1;
 	const page = doc.pages[pageIdx];
@@ -613,7 +613,8 @@ async function measuredPages(
 			);
 		}
 		if (doc.dataModel === "state") {
-			const revision = rendering.documentRenderer.stateView(doc)?.revision;
+			const revision = (await rendering.documentRenderer.stateView(doc))
+				?.revision;
 			return flowedMeasuredPages(
 				page,
 				await rendering.documentRenderer.renderSettled(doc),
@@ -622,7 +623,7 @@ async function measuredPages(
 		}
 		const collection = page.collection?.name;
 		if (!collection) return [authored];
-		return [collectionMeasuredPage(doc, page, collection, rendering)];
+		return [await collectionMeasuredPage(doc, page, collection, rendering)];
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
 		return [
@@ -694,14 +695,16 @@ async function measureLayout(
 	};
 }
 
-function collectionMeasuredPage(
+async function collectionMeasuredPage(
 	doc: Document,
 	page: Page,
 	collection: string,
 	rendering: PageRendering,
-): MeasuredPage {
-	const options = cursorRenderOptions(doc, (docName, pageIndex) =>
-		rendering.collectionCursors.resolve(docName, pageIndex),
+): Promise<MeasuredPage> {
+	const options = await cursorRenderOptions(
+		doc,
+		async (docName, pageIndex) =>
+			await rendering.collectionCursors.resolve(docName, pageIndex),
 	);
 	const cursor = options.pages?.[page.id];
 	options.pages = {
@@ -709,15 +712,15 @@ function collectionMeasuredPage(
 		[page.id]: cursor?.mode === "rendered" ? cursor : { mode: "all" },
 	};
 	const prefix = `${page.id}:${collection}:`;
-	const renderPage = (source: Document) =>
-		rendering.documentRenderer
-			.render(source, { collection: options })
-			.pages.find((candidate) => candidate.id.startsWith(prefix));
+	const renderPage = async (source: Document) =>
+		(
+			await rendering.documentRenderer.render(source, { collection: options })
+		).pages.find((candidate) => candidate.id.startsWith(prefix));
 	let rendered: Page | undefined;
 	try {
-		rendered = renderPage(doc);
+		rendered = await renderPage(doc);
 	} catch {
-		rendered = renderPage(withOnlyCollectionPage(doc, page.id));
+		rendered = await renderPage(withOnlyCollectionPage(doc, page.id));
 	}
 	if (!rendered) {
 		return {
@@ -752,7 +755,7 @@ function layoutReport(measured: MeasuredPage, layoutResult: LayoutResult) {
 // MCP handlers are adapter boundaries: this one resolves the document/page contract and delegates HTML actions to the owning services.
 async function handleMaketHtmlTool(rawArgs: unknown, deps: MaketHtmlToolDeps) {
 	const args = MaketHtmlSchema.parse(rawArgs);
-	const resolved = resolveDocPage(deps.documents, args.doc, args.page);
+	const resolved = await resolveDocPage(deps.documents, args.doc, args.page);
 	if (typeof resolved === "string") return text(resolved, true);
 	const { doc, page, pageIdx } = resolved;
 
@@ -804,7 +807,7 @@ async function runSet(context: HtmlSetContext): Promise<CallToolResult> {
 	if (layoutControlError) return text(layoutControlError, true);
 
 	if (doc.meta?.charte) {
-		const charte = store.loadCharte(doc.meta.charte);
+		const charte = await store.loadCharte(doc.meta.charte);
 		const current = assets.charteToken(charte);
 		const check = validateCharteToken(
 			doc.meta.charte,
@@ -832,7 +835,7 @@ async function runSet(context: HtmlSetContext): Promise<CallToolResult> {
 	} catch (error) {
 		return text(error instanceof Error ? error.message : String(error), true);
 	}
-	const stateTemplateError = stateTemplateValidationError(doc, store, {
+	const stateTemplateError = await stateTemplateValidationError(doc, store, {
 		...page,
 		html: nextHtml,
 		jsonForms: nextForm,
@@ -840,7 +843,7 @@ async function runSet(context: HtmlSetContext): Promise<CallToolResult> {
 	if (stateTemplateError) return text(stateTemplateError, true);
 	page.html = nextHtml;
 	page.jsonForms = nextForm;
-	documents.persist(doc.name);
+	await documents.persist(doc.name);
 
 	const count = (page.html.match(/data-id=/g) || []).length;
 	const html = page.html || "";
@@ -895,7 +898,9 @@ async function runPatch(
 
 	const { document: dom } = parseHTML(`<html><body>${page.html}</body></html>`);
 	const root = dom.body as unknown as DomEl;
-	const charte = doc.meta?.charte ? store.loadCharte(doc.meta.charte) : null;
+	const charte = doc.meta?.charte
+		? await store.loadCharte(doc.meta.charte)
+		: null;
 
 	const results = args.ops.map((op) => applyOp(op, root, charte));
 
@@ -908,13 +913,13 @@ async function runPatch(
 	} catch (error) {
 		return text(error instanceof Error ? error.message : String(error), true);
 	}
-	const stateTemplateError = stateTemplateValidationError(doc, store, {
+	const stateTemplateError = await stateTemplateValidationError(doc, store, {
 		...page,
 		html: nextHtml,
 	});
 	if (stateTemplateError) return text(stateTemplateError, true);
 	page.html = nextHtml;
-	documents.persist(doc.name);
+	await documents.persist(doc.name);
 
 	const measured = await measureLayout(
 		doc,
@@ -940,13 +945,13 @@ async function runPatch(
 	);
 }
 
-function stateTemplateValidationError(
+async function stateTemplateValidationError(
 	doc: Document,
 	store: Store,
 	page: Page,
-): string | null {
+): Promise<string | null> {
 	try {
-		validateStateTemplateUpdate(doc, store, page);
+		await validateStateTemplateUpdate(doc, store, page);
 		return null;
 	} catch (error) {
 		return error instanceof Error ? error.message : String(error);

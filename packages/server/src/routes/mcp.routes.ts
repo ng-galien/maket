@@ -13,6 +13,7 @@ export function createMcpRouter({ mcpHttpHandler }: McpRouterDeps): Router {
 	const nodeHandler = toNodeHandler(mcpHttpHandler);
 
 	router.all("/mcp", (req, res) => {
+		// biome-ignore lint/complexity/noVoid: the node handler answers its errors as an HTTP response
 		void nodeHandler(req, res, req.body);
 	});
 

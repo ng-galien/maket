@@ -8,13 +8,13 @@ import { composeCharteCss } from "../../lib/charte-css.js";
 import type { WsHandlerContext } from "./context.js";
 import { isPlainObject, isStringArray } from "./context.js";
 
-export function handleCharteSave(
+export async function handleCharteSave(
 	ctx: WsHandlerContext,
 	msg: Extract<WorkspaceCommand, { type: "charte_save" }>,
-): void {
+): Promise<void> {
 	const name = String(msg.name || "").trim();
 	if (!name) {
-		ctx.bus.emit("toast", {
+		await ctx.bus.emit("toast", {
 			key: "toast_charte_name_required",
 			level: "error",
 		});
@@ -22,7 +22,7 @@ export function handleCharteSave(
 	}
 	const invalid = validateCharteSavePayload(msg);
 	if (invalid) {
-		ctx.bus.emit("toast", {
+		await ctx.bus.emit("toast", {
 			key: "toast_charte_rejected",
 			params: { name, reason: invalid },
 			level: "error",
@@ -36,9 +36,9 @@ export function handleCharteSave(
 	};
 	if (msg.voice) charte.voice = msg.voice;
 	if (msg.rules) charte.rules = msg.rules;
-	ctx.store.saveCharte(charte);
-	ctx.bus.emit("charte:updated", { name, css: composeCharteCss(charte) });
-	ctx.bus.emit("toast", {
+	await ctx.store.saveCharte(charte);
+	await ctx.bus.emit("charte:updated", { name, css: composeCharteCss(charte) });
+	await ctx.bus.emit("toast", {
 		key: "toast_charte_saved",
 		params: { name },
 		level: "success",

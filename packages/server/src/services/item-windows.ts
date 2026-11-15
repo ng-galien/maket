@@ -33,13 +33,13 @@ export interface ItemWindows {
 		collectionId: string,
 		request: ItemWindowRequest,
 		stateless?: boolean,
-	): Promise<void> | undefined;
+	): Promise<boolean>;
 	/** The window of a collection, opened on first read with the first batch
 	 * of the collection's own order. */
 	current(
 		workspaceId: string,
 		collectionId: string,
-	): StructuredCollectionWindow;
+	): Promise<StructuredCollectionWindow>;
 	/** Replace the window with the first batch of a new query or, with a
 	 * cursor, append the next batch of the current query. Answers the window
 	 * and the batch just read. */
@@ -47,17 +47,19 @@ export interface ItemWindows {
 		workspaceId: string,
 		collectionId: string,
 		request: ItemWindowRequest,
-	): {
+	): Promise<{
 		window: StructuredCollectionWindow;
 		batch: StructuredCollectionWindowItem[];
-	};
+	}>;
 	/** One batch of a query read from the source, the first one or the one
 	 * after `cursor`, without reading or changing any window. */
 	page(
 		workspaceId: string,
 		collectionId: string,
 		request: ItemWindowRequest,
-	): Pick<StructuredCollectionWindow, "items" | "next" | "total" | "groups">;
+	): Promise<
+		Pick<StructuredCollectionWindow, "items" | "next" | "total" | "groups">
+	>;
 	/** Every window held. */
 	all(): StructuredCollectionWindow[];
 }
@@ -85,13 +87,13 @@ export function createItemWindows(deps: ItemWindowsDeps): ItemWindows {
 		});
 		return window;
 	};
-	const announce = (window: StructuredCollectionWindow) =>
-		deps.bus.emit("structured-workspace:window-changed", {
+	const announce = async (window: StructuredCollectionWindow) =>
+		await deps.bus.emit("structured-workspace:window-changed", {
 			workspaceId: window.workspaceId,
 			collectionId: window.collectionId,
 		});
-	const reread = (workspaceId: string, onlyNewDefinition: boolean) => {
-		const workspace = deps.store.loadStructuredWorkspace(workspaceId);
+	const reread = async (workspaceId: string, onlyNewDefinition: boolean) => {
+		const workspace = await deps.store.loadStructuredWorkspace(workspaceId);
 		for (const [key, entry] of [...held]) {
 			if (entry.window.workspaceId !== workspaceId) continue;
 			if (
@@ -105,24 +107,26 @@ export function createItemWindows(deps: ItemWindowsDeps): ItemWindows {
 			if (onlyNewDefinition && entry.revision === workspace.revision) continue;
 			let window: StructuredCollectionWindow;
 			try {
-				window = readWindow(deps, workspace, entry.window);
+				window = await readWindow(deps, workspace, entry.window);
 			} catch {
 				held.delete(key);
 				continue;
 			}
-			announce(store(window, workspace.revision));
+			await announce(store(window, workspace.revision));
 		}
 	};
 	deps.bus.on(
 		"structured-workspace:source-changed",
-		({ workspaceId, scope, itemId }) => {
-			const workspace = deps.store.loadStructuredWorkspace(workspaceId);
+		async ({ workspaceId, scope, itemId }) => {
+			const workspace = await deps.store.loadStructuredWorkspace(workspaceId);
 			if (
 				workspace?.dataSource?.kind === "http" &&
 				scope === "item" &&
 				itemId
 			) {
-				const record = deps.itemSources.sourceFor(workspaceId).get(itemId);
+				const record = await (
+					await deps.itemSources.sourceFor(workspaceId)
+				).get(itemId);
 				if (!record) return;
 				for (const entry of held.values()) {
 					if (entry.window.workspaceId !== workspaceId) continue;
@@ -130,30 +134,33 @@ export function createItemWindows(deps: ItemWindowsDeps): ItemWindows {
 					if (!item) continue;
 					item.fields = record.data;
 					item.revision = record.revision;
-					announce(entry.window);
+					await announce(entry.window);
 				}
 				return;
 			}
-			reread(workspaceId, false);
+			await reread(workspaceId, false);
 		},
 	);
-	deps.bus.on("structured-workspace:changed", ({ workspaceId }) =>
-		reread(workspaceId, true),
+	deps.bus.on(
+		"structured-workspace:changed",
+		async ({ workspaceId }) => await reread(workspaceId, true),
 	);
 	deps.bus.on("structured-workspace:deleted", ({ workspaceId }) => {
 		for (const [key, entry] of [...held])
 			if (entry.window.workspaceId === workspaceId) held.delete(key);
 	});
 	return {
-		prepare(workspaceId, collectionId, request, stateless = false) {
-			const workspace = requiredWorkspace(deps.store, workspaceId);
+		async prepare(workspaceId, collectionId, request, stateless = false) {
+			const workspace = await requiredWorkspace(deps.store, workspaceId);
 			const current = held.get(keyOf(workspaceId, collectionId))?.window;
 			const { cursor, ...query } = request;
 			const effective =
 				cursor !== undefined && current && !stateless
 					? current.query
 					: normalizedQuery(query);
-			return deps.itemSources.sourceFor(workspaceId).prepare?.(
+			const preparing = (
+				await deps.itemSources.sourceFor(workspaceId)
+			).prepare?.(
 				sourceQuery(workspace, {
 					collectionId,
 					query: effective,
@@ -161,33 +168,44 @@ export function createItemWindows(deps: ItemWindowsDeps): ItemWindows {
 					...(request.batch === undefined ? {} : { batch: request.batch }),
 				}),
 			);
+			if (!preparing) return false;
+			await preparing;
+			return true;
 		},
-		current(workspaceId, collectionId) {
+		async current(workspaceId, collectionId) {
 			const existing = held.get(keyOf(workspaceId, collectionId));
 			if (existing) return existing.window;
-			const workspace = requiredWorkspace(deps.store, workspaceId);
+			const workspace = await requiredWorkspace(deps.store, workspaceId);
 			return store(
-				readWindow(deps, workspace, emptyWindow(workspaceId, collectionId, {})),
+				await readWindow(
+					deps,
+					workspace,
+					emptyWindow(workspaceId, collectionId, {}),
+				),
 				workspace.revision,
 			);
 		},
-		query(workspaceId, collectionId, request) {
-			const workspace = requiredWorkspace(deps.store, workspaceId);
-			const read = readRequest(deps, workspace, {
+		async query(workspaceId, collectionId, request) {
+			const workspace = await requiredWorkspace(deps.store, workspaceId);
+			const read = await readRequest(deps, workspace, {
 				collectionId,
 				current: held.get(keyOf(workspaceId, collectionId))?.window,
 				request,
 			});
-			announce(store(read.window, workspace.revision));
+			await announce(store(read.window, workspace.revision));
 			return read;
 		},
-		page(workspaceId, collectionId, request) {
+		async page(workspaceId, collectionId, request) {
 			const { cursor, ...query } = request;
-			return listBatch(deps, requiredWorkspace(deps.store, workspaceId), {
-				collectionId,
-				query: normalizedQuery(query),
-				...(cursor === undefined ? {} : { cursor }),
-			});
+			return await listBatch(
+				deps,
+				await requiredWorkspace(deps.store, workspaceId),
+				{
+					collectionId,
+					query: normalizedQuery(query),
+					...(cursor === undefined ? {} : { cursor }),
+				},
+			);
 		},
 		all() {
 			return [...held.values()].map((entry) => entry.window);
@@ -197,7 +215,7 @@ export function createItemWindows(deps: ItemWindowsDeps): ItemWindows {
 
 /** A new query read from its first item, or, with a cursor, the current
  * window extended with the batch after it. */
-function readRequest(
+async function readRequest(
 	deps: ItemWindowsDeps,
 	workspace: StructuredWorkspaceDefinition,
 	target: {
@@ -205,18 +223,18 @@ function readRequest(
 		current: StructuredCollectionWindow | undefined;
 		request: ItemWindowRequest;
 	},
-): {
+): Promise<{
 	window: StructuredCollectionWindow;
 	batch: StructuredCollectionWindowItem[];
-} {
+}> {
 	const { cursor, ...query } = target.request;
 	const { current } = target;
 	if (cursor !== undefined && current)
-		return extendedWindow(deps, workspace, current, {
+		return await extendedWindow(deps, workspace, current, {
 			cursor,
 			batch: query.batch ?? current.query.batch,
 		});
-	const window = readWindow(
+	const window = await readWindow(
 		deps,
 		workspace,
 		emptyWindow(workspace.id, target.collectionId, normalizedQuery(query)),
@@ -226,16 +244,16 @@ function readRequest(
 
 /** The window with the batch after `cursor` appended, items already held
  * left out. */
-function extendedWindow(
+async function extendedWindow(
 	deps: ItemWindowsDeps,
 	workspace: StructuredWorkspaceDefinition,
 	current: StructuredCollectionWindow,
 	next: { cursor: string; batch: number | undefined },
-): {
+): Promise<{
 	window: StructuredCollectionWindow;
 	batch: StructuredCollectionWindowItem[];
-} {
-	const page = listBatch(deps, workspace, {
+}> {
+	const page = await listBatch(deps, workspace, {
 		collectionId: current.collectionId,
 		query: current.query,
 		cursor: next.cursor,
@@ -284,17 +302,17 @@ function normalizedQuery(
 
 /** The window's query read again from its first item, as many items as it
  * held, at least one batch. */
-function readWindow(
+async function readWindow(
 	deps: ItemWindowsDeps,
 	workspace: StructuredWorkspaceDefinition,
 	previous: StructuredCollectionWindow,
-): StructuredCollectionWindow {
+): Promise<StructuredCollectionWindow> {
 	const target = { collectionId: previous.collectionId, query: previous.query };
 	const items: StructuredCollectionWindowItem[] = [];
-	let page = listBatch(deps, workspace, target);
+	let page = await listBatch(deps, workspace, target);
 	items.push(...page.items);
 	while (page.next !== undefined && items.length < previous.items.length) {
-		page = listBatch(deps, workspace, { ...target, cursor: page.next });
+		page = await listBatch(deps, workspace, { ...target, cursor: page.next });
 		items.push(...page.items);
 	}
 	return {
@@ -319,7 +337,7 @@ function pageTail(
 
 /** One batch of a window's query through the workspace's item source, in
  * the collection's group and sort order unless the query sorts itself. */
-function listBatch(
+async function listBatch(
 	deps: ItemWindowsDeps,
 	workspace: StructuredWorkspaceDefinition,
 	target: {
@@ -328,9 +346,13 @@ function listBatch(
 		cursor?: string;
 		batch?: number;
 	},
-): Pick<StructuredCollectionWindow, "items" | "next" | "total" | "groups"> {
+): Promise<
+	Pick<StructuredCollectionWindow, "items" | "next" | "total" | "groups">
+> {
 	const request = sourceQuery(workspace, target);
-	const page = deps.itemSources.sourceFor(workspace.id).list(request);
+	const page = await (await deps.itemSources.sourceFor(workspace.id)).list(
+		request,
+	);
 	return {
 		items: page.items.map(windowItem),
 		...pageTail(page),
@@ -348,11 +370,11 @@ function windowItem(summary: ItemSummary): StructuredCollectionWindowItem {
 	};
 }
 
-function requiredWorkspace(
+async function requiredWorkspace(
 	store: StructuredWorkspaceRepository,
 	workspaceId: string,
-): StructuredWorkspaceDefinition {
-	const workspace = store.loadStructuredWorkspace(workspaceId);
+): Promise<StructuredWorkspaceDefinition> {
+	const workspace = await store.loadStructuredWorkspace(workspaceId);
 	if (!workspace || workspace.id !== workspaceId)
 		throw itemSourceError(
 			"unknown_workspace",

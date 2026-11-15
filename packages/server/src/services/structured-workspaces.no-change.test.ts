@@ -59,7 +59,7 @@ function flowCount(request: PageFlowRequest, list: string): number {
 }
 
 const pageFlow: Pick<PageFlow, "pages"> = {
-	pages(request) {
+	async pages(request) {
 		const counts = request.full.lists.map((list) => flowCount(request, list));
 		const chunks = Math.max(
 			1,
@@ -123,7 +123,7 @@ async function fill(
 async function buildUngrouped(
 	workspaces: Scenario["workspaces"],
 ): Promise<string> {
-	const workspace = workspaces.create({
+	const workspace = await workspaces.create({
 		name: "Ungrouped",
 		dataSchema,
 		representationSchema: {
@@ -138,7 +138,7 @@ async function buildUngrouped(
 async function buildGroupedSorted(
 	workspaces: Scenario["workspaces"],
 ): Promise<string> {
-	const workspace = workspaces.create({
+	const workspace = await workspaces.create({
 		name: "Grouped",
 		dataSchema,
 		representationSchema: {
@@ -162,7 +162,7 @@ async function buildGroupedSorted(
 async function buildPagedA4(
 	workspaces: Scenario["workspaces"],
 ): Promise<string> {
-	const workspace = workspaces.create({
+	const workspace = await workspaces.create({
 		name: "Paged",
 		dataSchema,
 		representationSchema: {
@@ -203,11 +203,11 @@ async function captured(
 	current: Scenario,
 	target: { workspaceId: string; collectionId: string },
 ) {
-	const first = current.workspaces.renderCollection(
+	const first = await current.workspaces.renderCollection(
 		target.workspaceId,
 		target.collectionId,
 	);
-	const cached = current.workspaces.renderCollection(
+	const cached = await current.workspaces.renderCollection(
 		target.workspaceId,
 		target.collectionId,
 	);
@@ -229,7 +229,9 @@ async function captured(
 		index: pages(first),
 		cachedIndex: pages(cached),
 		listViews: JSON.parse(
-			withoutSqliteTimestamps(JSON.stringify(current.workspaces.listViews())),
+			withoutSqliteTimestamps(
+				JSON.stringify(await current.workspaces.listViews()),
+			),
 		) as Array<Record<string, unknown>>,
 		mcpView: JSON.parse(withoutSqliteTimestamps(textOf(view))) as Record<
 			string,
@@ -323,8 +325,8 @@ describe("Structured Workspaces composition from the collection window", () => {
 		current = scenario();
 	});
 
-	afterEach(() => {
-		current.store.close();
+	afterEach(async () => {
+		await current.store.close();
 		vi.restoreAllMocks();
 	});
 
@@ -410,7 +412,7 @@ describe("Structured Workspaces composition from the collection window", () => {
 describe("Structured Workspaces read cost", () => {
 	it("lists ten items without reading an item row and with at most the increment (a) HEAD resolveById count", async () => {
 		const current = scenario();
-		const workspace = current.workspaces.create({
+		const workspace = await current.workspaces.create({
 			name: "Cost",
 			dataSchema,
 			representationSchema: {
@@ -430,13 +432,13 @@ describe("Structured Workspaces read cost", () => {
 		const resolveById = vi.spyOn(current.documents, "resolveById");
 		const itemRows = vi.spyOn(current.store, "loadStructuredWorkspaceItem");
 		const batches = vi.spyOn(current.store, "loadStructuredWorkspaceItemBatch");
-		current.workspaces.listViews();
+		await current.workspaces.listViews();
 		const counts = {
 			resolveById: resolveById.mock.calls.length,
 			itemRows: itemRows.mock.calls.length,
 			batches: batches.mock.calls.length,
 		};
-		current.store.close();
+		await current.store.close();
 		expect(counts.resolveById).toBeLessThanOrEqual(48);
 		expect(counts).toEqual({ resolveById: 8, itemRows: 0, batches: 0 });
 	});

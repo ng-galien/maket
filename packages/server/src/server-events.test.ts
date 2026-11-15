@@ -3,9 +3,12 @@ import { registerServerEvents } from "./server-events.js";
 import { createBus } from "./services/bus.js";
 
 describe("server Mermaid refresh propagation", () => {
-	it("refreshes durable diagrams before broadcasting a charte update", () => {
+	it("refreshes durable diagrams before broadcasting a charte update", async () => {
 		const bus = createBus();
-		const refreshCharte = vi.fn(() => ({ docNames: ["doc"], errors: [] }));
+		const refreshCharte = vi.fn(async () => ({
+			docNames: ["doc"],
+			errors: [],
+		}));
 		const broadcast = vi.fn();
 		const elementUpdated = vi.fn();
 		bus.on("element:updated", elementUpdated);
@@ -18,14 +21,14 @@ describe("server Mermaid refresh propagation", () => {
 			itemWindows: {} as never,
 			mermaidDiagrams: {
 				refreshCharte,
-				refreshDocument: vi.fn(() => ({ docNames: [], errors: [] })),
+				refreshDocument: vi.fn(async () => ({ docNames: [], errors: [] })),
 			},
 			structuredWorkspaces: { listViews: () => [] } as never,
 			wsRegistry: { broadcast } as never,
 			pending: { all: () => [] } as never,
 		});
 
-		bus.emit("charte:updated", { name: "brand", css: ":root {}" });
+		await bus.emit("charte:updated", { name: "brand", css: ":root {}" });
 
 		expect(refreshCharte).toHaveBeenCalledWith("brand");
 		expect(elementUpdated).toHaveBeenCalledWith({ docName: "doc", id: "html" });
@@ -36,7 +39,7 @@ describe("server Mermaid refresh propagation", () => {
 		});
 	});
 
-	it("sends again a state document whose render slot follows the updated charte", () => {
+	it("sends again a state document whose render slot follows the updated charte", async () => {
 		const bus = createBus();
 		const broadcast = vi.fn();
 		const slotDoc = {
@@ -74,15 +77,15 @@ describe("server Mermaid refresh propagation", () => {
 			documentRenderer: { render, stateView: () => null } as never,
 			itemWindows: {} as never,
 			mermaidDiagrams: {
-				refreshCharte: vi.fn(() => ({ docNames: [], errors: [] })),
-				refreshDocument: vi.fn(() => ({ docNames: [], errors: [] })),
+				refreshCharte: vi.fn(async () => ({ docNames: [], errors: [] })),
+				refreshDocument: vi.fn(async () => ({ docNames: [], errors: [] })),
 			},
 			structuredWorkspaces: { listViews: () => [] } as never,
 			wsRegistry: { broadcast } as never,
 			pending: { all: () => [] } as never,
 		});
 
-		bus.emit("charte:updated", { name: "brand", css: ":root {}" });
+		await bus.emit("charte:updated", { name: "brand", css: ":root {}" });
 
 		expect(render).toHaveBeenCalledTimes(1);
 		expect(render).toHaveBeenCalledWith(slotDoc);
@@ -91,10 +94,10 @@ describe("server Mermaid refresh propagation", () => {
 		);
 	});
 
-	it("refreshes a document diagram before broadcasting changed metadata", () => {
+	it("refreshes a document diagram before broadcasting changed metadata", async () => {
 		const bus = createBus();
 		const order: string[] = [];
-		const refreshDocument = vi.fn(() => {
+		const refreshDocument = vi.fn(async () => {
 			order.push("refresh");
 			return { docNames: ["doc"], errors: [] };
 		});
@@ -115,7 +118,7 @@ describe("server Mermaid refresh propagation", () => {
 			} as never,
 			itemWindows: {} as never,
 			mermaidDiagrams: {
-				refreshCharte: vi.fn(() => ({ docNames: [], errors: [] })),
+				refreshCharte: vi.fn(async () => ({ docNames: [], errors: [] })),
 				refreshDocument,
 			},
 			structuredWorkspaces: { listViews: () => [] } as never,
@@ -123,7 +126,7 @@ describe("server Mermaid refresh propagation", () => {
 			pending: { all: () => [] } as never,
 		});
 
-		bus.emit("meta:updated", { docName: "doc" });
+		await bus.emit("meta:updated", { docName: "doc" });
 
 		expect(refreshDocument).toHaveBeenCalledWith("doc");
 		expect(order).toEqual(["refresh", "broadcast"]);
@@ -131,7 +134,7 @@ describe("server Mermaid refresh propagation", () => {
 });
 
 describe("server document-state retention notice", () => {
-	it("tells the user how many revisions a retention deleted", () => {
+	it("tells the user how many revisions a retention deleted", async () => {
 		const bus = createBus();
 		const broadcast = vi.fn();
 		registerServerEvents({
@@ -142,15 +145,15 @@ describe("server document-state retention notice", () => {
 			documentRenderer: {} as never,
 			itemWindows: {} as never,
 			mermaidDiagrams: {
-				refreshCharte: vi.fn(() => ({ docNames: [], errors: [] })),
-				refreshDocument: vi.fn(() => ({ docNames: [], errors: [] })),
+				refreshCharte: vi.fn(async () => ({ docNames: [], errors: [] })),
+				refreshDocument: vi.fn(async () => ({ docNames: [], errors: [] })),
 			},
 			structuredWorkspaces: { listViews: () => [] } as never,
 			wsRegistry: { broadcast } as never,
 			pending: { all: () => [] } as never,
 		});
 
-		bus.emit("document-state:retention-changed", {
+		await bus.emit("document-state:retention-changed", {
 			docName: "Board",
 			retention: 0,
 			pruned: 12,
@@ -167,7 +170,7 @@ describe("server document-state retention notice", () => {
 });
 
 describe("server Structured Workspace propagation", () => {
-	it("broadcasts the authoritative workspace views after a domain change", () => {
+	it("broadcasts the authoritative workspace views after a domain change", async () => {
 		const bus = createBus();
 		const broadcast = vi.fn();
 		const workspaces = [{ id: "delivery", name: "Delivery" }];
@@ -179,15 +182,15 @@ describe("server Structured Workspace propagation", () => {
 			documentRenderer: {} as never,
 			itemWindows: {} as never,
 			mermaidDiagrams: {
-				refreshCharte: vi.fn(() => ({ docNames: [], errors: [] })),
-				refreshDocument: vi.fn(() => ({ docNames: [], errors: [] })),
+				refreshCharte: vi.fn(async () => ({ docNames: [], errors: [] })),
+				refreshDocument: vi.fn(async () => ({ docNames: [], errors: [] })),
 			},
 			structuredWorkspaces: { listViews: () => workspaces } as never,
 			wsRegistry: { broadcast } as never,
 			pending: { all: () => [] } as never,
 		});
 
-		bus.emit("structured-workspace:changed", { workspaceId: "delivery" });
+		await bus.emit("structured-workspace:changed", { workspaceId: "delivery" });
 
 		expect(broadcast).toHaveBeenCalledWith({
 			type: "structured_workspaces_changed",
@@ -195,7 +198,7 @@ describe("server Structured Workspace propagation", () => {
 		});
 	});
 
-	it("broadcasts the collection window and the index pages after a window change", () => {
+	it("broadcasts the collection window and the index pages after a window change", async () => {
 		const bus = createBus();
 		const broadcast = vi.fn();
 		const listViews = vi.fn(() => []);
@@ -207,7 +210,7 @@ describe("server Structured Workspace propagation", () => {
 			total: 0,
 			fetchedAt: "2026-10-13T20:00:00.000Z",
 		};
-		const current = vi.fn(() => window);
+		const current = vi.fn(async () => window);
 		const index = {
 			name: "Delivery — Tasks",
 			dataModel: "state",
@@ -239,15 +242,15 @@ describe("server Structured Workspace propagation", () => {
 			} as never,
 			itemWindows: { current },
 			mermaidDiagrams: {
-				refreshCharte: vi.fn(() => ({ docNames: [], errors: [] })),
-				refreshDocument: vi.fn(() => ({ docNames: [], errors: [] })),
+				refreshCharte: vi.fn(async () => ({ docNames: [], errors: [] })),
+				refreshDocument: vi.fn(async () => ({ docNames: [], errors: [] })),
 			},
 			structuredWorkspaces: { listViews } as never,
 			wsRegistry: { broadcast } as never,
 			pending: { all: () => [] } as never,
 		});
 
-		bus.emit("structured-workspace:window-changed", {
+		await bus.emit("structured-workspace:window-changed", {
 			workspaceId: "delivery",
 			collectionId: "tasks",
 		});
@@ -269,7 +272,7 @@ describe("server Structured Workspace propagation", () => {
 });
 
 describe("server document pin propagation", () => {
-	it("broadcasts a pin change as one document list update", () => {
+	it("broadcasts a pin change as one document list update", async () => {
 		const bus = createBus();
 		const broadcast = vi.fn();
 		registerServerEvents({
@@ -280,19 +283,19 @@ describe("server document pin propagation", () => {
 			documentRenderer: {} as never,
 			itemWindows: {} as never,
 			mermaidDiagrams: {
-				refreshCharte: vi.fn(() => ({ docNames: [], errors: [] })),
-				refreshDocument: vi.fn(() => ({ docNames: [], errors: [] })),
+				refreshCharte: vi.fn(async () => ({ docNames: [], errors: [] })),
+				refreshDocument: vi.fn(async () => ({ docNames: [], errors: [] })),
 			},
 			structuredWorkspaces: { listViews: () => [] } as never,
 			wsRegistry: { broadcast } as never,
 			pending: { all: () => [] } as never,
 		});
 
-		bus.emit("document:pinned", {
+		await bus.emit("document:pinned", {
 			docName: "synthesis",
 			pinnedAt: "2026-10-10T08:00:00.000Z",
 		});
-		bus.emit("document:pinned", { docName: "synthesis", pinnedAt: null });
+		await bus.emit("document:pinned", { docName: "synthesis", pinnedAt: null });
 
 		expect(broadcast.mock.calls).toEqual([
 			[

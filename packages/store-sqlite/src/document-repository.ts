@@ -10,6 +10,7 @@ import {
 	DOCUMENT_NOW_SQL,
 	NEXT_DOCUMENT_UPDATED_AT_SQL,
 } from "./document-timestamp.js";
+import type { Synchronous } from "./synchronous.js";
 
 const DOC_UPSERT_SQL = `
   INSERT INTO documents (name, id, category, data_model, canvas, meta, active_page, next_id, pinned_at, created_at, updated_at)
@@ -40,7 +41,9 @@ const PAGE_UPSERT_SQL = `
 		provenance = excluded.provenance
 `;
 
-export function createDocumentRepository(db: DatabaseSync): DocumentRepository {
+export function createDocumentRepository(
+	db: DatabaseSync,
+): Synchronous<DocumentRepository> {
 	const statements = prepareDocumentStatements(db);
 
 	function saveDocInner(d: Document): void {

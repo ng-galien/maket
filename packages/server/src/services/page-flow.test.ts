@@ -69,11 +69,11 @@ describe("page flow planning", () => {
 		const flow = createPageFlow({
 			bus: createBus(),
 			browserPool: { get, dispose: async () => {} },
-			documents: { charteCss: () => "" },
+			documents: { charteCss: async () => "" },
 		});
 
 		expect(
-			flow.pages({
+			await flow.pages({
 				doc,
 				pageKey: "p1",
 				full: { html: "<main></main>", lists: [] },
@@ -97,7 +97,7 @@ describe("page flow planning", () => {
 				},
 				dispose: async () => {},
 			},
-			documents: { charteCss: () => "" },
+			documents: { charteCss: async () => "" },
 		});
 		const request = {
 			doc,
@@ -109,9 +109,9 @@ describe("page flow planning", () => {
 			render: () => ({ html: "", lists: [] }),
 		};
 
-		expect(flow.pages(request)).toBeNull();
+		expect(await flow.pages(request)).toBeNull();
 		await flow.settle();
-		expect(flow.pages(request)).toBeNull();
+		expect(await flow.pages(request)).toBeNull();
 		expect(flowed).not.toHaveBeenCalled();
 		expect(error).toHaveBeenCalledWith("[page-flow] board: no browser");
 		error.mockRestore();
@@ -132,7 +132,7 @@ describe("page flow planning", () => {
 				get: async () => ({ newPage }) as never,
 				dispose: async () => {},
 			},
-			documents: { charteCss: () => "" },
+			documents: { charteCss: async () => "" },
 		});
 		const request = {
 			doc,
@@ -144,12 +144,12 @@ describe("page flow planning", () => {
 			render: () => ({ html: "", lists: [] }),
 		};
 
-		flow.pages(request);
+		await flow.pages(request);
 		await Promise.resolve();
 		await Promise.resolve();
-		flow.pages(request);
+		await flow.pages(request);
 		await flow.settle();
-		flow.pages(request);
+		await flow.pages(request);
 		await flow.settle();
 
 		expect(newPage).toHaveBeenCalledTimes(1);

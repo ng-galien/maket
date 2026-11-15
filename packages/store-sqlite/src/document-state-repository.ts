@@ -11,10 +11,11 @@ import type {
 	StoredDocumentState,
 } from "@maket/store";
 import { NEXT_DOCUMENT_UPDATED_AT_SQL } from "./document-timestamp.js";
+import type { Synchronous } from "./synchronous.js";
 
 export function createDocumentStateRepository(
 	db: DatabaseSync,
-): DocumentStateRepository {
+): Synchronous<DocumentStateRepository> {
 	const statements = prepareStatements(db);
 
 	return {

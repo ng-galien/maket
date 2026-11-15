@@ -64,7 +64,7 @@ export function createMaketPdfTool(deps: PdfDeps): ToolHandler {
 async function handleMaketPdfTool(rawArgs: unknown, deps: PdfDeps) {
 	const { documents, pdfService, config } = deps;
 	const args = ExportSchema.parse(rawArgs);
-	const doc = documents.resolveOrLoad(args.doc);
+	const doc = await documents.resolveOrLoad(args.doc);
 	if (!doc) return text(`Document "${args.doc}" not found`, true);
 	try {
 		const { buffer, pageCount, mismatches } = await pdfService.render(

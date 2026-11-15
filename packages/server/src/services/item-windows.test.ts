@@ -40,7 +40,7 @@ async function setup() {
 		itemSources,
 		itemWindows,
 	});
-	const workspace = workspaces.create({
+	const workspace = await workspaces.create({
 		name: "Tasks",
 		dataSchema,
 		representationSchema: {
@@ -80,12 +80,15 @@ describe("ItemWindows", () => {
 		current = await setup();
 	});
 
-	afterEach(() => {
-		current.store.close();
+	afterEach(async () => {
+		await current.store.close();
 	});
 
-	it("opens a window on first read with the first batch of indexPageSize items, the total and the next cursor", () => {
-		const window = current.itemWindows.current(current.workspace.id, "items");
+	it("opens a window on first read with the first batch of indexPageSize items, the total and the next cursor", async () => {
+		const window = await current.itemWindows.current(
+			current.workspace.id,
+			"items",
+		);
 		expect(ids(window)).toEqual(["task-1", "task-2", "task-3"]);
 		expect(window).toMatchObject({
 			workspaceId: current.workspace.id,
@@ -103,8 +106,8 @@ describe("ItemWindows", () => {
 		expect(current.changes).toEqual([]);
 	});
 
-	it("replaces the window with a new query and extends it with its cursor, announcing each change", () => {
-		const { window: searched, batch } = current.itemWindows.query(
+	it("replaces the window with a new query and extends it with its cursor, announcing each change", async () => {
+		const { window: searched, batch } = await current.itemWindows.query(
 			current.workspace.id,
 			"items",
 			{ text: " open " },
@@ -113,9 +116,13 @@ describe("ItemWindows", () => {
 		expect(ids(searched)).toEqual(["task-1", "task-3", "task-5"]);
 		expect(batch).toEqual(searched.items);
 		expect(searched.total).toBe(4);
-		const extended = current.itemWindows.query(current.workspace.id, "items", {
-			cursor: searched.next,
-		});
+		const extended = await current.itemWindows.query(
+			current.workspace.id,
+			"items",
+			{
+				cursor: searched.next,
+			},
+		);
 		expect(extended.batch.map((item) => item.id)).toEqual(["task-7"]);
 		expect(ids(extended.window)).toEqual([
 			"task-1",
@@ -124,24 +131,31 @@ describe("ItemWindows", () => {
 			"task-7",
 		]);
 		expect(extended.window.next).toBeUndefined();
-		expect(current.itemWindows.current(current.workspace.id, "items")).toBe(
-			extended.window,
-		);
+		expect(
+			await current.itemWindows.current(current.workspace.id, "items"),
+		).toBe(extended.window);
 		expect(current.itemWindows.all()).toEqual([extended.window]);
 		expect(current.changes).toEqual([
 			{ workspaceId: current.workspace.id, collectionId: "items" },
 			{ workspaceId: current.workspace.id, collectionId: "items" },
 		]);
-		const restarted = current.itemWindows.query(current.workspace.id, "items", {
-			filters: [{ field: "/status", op: "eq", value: "closed" }],
-		});
+		const restarted = await current.itemWindows.query(
+			current.workspace.id,
+			"items",
+			{
+				filters: [{ field: "/status", op: "eq", value: "closed" }],
+			},
+		);
 		expect(ids(restarted.window)).toEqual(["task-2", "task-4", "task-6"]);
 		expect(restarted.window.next).toBeUndefined();
 	});
 
 	it("reads the window again, as far as it reached, when the source changes", async () => {
-		const first = current.itemWindows.current(current.workspace.id, "items");
-		current.itemWindows.query(current.workspace.id, "items", {
+		const first = await current.itemWindows.current(
+			current.workspace.id,
+			"items",
+		);
+		await current.itemWindows.query(current.workspace.id, "items", {
 			cursor: first.next,
 		});
 		current.changes.length = 0;
@@ -150,7 +164,10 @@ describe("ItemWindows", () => {
 			title: "Task 2 renamed",
 			status: "closed",
 		});
-		const reread = current.itemWindows.current(current.workspace.id, "items");
+		const reread = await current.itemWindows.current(
+			current.workspace.id,
+			"items",
+		);
 		expect(ids(reread)).toEqual([
 			"task-1",
 			"task-2",
@@ -168,15 +185,15 @@ describe("ItemWindows", () => {
 		]);
 		await current.workspaces.deleteItem(current.workspace.id, "task-1");
 		expect(
-			ids(current.itemWindows.current(current.workspace.id, "items")),
+			ids(await current.itemWindows.current(current.workspace.id, "items")),
 		).toEqual(["task-2", "task-3", "task-4", "task-5", "task-6", "task-7"]);
 	});
 
-	it("reads the window again under a new definition and forgets it with its workspace", () => {
-		current.itemWindows.current(current.workspace.id, "items");
-		const workspace = current.workspaces.get(current.workspace.id);
+	it("reads the window again under a new definition and forgets it with its workspace", async () => {
+		await current.itemWindows.current(current.workspace.id, "items");
+		const workspace = await current.workspaces.get(current.workspace.id);
 		if (!workspace) throw new Error("workspace");
-		current.workspaces.updateDefinition({
+		await current.workspaces.updateDefinition({
 			workspace: workspace.id,
 			expectedRevision: workspace.revision,
 			representationSchema: {
@@ -192,9 +209,9 @@ describe("ItemWindows", () => {
 			},
 		});
 		expect(
-			ids(current.itemWindows.current(current.workspace.id, "items")),
+			ids(await current.itemWindows.current(current.workspace.id, "items")),
 		).toEqual(["task-7", "task-6", "task-5"]);
-		current.workspaces.delete(current.workspace.id);
+		await current.workspaces.delete(current.workspace.id);
 		expect(current.itemWindows.all()).toEqual([]);
 	});
 });

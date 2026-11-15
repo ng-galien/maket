@@ -10,7 +10,7 @@ import { createMaketMermaidTool, mermaidPack } from "./mermaid.js";
  * Build a fresh test fixture: in-memory store, documents service hydrated
  * with one doc that has a single empty page.
  */
-function fixture() {
+async function fixture() {
 	const store = createSQLiteStore(":memory:");
 	const doc = createDocument({
 		name: "test",
@@ -22,25 +22,25 @@ function fixture() {
 			bg: "#fff",
 		},
 	});
-	store.saveDoc(doc);
+	await store.saveDoc(doc);
 	const documents = createDocuments({ store });
-	documents.loadAll();
+	await documents.loadAll();
 	const bus = createBus();
 	return { store, documents, bus, doc };
 }
 
-function attachCharte(
-	fixtureResult: ReturnType<typeof fixture>,
+async function attachCharte(
+	fixtureResult: Awaited<ReturnType<typeof fixture>>,
 	tokens: Record<string, Record<string, string>>,
 ) {
-	fixtureResult.store.saveCharte({ name: "brand", tokens });
+	await fixtureResult.store.saveCharte({ name: "brand", tokens });
 	const document = fixtureResult.documents.resolve("test");
 	if (document) document.meta.charte = "brand";
 }
 
 describe("createMaketMermaidTool — metadata", () => {
-	it("declares name and schema shape", () => {
-		const { documents, bus } = fixture();
+	it("declares name and schema shape", async () => {
+		const { documents, bus } = await fixture();
 		const tool = createMaketMermaidTool({ documents, bus });
 		expect(tool.metadata.name).toBe("maket_mermaid");
 		expect(tool.metadata.description).toMatch(/Mermaid/);
@@ -97,7 +97,7 @@ describe("createMaketMermaidTool — metadata", () => {
 
 describe("createMaketMermaidTool — happy path", () => {
 	it("renders a simple flowchart and injects an SVG into the page", async () => {
-		const { documents, bus } = fixture();
+		const { documents, bus } = await fixture();
 		const tool = createMaketMermaidTool({ documents, bus });
 
 		const res = await tool.handler(
@@ -128,7 +128,7 @@ describe("createMaketMermaidTool — happy path", () => {
 	])(
 		"renders a %s through the public tool boundary",
 		async (_kind, code, proof) => {
-			const { documents, bus } = fixture();
+			const { documents, bus } = await fixture();
 			const tool = createMaketMermaidTool({ documents, bus });
 
 			const res = await tool.handler({ doc: "test", page: 1, code }, {} as any);
@@ -143,8 +143,8 @@ describe("createMaketMermaidTool — happy path", () => {
 	);
 
 	it("inherits canonical diagram tokens from the document charte", async () => {
-		const fx = fixture();
-		attachCharte(fx, {
+		const fx = await fixture();
+		await attachCharte(fx, {
 			color: { background: "#ffffff", text: "#111827", primary: "#7c3aed" },
 			font: { body: "Source Sans 3" },
 			diagram: {
@@ -173,8 +173,8 @@ describe("createMaketMermaidTool — happy path", () => {
 	});
 
 	it("accepts explicit charte token references and direct overrides", async () => {
-		const fx = fixture();
-		attachCharte(fx, {
+		const fx = await fixture();
+		await attachCharte(fx, {
 			color: { paper: "#fffdf5", ink: "#172554", signal: "#ea580c" },
 			spacing: { airy: "72px" },
 		});
@@ -209,7 +209,7 @@ describe("createMaketMermaidTool — happy path", () => {
 	});
 
 	it("keeps wrapper dimensions and data-id inside their HTML attributes", async () => {
-		const { documents, bus } = fixture();
+		const { documents, bus } = await fixture();
 		const tool = createMaketMermaidTool({ documents, bus });
 
 		const res = await tool.handler(
@@ -232,8 +232,8 @@ describe("createMaketMermaidTool — happy path", () => {
 	});
 
 	it("rejects a missing or unsafe token reference without mutating the page", async () => {
-		const fx = fixture();
-		attachCharte(fx, { color: { primary: "#2563eb" } });
+		const fx = await fixture();
+		await attachCharte(fx, { color: { primary: "#2563eb" } });
 		const tool = createMaketMermaidTool({
 			documents: fx.documents,
 			bus: fx.bus,
@@ -265,7 +265,7 @@ describe("createMaketMermaidTool — happy path", () => {
 	});
 
 	it("rejects unsupported density and source-level styling without mutation", async () => {
-		const { documents, bus } = fixture();
+		const { documents, bus } = await fixture();
 		const tool = createMaketMermaidTool({ documents, bus });
 		const density = await tool.handler(
 			{
@@ -291,7 +291,7 @@ describe("createMaketMermaidTool — happy path", () => {
 	});
 
 	it("auto-generates sequential dataIds (mermaid-1, mermaid-2, ...)", async () => {
-		const { documents, bus } = fixture();
+		const { documents, bus } = await fixture();
 		const tool = createMaketMermaidTool({ documents, bus });
 
 		await tool.handler(
@@ -309,7 +309,7 @@ describe("createMaketMermaidTool — happy path", () => {
 	});
 
 	it("replaces an existing diagram when the dataId already exists", async () => {
-		const { documents, bus } = fixture();
+		const { documents, bus } = await fixture();
 		const tool = createMaketMermaidTool({ documents, bus });
 
 		await tool.handler(
@@ -327,7 +327,7 @@ describe("createMaketMermaidTool — happy path", () => {
 	});
 
 	it("persists the document to the store after injection", async () => {
-		const { documents, bus, store } = fixture();
+		const { documents, bus, store } = await fixture();
 		const tool = createMaketMermaidTool({ documents, bus });
 
 		await tool.handler(
@@ -335,12 +335,12 @@ describe("createMaketMermaidTool — happy path", () => {
 			{} as any,
 		);
 
-		const reloaded = store.loadOne("test");
+		const reloaded = await store.loadOne("test");
 		expect(reloaded?.pages[0]?.html ?? "").toMatch(/<svg/);
 	});
 
 	it("only surfaces page-level data-ids, not SVG internals", async () => {
-		const { documents, bus } = fixture();
+		const { documents, bus } = await fixture();
 		const tool = createMaketMermaidTool({ documents, bus });
 
 		const res = await tool.handler(
@@ -363,7 +363,7 @@ describe("createMaketMermaidTool — happy path", () => {
 	});
 
 	it("emits element:updated on the bus", async () => {
-		const { documents, bus } = fixture();
+		const { documents, bus } = await fixture();
 		const listener = vi.fn();
 		bus.on("element:updated", listener);
 
@@ -382,7 +382,7 @@ describe("createMaketMermaidTool — happy path", () => {
 
 describe("createMaketMermaidTool — error paths", () => {
 	it("returns an error when the document is missing", async () => {
-		const { documents, bus } = fixture();
+		const { documents, bus } = await fixture();
 		const tool = createMaketMermaidTool({ documents, bus });
 
 		const res = await tool.handler(
@@ -396,7 +396,7 @@ describe("createMaketMermaidTool — error paths", () => {
 	});
 
 	it("returns an error when the page index is out of range", async () => {
-		const { documents, bus } = fixture();
+		const { documents, bus } = await fixture();
 		const tool = createMaketMermaidTool({ documents, bus });
 
 		const res = await tool.handler(
@@ -410,7 +410,7 @@ describe("createMaketMermaidTool — error paths", () => {
 	});
 
 	it("returns an error when the Mermaid code is malformed", async () => {
-		const { documents, bus } = fixture();
+		const { documents, bus } = await fixture();
 		const tool = createMaketMermaidTool({ documents, bus });
 
 		const res = await tool.handler(

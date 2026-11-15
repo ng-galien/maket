@@ -39,34 +39,38 @@ describe("maket_image — action=list", () => {
 		const tool = createMaketImageTool({ store, bus, assets });
 		const res = await tool.handler({ action: "list" }, NO_EXTRA);
 		expect((res.content[0] as any).text).toBe("No images");
-		store.close();
+		await store.close();
 	});
 
 	it("groups assets by category + flags items with no metadata", async () => {
 		const { dir, store, bus, assets } = fixture();
 		writeFileSync(join(dir, "a.png"), TINY_PNG);
 		writeFileSync(join(dir, "b.png"), TINY_PNG);
-		store.saveAsset({ filename: "a.png", title: "Alpha", category: "hero" });
+		await store.saveAsset({
+			filename: "a.png",
+			title: "Alpha",
+			category: "hero",
+		});
 		const tool = createMaketImageTool({ store, bus, assets });
 		const res = await tool.handler({ action: "list" }, NO_EXTRA);
 		const text = (res.content[0] as any).text as string;
 		expect(text).toMatch(/Alpha/);
 		expect(text).toMatch(/no metadata/);
 		expect(text).toMatch(/hero/);
-		store.close();
+		await store.close();
 	});
 
 	it("filters by category", async () => {
 		const { dir, store, bus, assets } = fixture();
 		writeFileSync(join(dir, "a.png"), TINY_PNG);
-		store.saveAsset({ filename: "a.png", category: "hero" });
+		await store.saveAsset({ filename: "a.png", category: "hero" });
 		const tool = createMaketImageTool({ store, bus, assets });
 		const res = await tool.handler(
 			{ action: "list", category: "other" },
 			NO_EXTRA,
 		);
 		expect((res.content[0] as any).text).toMatch(/No assets in category/);
-		store.close();
+		await store.close();
 	});
 });
 
@@ -74,7 +78,7 @@ describe("maket_image — action=view", () => {
 	it("returns base64 + metadata text for an existing asset", async () => {
 		const { dir, store, bus, assets } = fixture();
 		writeFileSync(join(dir, "pic.png"), TINY_PNG);
-		store.saveAsset({
+		await store.saveAsset({
 			filename: "pic.png",
 			title: "Picture",
 			description: "A test",
@@ -90,7 +94,7 @@ describe("maket_image — action=view", () => {
 		expect(textPart.text).toMatch(/Picture/);
 		expect(imgPart.type).toBe("image");
 		expect(imgPart.mimeType).toBe("image/png");
-		store.close();
+		await store.close();
 	});
 
 	it("errors for a missing asset", async () => {
@@ -102,7 +106,7 @@ describe("maket_image — action=view", () => {
 		);
 		expect(res.isError).toBe(true);
 		expect((res.content[0] as any).text).toMatch(/not found/i);
-		store.close();
+		await store.close();
 	});
 
 	it("errors when filename is missing", async () => {
@@ -110,7 +114,7 @@ describe("maket_image — action=view", () => {
 		const tool = createMaketImageTool({ store, bus, assets });
 		const res = await tool.handler({ action: "view" }, NO_EXTRA);
 		expect(res.isError).toBe(true);
-		store.close();
+		await store.close();
 	});
 
 	it("refuses to return bytes for a file that fails image validation (session-killer guard)", async () => {
@@ -125,7 +129,7 @@ describe("maket_image — action=view", () => {
 		expect((res.content[0] as any).text).toMatch(/Cannot view/);
 		// No inline image — otherwise the Anthropic API would 400 and kill the session.
 		expect(res.content).toHaveLength(1);
-		store.close();
+		await store.close();
 	});
 });
 
@@ -140,7 +144,7 @@ describe("maket_image — action=meta (context_token invariant)", () => {
 		);
 		expect(res.isError).toBe(true);
 		expect((res.content[0] as any).text).toMatch(/Token required/);
-		store.close();
+		await store.close();
 	});
 
 	it("saves metadata when the provided token matches", async () => {
@@ -163,9 +167,9 @@ describe("maket_image — action=meta (context_token invariant)", () => {
 			NO_EXTRA,
 		);
 		expect(res.isError).toBeUndefined();
-		expect(store.loadAsset("tok.png")?.title).toBe("Updated");
+		expect((await store.loadAsset("tok.png"))?.title).toBe("Updated");
 		expect(listener).toHaveBeenCalledTimes(1);
-		store.close();
+		await store.close();
 	});
 });
 
@@ -173,7 +177,7 @@ describe("maket_image — action=delete", () => {
 	it("removes file + store entry and emits assets:changed", async () => {
 		const { dir, store, bus, assets } = fixture();
 		writeFileSync(join(dir, "gone.png"), TINY_PNG);
-		store.saveAsset({ filename: "gone.png", title: "Gone" });
+		await store.saveAsset({ filename: "gone.png", title: "Gone" });
 
 		const listener = vi.fn();
 		bus.on("assets:changed", listener);
@@ -185,9 +189,9 @@ describe("maket_image — action=delete", () => {
 		);
 		expect(res.isError).toBeUndefined();
 		expect(assets.exists("gone.png")).toBe(false);
-		expect(store.loadAsset("gone.png")).toBeNull();
+		expect(await store.loadAsset("gone.png")).toBeNull();
 		expect(listener).toHaveBeenCalledTimes(1);
-		store.close();
+		await store.close();
 	});
 
 	it("errors when the file is missing", async () => {
@@ -198,7 +202,7 @@ describe("maket_image — action=delete", () => {
 			NO_EXTRA,
 		);
 		expect(res.isError).toBe(true);
-		store.close();
+		await store.close();
 	});
 });
 
@@ -223,8 +227,8 @@ describe("maket_image — action=import", () => {
 		);
 		expect(res.isError).toBeUndefined();
 		expect(assets.exists("source.png")).toBe(true);
-		expect(store.loadAsset("source.png")?.title).toBe("Imported");
-		store.close();
+		expect((await store.loadAsset("source.png"))?.title).toBe("Imported");
+		await store.close();
 		rmSync(dir, { recursive: true, force: true });
 	});
 
@@ -233,7 +237,7 @@ describe("maket_image — action=import", () => {
 		const tool = createMaketImageTool({ store, bus, assets });
 		const res = await tool.handler({ action: "import" }, NO_EXTRA);
 		expect(res.isError).toBe(true);
-		store.close();
+		await store.close();
 	});
 
 	it("errors when the local source does not exist", async () => {
@@ -244,7 +248,7 @@ describe("maket_image — action=import", () => {
 			NO_EXTRA,
 		);
 		expect(res.isError).toBe(true);
-		store.close();
+		await store.close();
 	});
 
 	it("rejects an invalid PNG at import and discards the copied file", async () => {
@@ -260,8 +264,8 @@ describe("maket_image — action=import", () => {
 		expect(res.isError).toBe(true);
 		expect((res.content[0] as any).text).toMatch(/Import rejected/);
 		expect(assets.exists("fake.png")).toBe(false);
-		expect(store.loadAsset("fake.png")).toBeNull();
-		store.close();
+		expect(await store.loadAsset("fake.png")).toBeNull();
+		await store.close();
 		rmSync(dir, { recursive: true, force: true });
 	});
 
@@ -277,8 +281,8 @@ describe("maket_image — action=import", () => {
 		expect(res.isError).toBe(true);
 		expect((res.content[0] as any).text).toMatch(/left in place/);
 		expect(assets.exists("corrupt.png")).toBe(true);
-		expect(store.loadAsset("corrupt.png")).toBeNull();
-		store.close();
+		expect(await store.loadAsset("corrupt.png")).toBeNull();
+		await store.close();
 	});
 
 	it("register-mode persists metadata for an already-on-disk asset", async () => {
@@ -292,7 +296,7 @@ describe("maket_image — action=import", () => {
 			NO_EXTRA,
 		);
 		expect(res.isError).toBeUndefined();
-		expect(store.loadAsset("existing.png")?.title).toBe("Pre-existing");
-		store.close();
+		expect((await store.loadAsset("existing.png"))?.title).toBe("Pre-existing");
+		await store.close();
 	});
 });

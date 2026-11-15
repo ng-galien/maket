@@ -54,7 +54,7 @@ describe("maket_html check — Chromium measurement of state-backed pages", () =
 		const bus = createBus();
 		const documents = createDocuments({ store });
 		const documentStates = createDocumentStates({ bus, documents, store });
-		store.saveDoc(
+		await store.saveDoc(
 			createDocument({
 				name: "graph",
 				canvas: {
@@ -67,8 +67,8 @@ describe("maket_html check — Chromium measurement of state-backed pages", () =
 				pages: [{ name: "P1", elements: [], html }],
 			}),
 		);
-		documents.loadAll();
-		documentStates.initialize("graph", ITEMS_SCHEMA, data);
+		await documents.loadAll();
+		await documentStates.initialize("graph", ITEMS_SCHEMA, data);
 		const browserPool = createBrowserPool(
 			{},
 			{
@@ -98,7 +98,11 @@ describe("maket_html check — Chromium measurement of state-backed pages", () =
 					},
 				},
 			}),
-			collectionCursors: createCollectionCursors({ bus, documents, store }),
+			collectionCursors: createCollectionCursors({
+				bus,
+				documents,
+				store,
+			}),
 		});
 		try {
 			const result = await tool.handler(
@@ -113,7 +117,7 @@ describe("maket_html check — Chromium measurement of state-backed pages", () =
 				template: (await layout.check(graph, html, 0)).status,
 			};
 		} finally {
-			store.close();
+			await store.close();
 		}
 	}
 

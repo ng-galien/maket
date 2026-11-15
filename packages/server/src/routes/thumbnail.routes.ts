@@ -30,7 +30,7 @@ async function handleThumbRequest(
 		const name = req.query.name as string | undefined;
 		if (!name)
 			return res.status(400).json({ error: "Missing ?name= parameter" });
-		const doc = documents.resolveOrLoad(name);
+		const doc = await documents.resolveOrLoad(name);
 		if (!doc)
 			return res.status(404).json({ error: `Document "${name}" not found` });
 
@@ -38,7 +38,7 @@ async function handleThumbRequest(
 		const widthPx = Math.max(60, Math.min(2000, Number(req.query.w) || 400));
 		const updatedAt =
 			(typeof req.query.t === "string" ? req.query.t : undefined) ??
-			store.listTimestamps().get(doc.name);
+			(await store.listTimestamps()).get(doc.name);
 
 		const buf = await thumbnailService.render(doc, {
 			page: page1based - 1,
@@ -62,6 +62,7 @@ async function handleThumbRequest(
 export function createThumbnailRouter(deps: ThumbnailRouterDeps): Router {
 	const router = createRouter();
 	router.get("/api/thumb", (req, res) => {
+		// biome-ignore lint/complexity/noVoid: the request answers its errors as an HTTP response
 		void handleThumbRequest(deps, req, res);
 	});
 	return router;

@@ -176,15 +176,18 @@ describe("per-page render selections", () => {
 });
 
 describe("cursorRenderOptions", () => {
-	it("maps each bound page's cursor onto per-page selections", () => {
+	it("maps each bound page's cursor onto per-page selections", async () => {
 		const doc = twoPagesForCursor();
-		const options = cursorRenderOptions(doc, (docName, pageIndex) => ({
-			docName,
-			pageIndex,
-			collection: "clients",
-			mode: pageIndex === 0 ? "all" : "rendered",
-			memberId: pageIndex === 0 ? null : "client_1",
-		}));
+		const options = await cursorRenderOptions(
+			doc,
+			async (docName, pageIndex) => ({
+				docName,
+				pageIndex,
+				collection: "clients",
+				mode: pageIndex === 0 ? "all" : "rendered",
+				memberId: pageIndex === 0 ? null : "client_1",
+			}),
+		);
 		expect(options).toEqual({
 			pages: {
 				list: { mode: "all", memberId: null },
@@ -193,11 +196,11 @@ describe("cursorRenderOptions", () => {
 		});
 	});
 
-	it("forces one mode across bound pages when asked", () => {
+	it("forces one mode across bound pages when asked", async () => {
 		const doc = twoPagesForCursor();
-		const options = cursorRenderOptions(
+		const options = await cursorRenderOptions(
 			doc,
-			(docName, pageIndex) => ({
+			async (docName, pageIndex) => ({
 				docName,
 				pageIndex,
 				collection: "clients",

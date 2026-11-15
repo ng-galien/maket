@@ -20,24 +20,27 @@ export function createChartesRouter({ store }: ChartesRouterDeps): Router {
 
 	router.get(
 		"/api/chartes",
-		(_req, res: Response<ChartesListResponse | HttpErrorResponse>) => {
+		async (_req, res: Response<ChartesListResponse | HttpErrorResponse>) => {
 			try {
-				res.json(store.loadAllChartes());
+				res.json(await store.loadAllChartes());
 			} catch (e: any) {
 				res.status(500).json({ error: e.message });
 			}
 		},
 	);
 
-	router.get("/api/charte/:name", (req, res: Response<CharteGetResponse>) => {
-		try {
-			const charte = store.loadCharte(req.params.name);
-			if (!charte) return res.status(404).json({ error: "Charte not found" });
-			res.json(charte);
-		} catch (e: any) {
-			res.status(500).json({ error: e.message });
-		}
-	});
+	router.get(
+		"/api/charte/:name",
+		async (req, res: Response<CharteGetResponse>) => {
+			try {
+				const charte = await store.loadCharte(req.params.name);
+				if (!charte) return res.status(404).json({ error: "Charte not found" });
+				res.json(charte);
+			} catch (e: any) {
+				res.status(500).json({ error: e.message });
+			}
+		},
+	);
 
 	return router;
 }

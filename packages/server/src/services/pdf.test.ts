@@ -39,8 +39,8 @@ function fixture() {
 		store,
 		service,
 		browserLaunch,
-		cleanup: () => {
-			store.close();
+		cleanup: async () => {
+			await store.close();
 			rmSync(tmp, { recursive: true, force: true });
 		},
 	};
@@ -168,7 +168,7 @@ describe("PdfService.render", () => {
 		};
 		const stateRenderer = createStateRenderer({
 			documentStates: {
-				get: () => ({
+				get: async () => ({
 					definition: {
 						documentId: doc.id,
 						schema,
@@ -186,7 +186,7 @@ describe("PdfService.render", () => {
 			},
 		});
 		const documentRenderer = createDocumentRenderer({
-			collectionRenderer: { render: (value) => value },
+			collectionRenderer: { render: async (value) => value },
 			stateRenderer,
 			structuredWorkspaces: {
 				renderCollection: () => {
@@ -219,7 +219,7 @@ describe("PdfService.render", () => {
 			expect.any(String),
 			expect.objectContaining({ waitUntil: "load" }),
 		);
-		store.close();
+		await store.close();
 		rmSync(tmp, { recursive: true, force: true });
 	});
 
@@ -256,7 +256,7 @@ describe("PdfService.render", () => {
 		};
 		const stateRenderer = createStateRenderer({
 			documentStates: {
-				get: () => ({
+				get: async () => ({
 					definition: {
 						documentId: doc.id,
 						schema,
@@ -275,7 +275,7 @@ describe("PdfService.render", () => {
 			stateRenderSlots: createStateRenderSlots({ documents }),
 		});
 		const documentRenderer = createDocumentRenderer({
-			collectionRenderer: { render: (value) => value },
+			collectionRenderer: { render: async (value) => value },
 			stateRenderer,
 			structuredWorkspaces: {
 				renderCollection: () => {
@@ -300,7 +300,7 @@ describe("PdfService.render", () => {
 		expect(pdfHtml).toMatch(
 			/<div class="flow" data-maket-render="mermaid" data-maket-from="state.flow"><svg[^>]*>[\s\S]*Draft[\s\S]*Signed[\s\S]*<\/svg><\/div>/,
 		);
-		store.close();
+		await store.close();
 		rmSync(tmp, { recursive: true, force: true });
 	});
 
@@ -309,7 +309,7 @@ describe("PdfService.render", () => {
 		await expect(service.render(makeDoc())).rejects.toThrow(
 			/No pages with HTML content/,
 		);
-		cleanup();
+		await cleanup();
 	});
 
 	it("propagates browser-launch failures", async () => {
@@ -326,7 +326,7 @@ describe("PdfService.render", () => {
 		});
 		await expect(service.render(doc)).rejects.toThrow(/no browser in tests/);
 		expect(browserLaunch).toHaveBeenCalled();
-		cleanup();
+		await cleanup();
 	});
 
 	it("follows the page cursors by default and forces modes on demand", async () => {
@@ -335,7 +335,7 @@ describe("PdfService.render", () => {
 		const documents = createDocuments({ store });
 		const assets = createAssetsService({ assetsDir: tmp });
 		const config = { ASSETS_DIR: tmp } as unknown as Config;
-		const renderDocument = vi.fn((doc: Document) => doc);
+		const renderDocument = vi.fn(async (doc: Document) => doc);
 		const service = createPdfService(
 			{
 				documents,
@@ -347,7 +347,7 @@ describe("PdfService.render", () => {
 				},
 				documentRenderer: { render: renderDocument },
 				collectionCursors: {
-					resolve: (docName, pageIndex) => ({
+					resolve: async (docName, pageIndex) => ({
 						docName,
 						pageIndex,
 						collection: "clients",
@@ -390,7 +390,7 @@ describe("PdfService.render", () => {
 				pages: { "page-p": { mode: "all", memberId: "member_2" } },
 			},
 		});
-		store.close();
+		await store.close();
 		rmSync(tmp, { recursive: true, force: true });
 	});
 
@@ -430,7 +430,7 @@ describe("PdfService.render", () => {
 		);
 		expect(page.close).toHaveBeenCalledTimes(1);
 		expect(page.pdf).not.toHaveBeenCalled();
-		store.close();
+		await store.close();
 		rmSync(tmp, { recursive: true, force: true });
 	});
 });

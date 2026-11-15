@@ -38,12 +38,12 @@ const stores: Store[] = [];
 beforeEach(() => {
 	tmp = mkdtempSync(join(tmpdir(), "maket-bundle-"));
 });
-afterEach(() => {
-	for (const store of stores.splice(0)) store.close();
+afterEach(async () => {
+	for (const store of stores.splice(0)) await store.close();
 	rmSync(tmp, { recursive: true, force: true });
 });
 
-function maket() {
+async function maket() {
 	const store = createSQLiteStore(":memory:");
 	stores.push(store);
 	const container = createAppContainer({
@@ -57,7 +57,7 @@ function maket() {
 	});
 	const resolve = <T>(name: string) => container.resolve<T>(name);
 	const documents = resolve<Documents>("documents");
-	documents.loadAll();
+	await documents.loadAll();
 	return {
 		store,
 		documents,
@@ -70,11 +70,11 @@ function maket() {
 }
 
 async function workspaceWith(
-	current: ReturnType<typeof maket>,
+	current: Awaited<ReturnType<typeof maket>>,
 	name: string,
 	codes: string[],
 ): Promise<string> {
-	const workspace = current.workspaces.create({
+	const workspace = await current.workspaces.create({
 		name,
 		dataSchema: schema,
 		representationSchema: {
@@ -95,7 +95,7 @@ async function workspaceWith(
 
 describe("Structured Workspaces in a .maket bundle", () => {
 	it("carries definitions and item rows of two workspaces, item documents rendered without state; an import rebuilds the rows and reconnects the documents", async () => {
-		const source = maket();
+		const source = await maket();
 		const alpha = await workspaceWith(source, "Alpha", ["a-1", "a-2", "a-3"]);
 		const beta = await workspaceWith(source, "Beta", ["b-1", "b-2"]);
 		await source.workspaces.updateItem("Alpha", "a-2", 1, {
@@ -104,9 +104,9 @@ describe("Structured Workspaces in a .maket bundle", () => {
 			status: "done",
 		});
 		await source.workspaces.deleteItem("Alpha", "a-3");
-		const opened = source.workspaces.openItem(alpha, "Alpha a-1");
+		const opened = await source.workspaces.openItem(alpha, "Alpha a-1");
 		if (!opened) throw new Error("Item document not created.");
-		source.annotations.create({
+		await source.annotations.create({
 			id: "note-a-1",
 			docName: opened.name,
 			type: "note",
@@ -161,42 +161,44 @@ describe("Structured Workspaces in a .maket bundle", () => {
 		expect(source.documents.resolve("Alpha a-2")).toBeNull();
 		expect(source.documents.resolve("Alpha a-1")).toBe(opened);
 
-		const target = maket();
-		const restored = target.bundleImport.restore(bundle);
+		const target = await maket();
+		const restored = await target.bundleImport.restore(bundle);
 		expect(restored.structuredWorkspacesImported.sort()).toEqual([
 			"Alpha",
 			"Beta",
 		]);
-		const imported = (name: string) => {
-			const view = target.workspaces.get(name);
+		const imported = async (name: string) => {
+			const view = await target.workspaces.get(name);
 			if (!view) throw new Error(`${name} not imported.`);
 			return view;
 		};
-		expect(imported("Alpha").itemCounts).toEqual({ items: 2 });
-		expect(imported("Beta").itemCounts).toEqual({ items: 2 });
+		expect((await imported("Alpha")).itemCounts).toEqual({ items: 2 });
+		expect((await imported("Beta")).itemCounts).toEqual({ items: 2 });
 		for (const name of ["Alpha", "Beta"])
-			expect(target.workspaces.check(name).verdict).toBe("ready");
-		const alphaId = imported("Alpha").id;
-		expect(target.workspaces.getItem(alphaId, "a-2")).toMatchObject({
+			expect((await target.workspaces.check(name)).verdict).toBe("ready");
+		const alphaId = (await imported("Alpha")).id;
+		expect(await target.workspaces.getItem(alphaId, "a-2")).toMatchObject({
 			sequence: 2,
 			dataRevision: 2,
 			data: { title: "Alpha two, edited", code: "a-2", status: "done" },
 		});
-		const reopened = target.workspaces.openItem(alphaId, "Alpha a-1");
+		const reopened = await target.workspaces.openItem(alphaId, "Alpha a-1");
 		expect(reopened?.meta.structuredWorkspace).toMatchObject({
 			role: "item",
 			workspaceId: alphaId,
 			itemId: "a-1",
 		});
 		expect(reopened?.pages[0]?.html).toContain("{{ state.title }}");
-		expect(target.documentStates.get("Alpha a-1")?.current).toMatchObject({
+		expect(
+			(await target.documentStates.get("Alpha a-1"))?.current,
+		).toMatchObject({
 			revision: 1,
 			data: { title: "Alpha a-1", code: "a-1" },
 		});
-		expect(target.annotations.forDoc("Alpha a-1")).toEqual([
+		expect(await target.annotations.forDoc("Alpha a-1")).toEqual([
 			expect.objectContaining({ text: "Check the title" }),
 		]);
-		expect(beta).not.toBe(imported("Beta").id);
+		expect(beta).not.toBe((await imported("Beta")).id);
 	});
 
 	it("imports a bundle written by the d4e9b23 engine into a workspace with the identity migration v22 declares: add_item and update_item work, check is ready", async () => {
@@ -212,22 +214,22 @@ describe("Structured Workspaces in a .maket bundle", () => {
 		expect(
 			old?.workspace.representationSchema.collections.items,
 		).not.toHaveProperty("identity");
-		const target = maket();
+		const target = await maket();
 		expect(
-			target.bundleImport.restore(bundle).structuredWorkspacesImported,
+			(await target.bundleImport.restore(bundle)).structuredWorkspacesImported,
 		).toEqual(["Old"]);
-		const view = target.workspaces.get("Old");
+		const view = await target.workspaces.get("Old");
 		if (!view) throw new Error("Old not imported.");
 		expect(view.representationSchema.collections.items?.identity).toBe("/id");
 		expect(view.dataSchema).toMatchObject({
 			properties: { title: { type: "string" }, id: { type: "string" } },
 			required: ["title", "id"],
 		});
-		expect(target.workspaces.getItem(view.id, "old1")?.data).toEqual({
+		expect((await target.workspaces.getItem(view.id, "old1"))?.data).toEqual({
 			title: "First",
 			id: "old1",
 		});
-		expect(target.workspaces.check("Old").verdict).toBe("ready");
+		expect((await target.workspaces.check("Old")).verdict).toBe("ready");
 		await expect(
 			target.workspaces.addItem({
 				workspace: "Old",
@@ -244,19 +246,21 @@ describe("Structured Workspaces in a .maket bundle", () => {
 			}),
 		).resolves.toMatchObject({ dataRevision: 2 });
 		expect(
-			target.workspaces.openItem(view.id, "Old First")?.meta
+			(await target.workspaces.openItem(view.id, "Old First"))?.meta
 				.structuredWorkspace,
 		).toMatchObject({
 			itemId: "old1",
 		});
-		expect(target.documentStates.get("Old First")?.current.data).toEqual({
+		expect(
+			(await target.documentStates.get("Old First"))?.current.data,
+		).toEqual({
 			title: "First",
 			id: "old1",
 		});
 	});
 
 	it("reports the items whose document an export without a name list leaves out, and keeps their workspace", async () => {
-		const current = maket();
+		const current = await maket();
 		await workspaceWith(current, "Gamma", ["g-1", "g-2"]);
 		const holder = createDocument({
 			name: "Gamma g-2",
@@ -268,7 +272,7 @@ describe("Structured Workspaces in a .maket bundle", () => {
 				bg: "#fff",
 			},
 		});
-		current.store.saveDoc(holder);
+		await current.store.saveDoc(holder);
 		const built = await current.bundleExport.build({ includeAssets: false });
 		if (!built.ok) throw new Error(built.message);
 		expect(built.itemsLeftOut).toEqual([
@@ -295,13 +299,14 @@ describe("Structured Workspaces in a .maket bundle", () => {
 	});
 
 	it("keeps only the item document an annotation lands on during an export; the export releases the others", async () => {
-		const current = maket();
+		const current = await maket();
 		await workspaceWith(current, "Delta", ["d-1", "d-2", "d-3"]);
 		const pending = current.bundleExport.build({
 			names: ["Delta d-1", "Delta d-2", "Delta d-3"],
 			includeAssets: false,
 		});
-		current.annotations.create({
+		await new Promise((resolve) => setImmediate(resolve));
+		await current.annotations.create({
 			id: "note-d-2",
 			docName: "Delta d-2",
 			type: "note",
@@ -310,8 +315,8 @@ describe("Structured Workspaces in a .maket bundle", () => {
 		});
 		const built = await pending;
 		expect(built.ok).toBe(true);
-		expect(current.store.loadOne("Delta d-2")).not.toBeNull();
-		expect(current.store.loadOne("Delta d-1")).toBeNull();
-		expect(current.store.loadOne("Delta d-3")).toBeNull();
+		expect(await current.store.loadOne("Delta d-2")).not.toBeNull();
+		expect(await current.store.loadOne("Delta d-1")).toBeNull();
+		expect(await current.store.loadOne("Delta d-3")).toBeNull();
 	});
 });

@@ -15,39 +15,43 @@ import type { Bus } from "./bus.js";
 import type { Documents } from "./documents.js";
 
 export interface Collections {
-	list(): CollectionSummary[];
-	loadAll(): Collection[];
-	resolve(name: string): Collection | null;
+	list(): Promise<CollectionSummary[]>;
+	loadAll(): Promise<Collection[]>;
+	resolve(name: string): Promise<Collection | null>;
 	create(
 		name: string,
 		schema: CollectionSchema,
 		description?: string,
-	): Collection;
-	save(collection: Collection): void;
+	): Promise<Collection>;
+	save(collection: Collection): Promise<void>;
 	validateSchema(
 		name: string,
 		schema: CollectionSchema,
-	): CollectionSchemaValidation;
+	): Promise<CollectionSchemaValidation>;
 	changeSchema(
 		name: string,
 		schema: CollectionSchema,
-	): CollectionSchemaValidation;
-	addRow(name: string, data: Record<string, unknown>, id?: string): Collection;
+	): Promise<CollectionSchemaValidation>;
+	addRow(
+		name: string,
+		data: Record<string, unknown>,
+		id?: string,
+	): Promise<Collection>;
 	updateRow(
 		name: string,
 		id: string,
 		data: Record<string, unknown>,
-	): Collection;
-	deleteRow(name: string, id: string): Collection;
-	delete(name: string): boolean;
-	fields(name: string): CollectionField[];
+	): Promise<Collection>;
+	deleteRow(name: string, id: string): Promise<Collection>;
+	delete(name: string): Promise<boolean>;
+	fields(name: string): Promise<CollectionField[]>;
 	bindPage(
 		docName: string,
 		pageIndex: number,
 		collectionName: string,
-	): Document;
-	clearPageBinding(docName: string, pageIndex: number): Document;
-	referencedBy(docs: readonly Document[]): Collection[];
+	): Promise<Document>;
+	clearPageBinding(docName: string, pageIndex: number): Promise<Document>;
+	referencedBy(docs: readonly Document[]): Promise<Collection[]>;
 }
 
 export interface CollectionSchemaValidation {
@@ -63,72 +67,72 @@ export interface CollectionsDeps {
 
 export function createCollections(deps: CollectionsDeps): Collections {
 	return {
-		list() {
-			return deps.store.loadAllCollections().map(summarizeCollection);
+		async list() {
+			return (await deps.store.loadAllCollections()).map(summarizeCollection);
 		},
-		loadAll() {
-			return deps.store.loadAllCollections();
+		async loadAll() {
+			return await deps.store.loadAllCollections();
 		},
-		resolve(name) {
-			return deps.store.loadCollection(name);
+		async resolve(name) {
+			return await deps.store.loadCollection(name);
 		},
-		create(name, schema, description) {
-			return createCollection(deps, name, schema, description);
+		async create(name, schema, description) {
+			return await createCollection(deps, name, schema, description);
 		},
-		save(collection) {
-			persistCollection(deps, collection);
+		async save(collection) {
+			await persistCollection(deps, collection);
 		},
-		validateSchema(name, schema) {
-			return validateCollectionSchemaChange(deps, name, schema);
+		async validateSchema(name, schema) {
+			return await validateCollectionSchemaChange(deps, name, schema);
 		},
-		changeSchema(name, schema) {
-			return changeCollectionSchema(deps, name, schema);
+		async changeSchema(name, schema) {
+			return await changeCollectionSchema(deps, name, schema);
 		},
-		addRow(name, data, id) {
-			return addCollectionRow(deps, name, data, id);
+		async addRow(name, data, id) {
+			return await addCollectionRow(deps, name, data, id);
 		},
-		updateRow(name, id, data) {
-			return updateCollectionRow(deps, name, id, data);
+		async updateRow(name, id, data) {
+			return await updateCollectionRow(deps, name, id, data);
 		},
-		deleteRow(name, id) {
-			return deleteCollectionRow(deps, name, id);
+		async deleteRow(name, id) {
+			return await deleteCollectionRow(deps, name, id);
 		},
-		delete(name) {
-			return deleteCollection(deps, name);
+		async delete(name) {
+			return await deleteCollection(deps, name);
 		},
-		fields(name) {
-			return listCollectionFields(resolveRequiredCollection(deps, name));
+		async fields(name) {
+			return listCollectionFields(await resolveRequiredCollection(deps, name));
 		},
-		bindPage(docName, pageIndex, collectionName) {
-			return updatePageBinding(deps, docName, pageIndex, collectionName);
+		async bindPage(docName, pageIndex, collectionName) {
+			return await updatePageBinding(deps, docName, pageIndex, collectionName);
 		},
-		clearPageBinding(docName, pageIndex) {
-			return updatePageBinding(deps, docName, pageIndex, null);
+		async clearPageBinding(docName, pageIndex) {
+			return await updatePageBinding(deps, docName, pageIndex, null);
 		},
-		referencedBy(docs) {
-			return referencedBy(deps, docs);
+		async referencedBy(docs) {
+			return await referencedBy(deps, docs);
 		},
 	};
 }
 
-function persistCollection(
+async function persistCollection(
 	{ bus, store }: CollectionsDeps,
 	collection: Collection,
-): void {
-	store.saveCollection(collection);
-	bus.emit("collection:saved", { name: collection.name });
-	bus.emit("toast", {
+): Promise<void> {
+	await store.saveCollection(collection);
+	await bus.emit("collection:saved", { name: collection.name });
+	await bus.emit("toast", {
 		key: "toast_collection_saved",
 		params: { name: collection.name },
 		level: "success",
 	});
 }
 
-function resolveRequiredCollection(
+async function resolveRequiredCollection(
 	{ store }: CollectionsDeps,
 	name: string,
-): Collection {
-	const collection = store.loadCollection(name);
+): Promise<Collection> {
+	const collection = await store.loadCollection(name);
 	if (!collection)
 		throw new MessageError(
 			`Collection "${name}" not found.`,
@@ -138,58 +142,61 @@ function resolveRequiredCollection(
 	return collection;
 }
 
-function createCollection(
+async function createCollection(
 	deps: CollectionsDeps,
 	name: string,
 	schema: CollectionSchema,
 	description?: string,
-): Collection {
+): Promise<Collection> {
 	const collection = { name, description, schema, members: [] };
-	persistCollection(deps, collection);
+	await persistCollection(deps, collection);
 	return collection;
 }
 
-function validateCollectionSchemaChange(
+async function validateCollectionSchemaChange(
 	deps: CollectionsDeps,
 	name: string,
 	schema: CollectionSchema,
-): CollectionSchemaValidation {
-	const collection = resolveRequiredCollection(deps, name);
+): Promise<CollectionSchemaValidation> {
+	const collection = await resolveRequiredCollection(deps, name);
 	const issues = validateCollection({ ...collection, schema });
 	return { valid: issues.length === 0, issues };
 }
 
-function changeCollectionSchema(
+async function changeCollectionSchema(
 	deps: CollectionsDeps,
 	name: string,
 	schema: CollectionSchema,
-): CollectionSchemaValidation {
-	const result = validateCollectionSchemaChange(deps, name, schema);
+): Promise<CollectionSchemaValidation> {
+	const result = await validateCollectionSchemaChange(deps, name, schema);
 	if (!result.valid) return result;
-	persistCollection(deps, { ...resolveRequiredCollection(deps, name), schema });
+	await persistCollection(deps, {
+		...(await resolveRequiredCollection(deps, name)),
+		schema,
+	});
 	return result;
 }
 
-function addCollectionRow(
+async function addCollectionRow(
 	deps: CollectionsDeps,
 	name: string,
 	data: Record<string, unknown>,
 	id?: string,
-): Collection {
-	const collection = resolveRequiredCollection(deps, name);
+): Promise<Collection> {
+	const collection = await resolveRequiredCollection(deps, name);
 	const member = collectionMember(collection, data, id);
 	const next = { ...collection, members: [...collection.members, member] };
-	persistCollection(deps, next);
+	await persistCollection(deps, next);
 	return next;
 }
 
-function updateCollectionRow(
+async function updateCollectionRow(
 	deps: CollectionsDeps,
 	name: string,
 	id: string,
 	data: Record<string, unknown>,
-): Collection {
-	const collection = resolveRequiredCollection(deps, name);
+): Promise<Collection> {
+	const collection = await resolveRequiredCollection(deps, name);
 	assertExistingRow(collection, id);
 	const next = {
 		...collection,
@@ -197,31 +204,31 @@ function updateCollectionRow(
 			member.id === id ? { ...member, data } : member,
 		),
 	};
-	persistCollection(deps, next);
+	await persistCollection(deps, next);
 	return next;
 }
 
-function deleteCollectionRow(
+async function deleteCollectionRow(
 	deps: CollectionsDeps,
 	name: string,
 	id: string,
-): Collection {
-	const collection = resolveRequiredCollection(deps, name);
+): Promise<Collection> {
+	const collection = await resolveRequiredCollection(deps, name);
 	assertExistingRow(collection, id);
 	const members = collection.members
 		.filter((member) => member.id !== id)
 		.sort((a, b) => a.position - b.position)
 		.map((member, position) => ({ ...member, position }));
 	const next = { ...collection, members };
-	persistCollection(deps, next);
+	await persistCollection(deps, next);
 	return next;
 }
 
-function deleteCollection(
+async function deleteCollection(
 	{ bus, store }: CollectionsDeps,
 	name: string,
-): boolean {
-	const references = referencedDocuments(name, store.loadAll());
+): Promise<boolean> {
+	const references = referencedDocuments(name, await store.loadAll());
 	if (references.length > 0) {
 		throw new MessageError(
 			`Collection "${name}" is used by ${references.join(", ")}. Unbind it before deleting.`,
@@ -229,10 +236,10 @@ function deleteCollection(
 			{ name, documents: references.join(", ") },
 		);
 	}
-	const deleted = store.deleteCollection(name);
+	const deleted = await store.deleteCollection(name);
 	if (deleted) {
-		bus.emit("collection:deleted", { name });
-		bus.emit("toast", {
+		await bus.emit("collection:deleted", { name });
+		await bus.emit("toast", {
 			key: "toast_collection_deleted",
 			params: { name },
 			level: "success",
@@ -241,13 +248,13 @@ function deleteCollection(
 	return deleted;
 }
 
-function updatePageBinding(
+async function updatePageBinding(
 	deps: CollectionsDeps,
 	docName: string,
 	pageIndex: number,
 	collectionName: string | null,
-): Document {
-	const doc = deps.documents.resolveOrLoad(docName);
+): Promise<Document> {
+	const doc = await deps.documents.resolveOrLoad(docName);
 	if (!doc)
 		throw new MessageError(
 			`Document "${docName}" not found.`,
@@ -268,7 +275,7 @@ function updatePageBinding(
 			{ name: doc.name },
 		);
 	}
-	if (collectionName) resolveRequiredCollection(deps, collectionName);
+	if (collectionName) await resolveRequiredCollection(deps, collectionName);
 	if (collectionName) {
 		page.collection = { name: collectionName };
 		doc.dataModel = "collection";
@@ -278,22 +285,25 @@ function updatePageBinding(
 			doc.dataModel = "static";
 		}
 	}
-	deps.documents.persist(doc.name);
-	deps.bus.emit("document:saved", { docName: doc.name });
+	await deps.documents.persist(doc.name);
+	await deps.bus.emit("document:saved", { docName: doc.name });
 	return doc;
 }
 
-function referencedBy(
+async function referencedBy(
 	deps: CollectionsDeps,
 	docs: readonly Document[],
-): Collection[] {
+): Promise<Collection[]> {
 	const names = new Set<string>();
 	for (const doc of docs) {
 		for (const page of doc.pages) {
 			if (page.collection?.name) names.add(page.collection.name);
 		}
 	}
-	return [...names].map((name) => resolveRequiredCollection(deps, name));
+	const collections: Collection[] = [];
+	for (const name of names)
+		collections.push(await resolveRequiredCollection(deps, name));
+	return collections;
 }
 
 function referencedDocuments(

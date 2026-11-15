@@ -78,7 +78,10 @@ export function createAssetsRouter({
 
 	router.use("/assets", express.static(ASSETS_DIR, { maxAge: 0, etag: true }));
 
-	router.get("/api/assets", (_req, res) => listAssets(res, store, assets));
+	router.get(
+		"/api/assets",
+		async (_req, res) => await listAssets(res, store, assets),
+	);
 	router.post("/api/upload", parseUploadJson, (req, res) =>
 		handleUpload(req, res, assets, bus),
 	);
@@ -218,13 +221,13 @@ async function renderVariantBuffer(
 	return Buffer.from(await image.getBuffer("image/jpeg", { quality }));
 }
 
-function listAssets(
+async function listAssets(
 	res: Response<AssetsListResponse>,
 	store: Store,
 	assets: AssetsService,
-): void {
+): Promise<void> {
 	const files = assets.listFilenames();
-	const dbAssets = store.loadAllAssets();
+	const dbAssets = await store.loadAllAssets();
 	const images = files.map((f) => {
 		const meta = dbAssets.find((a) => a.filename === f);
 		return meta ? { file: f, ...meta } : { file: f };
@@ -248,8 +251,9 @@ async function handleUpload(
 		}
 		const replaced = assets.exists(upload.cleanName);
 		await assets.importBuffer(upload.buf, upload.cleanName, true);
+		// biome-ignore lint/complexity/noVoid: optimize catches its errors and answers null
 		setTimeout(() => void assets.optimize(upload.cleanName), 0);
-		bus.emit("assets:changed", {});
+		await bus.emit("assets:changed", {});
 		log(
 			`${replaced ? "Replaced" : "Uploaded"}: ${upload.cleanName} (${upload.buf.length} bytes)`,
 		);

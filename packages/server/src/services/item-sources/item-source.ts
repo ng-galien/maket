@@ -121,9 +121,9 @@ export interface ItemSource {
 	/** What the source supports; the engine never asks for more. */
 	capabilities(): ItemSourceCapabilities;
 	/** One batch of item summaries matching the query, in index order. */
-	list(query: ItemQuery): ItemPage;
+	list(query: ItemQuery): Promise<ItemPage>;
 	/** The whole current data of one item, or null when the source has no such item. */
-	get(id: string): ItemRecord | null;
+	get(id: string): Promise<ItemRecord | null>;
 	/** Add an item; only when `capabilities().create` is true. */
 	create?(input: ItemCreation): Promise<ItemRecord>;
 	/** Replace an item's data at `expectedRevision`, else fail with stale_revision. */

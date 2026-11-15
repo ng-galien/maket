@@ -100,38 +100,41 @@ export interface PlacedElementSpec {
 
 export interface PageComposition {
 	/** Creates, persists and announces a document; refuses a taken name. */
-	createDocument(input: NewDocument): CompositionResult<Document>;
+	createDocument(input: NewDocument): Promise<CompositionResult<Document>>;
 	/** Appends a page at the end of a writable document. */
-	appendPage(docName: string, input: NewPage): CompositionResult<Page>;
-	removePage(docName: string, pageId: string): CompositionResult<Page>;
+	appendPage(docName: string, input: NewPage): Promise<CompositionResult<Page>>;
+	removePage(docName: string, pageId: string): Promise<CompositionResult<Page>>;
 	/** Replaces the canvas of a writable document. */
-	setCanvas(docName: string, canvas: Canvas): CompositionResult<Document>;
+	setCanvas(
+		docName: string,
+		canvas: Canvas,
+	): Promise<CompositionResult<Document>>;
 	/** Places a new element on a page and returns its `data-id`. */
 	addElement(
 		docName: string,
 		pageIndex: number,
 		spec: PlacedElementSpec,
-	): CompositionResult<string>;
+	): Promise<CompositionResult<string>>;
 	/** Moves or resizes a placed element. */
 	setElementBox(
 		docName: string,
 		pageIndex: number,
 		elementId: string,
 		box: PlacedBox,
-	): CompositionResult<void>;
+	): Promise<CompositionResult<void>>;
 	/** Removes a placed element. */
 	removeElement(
 		docName: string,
 		pageIndex: number,
 		elementId: string,
-	): CompositionResult<void>;
+	): Promise<CompositionResult<void>>;
 	/** Replaces the inner HTML of an element (in-place text editing). */
 	editElementHtml(
 		docName: string,
 		pageIndex: number,
 		elementId: string,
 		html: string,
-	): CompositionResult<void>;
+	): Promise<CompositionResult<void>>;
 }
 
 export interface PageCompositionDeps {
@@ -222,11 +225,11 @@ function newElementId(body: DomBody, kind: PlacedElementKind): string {
 	}
 }
 
-function writableDocument(
+async function writableDocument(
 	deps: PageCompositionDeps,
 	docName: string,
-): CompositionResult<Document> {
-	const doc = deps.documents.resolveOrLoad(docName);
+): Promise<CompositionResult<Document>> {
+	const doc = await deps.documents.resolveOrLoad(docName);
 	if (!doc) return refuse("not_found", `Document "${docName}" not found`);
 	const locked = lockedDocumentMessage(doc);
 	if (locked) return refuse("locked", locked);
@@ -236,13 +239,13 @@ function writableDocument(
 /** The authored page behind a page index of the rendered document, which
  * differs when a state list flows onto continuation pages; null for a
  * continuation page. */
-function authoredPageIndex(
+async function authoredPageIndex(
 	deps: PageCompositionDeps,
 	doc: Document,
 	shownIndex: number,
-): number | null {
+): Promise<number | null> {
 	if (doc.dataModel !== "state") return shownIndex;
-	const shown = deps.documentRenderer.render(doc).pages;
+	const shown = (await deps.documentRenderer.render(doc)).pages;
 	if (shown.length === doc.pages.length) return shownIndex;
 	const shownPage = shown[shownIndex];
 	if (!shownPage) return shownIndex;
@@ -254,16 +257,16 @@ function authoredPageIndex(
 
 /** A writable authored page of `docName`: not locked, not a generated
  * continuation, not controlled by a Workspace template. */
-function writablePage(
+async function writablePage(
 	deps: PageCompositionDeps,
 	docName: string,
 	shownIndex: number,
 	requireHtml: boolean,
-): CompositionResult<{ doc: Document; page: Page }> {
-	const writable = writableDocument(deps, docName);
+): Promise<CompositionResult<{ doc: Document; page: Page }>> {
+	const writable = await writableDocument(deps, docName);
 	if (!writable.ok) return writable;
 	const doc = writable.value;
-	const index = authoredPageIndex(deps, doc, shownIndex);
+	const index = await authoredPageIndex(deps, doc, shownIndex);
 	if (index === null)
 		return refuse(
 			"continuation_page",
@@ -290,12 +293,12 @@ function writablePage(
 // validation, persistence and bus notification are owned here on purpose.
 /** Resolves a writable authored page, lets `mutate` change its DOM, then
  * strips active markup, validates, persists and announces the result. */
-function mutatePage<T>(
+async function mutatePage<T>(
 	deps: PageCompositionDeps,
 	target: { docName: string; pageIndex: number; requireHtml?: boolean },
 	mutate: (body: DomBody, doc: Document) => CompositionResult<T>,
-): CompositionResult<T> {
-	const resolved = writablePage(
+): Promise<CompositionResult<T>> {
+	const resolved = await writablePage(
 		deps,
 		target.docName,
 		target.pageIndex,
@@ -311,13 +314,16 @@ function mutatePage<T>(
 	if (!result.ok) return result;
 	const nextHtml = stripActiveHtml(body.innerHTML);
 	try {
-		validateStateTemplateUpdate(doc, deps.store, { ...page, html: nextHtml });
+		await validateStateTemplateUpdate(doc, deps.store, {
+			...page,
+			html: nextHtml,
+		});
 	} catch (error) {
 		return refuse("invalid", errorMessage(error));
 	}
 	page.html = nextHtml;
-	deps.documents.persist(doc.name);
-	deps.bus.emit("document:saved", { docName: doc.name });
+	await deps.documents.persist(doc.name);
+	await deps.bus.emit("document:saved", { docName: doc.name });
 	return result;
 }
 
@@ -357,11 +363,11 @@ function placementFits(doc: Document, box: PlacedBox): CompositionResult<void> {
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
 // Document creation coordinates the document factory, the registry,
 // persistence and the post-commit bus notifications.
-function createDocumentIn(
+async function createDocumentIn(
 	deps: PageCompositionDeps,
 	input: NewDocument,
-): CompositionResult<Document> {
-	if (deps.documents.nameTaken(input.name))
+): Promise<CompositionResult<Document>> {
+	if (await deps.documents.nameTaken(input.name))
 		return refuse("name_taken", `Document "${input.name}" already exists`);
 	const doc = createDocument({
 		name: input.name,
@@ -375,9 +381,9 @@ function createDocumentIn(
 				}),
 	});
 	deps.documents.all().set(doc.name, doc);
-	deps.documents.persist(doc.name);
-	deps.bus.emit("document:created", { docName: doc.name });
-	deps.bus.emit("toast", {
+	await deps.documents.persist(doc.name);
+	await deps.bus.emit("document:created", { docName: doc.name });
+	await deps.bus.emit("toast", {
 		key: "toast_document_created",
 		params: {
 			doc: doc.name,
@@ -389,12 +395,12 @@ function createDocumentIn(
 	return { ok: true, value: doc };
 }
 
-function appendPageTo(
+async function appendPageTo(
 	deps: PageCompositionDeps,
 	docName: string,
 	input: NewPage,
-): CompositionResult<Page> {
-	const writable = writableDocument(deps, docName);
+): Promise<CompositionResult<Page>> {
+	const writable = await writableDocument(deps, docName);
 	if (!writable.ok) return writable;
 	const doc = writable.value;
 	const owner = doc.meta.structuredWorkspace;
@@ -412,20 +418,20 @@ function appendPageTo(
 		if (doc.dataModel === "state") validateDocumentStatePageTemplate(page);
 		doc.pages.push(page);
 		doc.activePage = doc.pages.length - 1;
-		deps.documents.persist(doc.name);
+		await deps.documents.persist(doc.name);
 	} catch (error) {
 		return refuse("invalid", errorMessage(error));
 	}
-	deps.bus.emit("document:loaded", { docName: doc.name });
+	await deps.bus.emit("document:loaded", { docName: doc.name });
 	return { ok: true, value: page };
 }
 
-function removePageFrom(
+async function removePageFrom(
 	deps: PageCompositionDeps,
 	docName: string,
 	pageId: string,
-): CompositionResult<Page> {
-	const writable = writableDocument(deps, docName);
+): Promise<CompositionResult<Page>> {
+	const writable = await writableDocument(deps, docName);
 	if (!writable.ok) return writable;
 	const doc = writable.value;
 	const index = doc.pages.findIndex((page) => page.id === pageId);
@@ -442,41 +448,41 @@ function removePageFrom(
 	doc.pages.splice(index, 1);
 	doc.activePage = Math.min(index, doc.pages.length - 1);
 	try {
-		deps.documents.persist(doc.name);
+		await deps.documents.persist(doc.name);
 	} catch (error) {
 		doc.pages = before;
 		doc.activePage = active;
 		return refuse("invalid", errorMessage(error));
 	}
-	deps.bus.emit("document:loaded", { docName: doc.name });
+	await deps.bus.emit("document:loaded", { docName: doc.name });
 	return { ok: true, value: nextPage };
 }
 
-function setCanvasOf(
+async function setCanvasOf(
 	deps: PageCompositionDeps,
 	docName: string,
 	canvas: Canvas,
-): CompositionResult<Document> {
-	const writable = writableDocument(deps, docName);
+): Promise<CompositionResult<Document>> {
+	const writable = await writableDocument(deps, docName);
 	if (!writable.ok) return writable;
 	const doc = writable.value;
 	doc.canvas = canvas;
-	deps.documents.persist(doc.name);
-	deps.bus.emit("canvas:changed", { docName: doc.name });
+	await deps.documents.persist(doc.name);
+	await deps.bus.emit("canvas:changed", { docName: doc.name });
 	return { ok: true, value: doc };
 }
 
-function addElementTo(
+async function addElementTo(
 	deps: PageCompositionDeps,
 	target: { docName: string; pageIndex: number },
 	spec: PlacedElementSpec,
-): CompositionResult<string> {
+): Promise<CompositionResult<string>> {
 	if (spec.kind === "image" && (!spec.asset || !deps.assets.exists(spec.asset)))
 		return refuse(
 			"asset_missing",
 			`Image "${spec.asset ?? ""}" is not in the image library`,
 		);
-	return mutatePage(deps, target, (body, doc) => {
+	return await mutatePage(deps, target, (body, doc) => {
 		const fits = placementFits(doc, spec.box);
 		if (!fits.ok) return fits;
 		const box = clampPlacedBox(spec.box, doc.canvas.w, doc.canvas.h);
@@ -491,13 +497,13 @@ function addElementTo(
 	});
 }
 
-function setElementBoxOn(
+async function setElementBoxOn(
 	deps: PageCompositionDeps,
 	target: { docName: string; pageIndex: number },
 	elementId: string,
 	box: PlacedBox,
-): CompositionResult<void> {
-	return mutatePage(deps, target, (body, doc) => {
+): Promise<CompositionResult<void>> {
+	return await mutatePage(deps, target, (body, doc) => {
 		const fits = placementFits(doc, box);
 		if (!fits.ok) return fits;
 		const placed = placedElement(body, elementId);
@@ -514,12 +520,12 @@ function setElementBoxOn(
 	});
 }
 
-function removeElementFrom(
+async function removeElementFrom(
 	deps: PageCompositionDeps,
 	target: { docName: string; pageIndex: number },
 	elementId: string,
-): CompositionResult<void> {
-	return mutatePage(deps, target, (body) => {
+): Promise<CompositionResult<void>> {
+	return await mutatePage(deps, target, (body) => {
 		const placed = placedElement(body, elementId);
 		if (!placed.ok) return placed;
 		placed.value.remove();
@@ -527,13 +533,13 @@ function removeElementFrom(
 	});
 }
 
-function editElementHtmlOn(
+async function editElementHtmlOn(
 	deps: PageCompositionDeps,
 	target: { docName: string; pageIndex: number },
 	elementId: string,
 	html: string,
-): CompositionResult<void> {
-	return mutatePage(deps, { ...target, requireHtml: true }, (body) => {
+): Promise<CompositionResult<void>> {
+	return await mutatePage(deps, { ...target, requireHtml: true }, (body) => {
 		const element = findById(body, elementId);
 		if (!element)
 			return refuse("element_not_found", `Element "${elementId}" not found`);
@@ -551,17 +557,20 @@ export function createPageComposition(
 	deps: PageCompositionDeps,
 ): PageComposition {
 	return {
-		createDocument: (input) => createDocumentIn(deps, input),
-		appendPage: (docName, input) => appendPageTo(deps, docName, input),
-		removePage: (docName, pageId) => removePageFrom(deps, docName, pageId),
-		setCanvas: (docName, canvas) => setCanvasOf(deps, docName, canvas),
-		addElement: (docName, pageIndex, spec) =>
-			addElementTo(deps, { docName, pageIndex }, spec),
-		setElementBox: (docName, pageIndex, elementId, box) =>
-			setElementBoxOn(deps, { docName, pageIndex }, elementId, box),
-		removeElement: (docName, pageIndex, elementId) =>
-			removeElementFrom(deps, { docName, pageIndex }, elementId),
-		editElementHtml: (docName, pageIndex, elementId, html) =>
-			editElementHtmlOn(deps, { docName, pageIndex }, elementId, html),
+		createDocument: async (input) => await createDocumentIn(deps, input),
+		appendPage: async (docName, input) =>
+			await appendPageTo(deps, docName, input),
+		removePage: async (docName, pageId) =>
+			await removePageFrom(deps, docName, pageId),
+		setCanvas: async (docName, canvas) =>
+			await setCanvasOf(deps, docName, canvas),
+		addElement: async (docName, pageIndex, spec) =>
+			await addElementTo(deps, { docName, pageIndex }, spec),
+		setElementBox: async (docName, pageIndex, elementId, box) =>
+			await setElementBoxOn(deps, { docName, pageIndex }, elementId, box),
+		removeElement: async (docName, pageIndex, elementId) =>
+			await removeElementFrom(deps, { docName, pageIndex }, elementId),
+		editElementHtml: async (docName, pageIndex, elementId, html) =>
+			await editElementHtmlOn(deps, { docName, pageIndex }, elementId, html),
 	};
 }

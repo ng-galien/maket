@@ -85,12 +85,12 @@ type CanvasArgs = z.infer<typeof MaketCanvasSchema>;
 
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
 // Canvas setup intentionally coordinates document mutation, persistence, and the post-commit bus notification.
-function runCanvasSetup(
+async function runCanvasSetup(
 	args: CanvasArgs,
 	documents: Documents,
 	pageComposition: PageComposition,
-): ReturnType<typeof text> {
-	const d = documents.resolveOrLoad(args.doc);
+): Promise<ReturnType<typeof text>> {
+	const d = await documents.resolveOrLoad(args.doc);
 	if (!d) return text(`Document "${args.doc}" not found`, true);
 	const locked = lockGuard(d);
 	if (locked) return locked;
@@ -101,7 +101,7 @@ function runCanvasSetup(
 	if (fmt !== "AUTO" && args.width !== undefined)
 		return text("width is only supported with AUTO format.", true);
 	const { w, h } = computeCanvasDims(fmt, orient, args.width ?? d.canvas.w);
-	const updated = pageComposition.setCanvas(d.name, {
+	const updated = await pageComposition.setCanvas(d.name, {
 		format: fmt,
 		orientation: orient,
 		w,
@@ -129,7 +129,7 @@ export function createMaketCanvasTool(deps: CanvasDeps): ToolHandler {
 		},
 		handler: async (rawArgs) => {
 			const args = MaketCanvasSchema.parse(rawArgs);
-			return runCanvasSetup(args, documents, pageComposition);
+			return await runCanvasSetup(args, documents, pageComposition);
 		},
 	};
 }

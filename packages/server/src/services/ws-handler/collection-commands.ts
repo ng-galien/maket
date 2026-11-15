@@ -11,92 +11,98 @@ import {
 import type { WsHandlerContext } from "./context.js";
 import { isPlainObject } from "./context.js";
 
-export function handleCollectionSave(
+export async function handleCollectionSave(
 	ctx: WsHandlerContext,
 	msg: Extract<WorkspaceCommand, { type: "collection_save" }>,
-): void {
+): Promise<void> {
 	if (!isPlainObject(msg.collection)) {
-		ctx.bus.emit("toast", {
+		await ctx.bus.emit("toast", {
 			key: "toast_collection_payload_invalid",
 			level: "error",
 		});
 		return;
 	}
 	try {
-		ctx.collections.save(msg.collection as unknown as Collection);
+		await ctx.collections.save(msg.collection as unknown as Collection);
 	} catch (error) {
-		emitFailure(ctx, error);
+		await emitFailure(ctx, error);
 	}
 }
 
-export function handleCollectionDelete(
+export async function handleCollectionDelete(
 	ctx: WsHandlerContext,
 	msg: Extract<WorkspaceCommand, { type: "collection_delete" }>,
-): void {
+): Promise<void> {
 	if (!msg.name) return;
 	try {
-		ctx.collections.delete(msg.name);
+		await ctx.collections.delete(msg.name);
 	} catch (error) {
-		emitFailure(ctx, error);
+		await emitFailure(ctx, error);
 	}
 }
 
-export function handleCollectionBindPage(
+export async function handleCollectionBindPage(
 	ctx: WsHandlerContext,
 	msg: Extract<WorkspaceCommand, { type: "collection_bind_page" }>,
-): void {
+): Promise<void> {
 	try {
-		const doc = ctx.collections.bindPage(
+		const doc = await ctx.collections.bindPage(
 			msg.docName,
 			msg.pageIndex,
 			msg.collectionName,
 		);
-		ctx.broadcastState(doc);
+		await ctx.broadcastState(doc);
 	} catch (error) {
-		emitFailure(ctx, error);
+		await emitFailure(ctx, error);
 	}
 }
 
-export function handleCollectionClearPage(
+export async function handleCollectionClearPage(
 	ctx: WsHandlerContext,
 	msg: Extract<WorkspaceCommand, { type: "collection_clear_page" }>,
-): void {
+): Promise<void> {
 	try {
-		const doc = ctx.collections.clearPageBinding(msg.docName, msg.pageIndex);
-		ctx.broadcastState(doc);
+		const doc = await ctx.collections.clearPageBinding(
+			msg.docName,
+			msg.pageIndex,
+		);
+		await ctx.broadcastState(doc);
 	} catch (error) {
-		emitFailure(ctx, error);
+		await emitFailure(ctx, error);
 	}
 }
 
-export function handleCollectionCursorSet(
+export async function handleCollectionCursorSet(
 	ctx: WsHandlerContext,
 	msg: Extract<WorkspaceCommand, { type: "collection_cursor_set" }>,
-): void {
+): Promise<void> {
 	if (msg.mode !== undefined && !isCollectionCursorMode(msg.mode)) return;
 	try {
-		ctx.collectionCursors.set(msg.docName, msg.pageIndex, {
+		await ctx.collectionCursors.set(msg.docName, msg.pageIndex, {
 			mode: msg.mode,
 			memberId: msg.memberId,
 		});
 	} catch (error) {
-		emitFailure(ctx, error);
+		await emitFailure(ctx, error);
 	}
 }
 
 /** Prefer the identifier the browser can translate; the raw sentence is the
  *  fallback for failures that do not carry one yet. */
-function emitFailure(ctx: WsHandlerContext, error: unknown): void {
+async function emitFailure(
+	ctx: WsHandlerContext,
+	error: unknown,
+): Promise<void> {
 	const localized = localizedOf(error);
 	if (localized) {
-		ctx.bus.emit("toast", {
+		await ctx.bus.emit("toast", {
 			key: localized.key,
 			params: localized.params,
 			level: "error",
 		});
 		return;
 	}
-	ctx.bus.emit("toast", {
+	await ctx.bus.emit("toast", {
 		key: "toast_detail",
 		params: { detail: error instanceof Error ? error.message : String(error) },
 		level: "error",

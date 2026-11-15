@@ -85,7 +85,7 @@ async function fixture(options: { total?: boolean; auth?: boolean } = {}) {
 	);
 	const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 	const store = createSQLiteStore(":memory:");
-	cleanup.push(async () => store.close());
+	cleanup.push(async () => await store.close());
 	const bus = createBus();
 	const documents = createDocuments({ store });
 	const documentStates = createDocumentStates({ store, bus, documents });
@@ -109,7 +109,7 @@ async function fixture(options: { total?: boolean; auth?: boolean } = {}) {
 	const documentRenderer = createDocumentRenderer({
 		stateRenderer,
 		structuredWorkspaces,
-		collectionRenderer: { render: (doc) => doc },
+		collectionRenderer: { render: async (doc) => doc },
 	});
 	const wsRegistry = createWsRegistry();
 	const handler = createWsHandler({
@@ -197,7 +197,7 @@ async function fixture(options: { total?: boolean; auth?: boolean } = {}) {
 			...extra,
 		});
 	await create();
-	const workspace = structuredWorkspaces.get("HTTP simulation");
+	const workspace = await structuredWorkspaces.get("HTTP simulation");
 	expect(workspace?.integrity).toEqual({ status: "ready", issues: [] });
 	const id = workspace!.id;
 	cleanup.push(() => itemSources.close(id));
@@ -273,7 +273,7 @@ describe("HTTP source through public MCP and document commands", () => {
 		expect(page.items[0]?.revision).toBe("r-A");
 		expect(page.next).toBe("opaque/+==:provider");
 		expect(page).not.toHaveProperty("total");
-		expect(f.store.loadStructuredWorkspaceItem(f.id, "A")).toBeNull();
+		expect(await f.store.loadStructuredWorkspaceItem(f.id, "A")).toBeNull();
 		expect(
 			[...f.documents.all().values()].filter(
 				(doc) => doc.meta.structuredWorkspace?.role === "item",
@@ -306,7 +306,7 @@ describe("HTTP source through public MCP and document commands", () => {
 			direction: "ascending",
 		});
 		const name = page.items[0]!.documentName;
-		f.handler(
+		await f.handler(
 			{
 				type: "load_document",
 				name,
@@ -330,20 +330,20 @@ describe("HTTP source through public MCP and document commands", () => {
 			readOnly: true,
 			locked: false,
 		});
-		f.handler({ type: "pin_document", name, pinned: true }, f.ws);
-		expect(f.structuredWorkspaces.get(f.id)?.pinnedItems).toMatchObject([
-			{ id: "A", documentName: name },
-		]);
-		expect(() => f.structuredWorkspaces.portableItems(f.id)).toThrow(
+		await f.handler({ type: "pin_document", name, pinned: true }, f.ws);
+		expect((await f.structuredWorkspaces.get(f.id))?.pinnedItems).toMatchObject(
+			[{ id: "A", documentName: name }],
+		);
+		await expect(f.structuredWorkspaces.portableItems(f.id)).rejects.toThrow(
 			/portability/,
 		);
 
-		expect(f.store.loadStructuredWorkspaceItem(f.id, "A")).toBeNull();
-		expect(f.itemWindows.current(f.id, "items").items[0]?.fields.title).toBe(
-			"Detail read from source",
-		);
+		expect(await f.store.loadStructuredWorkspaceItem(f.id, "A")).toBeNull();
+		expect(
+			(await f.itemWindows.current(f.id, "items")).items[0]?.fields.title,
+		).toBe("Detail read from source");
 		f.setTitle("Changed outside Maket");
-		f.handler(
+		await f.handler(
 			{
 				type: "load_document",
 				name,
@@ -384,14 +384,16 @@ describe("HTTP source through public MCP and document commands", () => {
 		).rejects.toMatchObject({ code: "read_only" });
 		expect(f.requests).toHaveLength(before);
 		expect(textOf(first)).not.toContain("isolated-test-token");
-		expect(f.structuredWorkspaces.get(f.id)?.dataSource).toEqual(f.source);
+		expect((await f.structuredWorkspaces.get(f.id))?.dataSource).toEqual(
+			f.source,
+		);
 	});
 
 	it("honors declared totals and public WS queries without fetching later batches", async () => {
 		const f = await fixture({ total: true });
 		const toasts: unknown[] = [];
 		f.bus.on("toast", (event) => toasts.push(event));
-		f.handler(
+		await f.handler(
 			{
 				type: "structured_collection_query",
 				workspaceId: f.id,
@@ -400,14 +402,17 @@ describe("HTTP source through public MCP and document commands", () => {
 			},
 			f.ws,
 		);
-		await vi.waitFor(() =>
-			expect(f.itemWindows.current(f.id, "items").items).toHaveLength(1),
+		await vi.waitFor(async () =>
+			expect((await f.itemWindows.current(f.id, "items")).items).toHaveLength(
+				1,
+			),
 		);
-		expect(f.itemWindows.current(f.id, "items").total).toBe(2);
+		expect((await f.itemWindows.current(f.id, "items")).total).toBe(2);
 		expect(f.requests).toHaveLength(1);
 		expect(f.requests[0]?.searchParams.get("q")).toBe("browser search");
-		const index = f.structuredWorkspaces.get(f.id)?.collectionDocuments[0];
-		f.handler(
+		const index = (await f.structuredWorkspaces.get(f.id))
+			?.collectionDocuments[0];
+		await f.handler(
 			{
 				type: "load_document",
 				name: index!.documentName,
@@ -416,13 +421,13 @@ describe("HTTP source through public MCP and document commands", () => {
 			f.ws,
 		);
 		await vi.waitFor(() => expect(f.sent).toHaveLength(1));
-		expect(f.itemWindows.current(f.id, "items").query.text).toBe(
+		expect((await f.itemWindows.current(f.id, "items")).query.text).toBe(
 			"browser search",
 		);
 		expect(f.requests).toHaveLength(1);
 
 		f.setUnreachable();
-		f.handler(
+		await f.handler(
 			{
 				type: "structured_collection_query",
 				workspaceId: f.id,
@@ -433,7 +438,7 @@ describe("HTTP source through public MCP and document commands", () => {
 		);
 		await vi.waitFor(() => expect(toasts).toHaveLength(1));
 		expect(toasts[0]).toMatchObject({ params: { code: "source_unreachable" } });
-		expect(f.itemWindows.current(f.id, "items").items).toHaveLength(1);
+		expect((await f.itemWindows.current(f.id, "items")).items).toHaveLength(1);
 		const result = await f.call({ action: "view", workspace: f.id });
 		expect(result.isError).toBe(true);
 		expect(textOf(result)).toContain("source_unreachable");
@@ -470,7 +475,7 @@ describe("HTTP source through public MCP and document commands", () => {
 		const result = await f.call({ action: "view", workspace: f.id });
 		const name = structuredOf(result).window.items[0]!.documentName;
 		f.setDetailId("another-id");
-		f.handler(
+		await f.handler(
 			{
 				type: "load_document",
 				name,
@@ -482,7 +487,7 @@ describe("HTTP source through public MCP and document commands", () => {
 		expect(f.sent).toHaveLength(0);
 		expect(f.documents.resolve(name)).toBeNull();
 		f.removeDetail();
-		f.handler(
+		await f.handler(
 			{
 				type: "load_document",
 				name,
@@ -518,9 +523,9 @@ describe("HTTP source through public MCP and document commands", () => {
 				},
 			});
 			expect(result.isError).toBe(true);
-			expect(f.structuredWorkspaces.get("Invalid HTTP")).toBeNull();
+			expect(await f.structuredWorkspaces.get("Invalid HTTP")).toBeNull();
 		}
-		const before = f.structuredWorkspaces.get(f.id);
+		const before = await f.structuredWorkspaces.get(f.id);
 		const changed = await f.call({
 			action: "update_definition",
 			workspace: f.id,
@@ -528,6 +533,6 @@ describe("HTTP source through public MCP and document commands", () => {
 			data_source: { ...f.source, baseUrl: "https://new-origin.invalid" },
 		});
 		expect(changed.isError).toBe(true);
-		expect(f.structuredWorkspaces.get(f.id)).toEqual(before);
+		expect(await f.structuredWorkspaces.get(f.id)).toEqual(before);
 	});
 });

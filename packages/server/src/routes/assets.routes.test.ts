@@ -44,13 +44,17 @@ describe("assets routes", () => {
 
 	afterEach(async () => {
 		await close();
-		store.close();
+		await store.close();
 		rmSync(assetsDir, { recursive: true, force: true });
 	});
 
 	it("GET /api/assets merges on-disk files with DB metadata", async () => {
 		writeFileSync(join(assetsDir, "hero.png"), "png");
-		store.saveAsset({ filename: "hero.png", title: "Hero", category: "cover" });
+		await store.saveAsset({
+			filename: "hero.png",
+			title: "Hero",
+			category: "cover",
+		});
 
 		const res = await fetch(`${baseUrl}/api/assets`);
 		expect(res.status).toBe(200);

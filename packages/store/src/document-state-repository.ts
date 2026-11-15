@@ -17,27 +17,33 @@ export interface DocumentStateRepository {
 		documentId: string,
 		schema: DocumentStateSchema,
 		data: DocumentStateData,
-	): DocumentStateRevision;
-	loadDocumentState(documentId: string): StoredDocumentState | null;
-	loadCurrentDocumentState(documentId: string): DocumentStateRevision | null;
+	): Promise<DocumentStateRevision>;
+	loadDocumentState(documentId: string): Promise<StoredDocumentState | null>;
+	loadCurrentDocumentState(
+		documentId: string,
+	): Promise<DocumentStateRevision | null>;
 	/** Number of the current revision, without reading its schema or data. */
-	loadCurrentDocumentStateRevisionNumber(documentId: string): number | null;
+	loadCurrentDocumentStateRevisionNumber(
+		documentId: string,
+	): Promise<number | null>;
 	loadDocumentStateRevision(
 		documentId: string,
 		revision: number,
-	): DocumentStateRevision | null;
-	loadDocumentStateHistory(documentId: string): DocumentStateRevision[];
+	): Promise<DocumentStateRevision | null>;
+	loadDocumentStateHistory(
+		documentId: string,
+	): Promise<DocumentStateRevision[]>;
 	appendDocumentStateRevision(
 		documentId: string,
 		expectedRevision: number,
 		data: DocumentStateData,
-	): DocumentStateRevision;
+	): Promise<DocumentStateRevision>;
 	replaceDocumentStateSchema(
 		documentId: string,
 		expectedRevision: number,
 		schema: DocumentStateSchema,
 		data: DocumentStateData,
-	): DocumentStateRevision;
+	): Promise<DocumentStateRevision>;
 	/**
 	 * Make the state a mirror of a source: one revision numbered `revision`
 	 * holding `schema` and `data`, every other revision dropped; creates the
@@ -48,12 +54,12 @@ export interface DocumentStateRepository {
 		revision: number,
 		schema: DocumentStateSchema,
 		data: DocumentStateData,
-	): DocumentStateRevision;
+	): Promise<DocumentStateRevision>;
 	/** Store the retention and prune revisions beyond it in one transaction. */
 	setDocumentStateRetention(
 		documentId: string,
 		retention: number | null,
-	): DocumentStateRetentionChange;
+	): Promise<DocumentStateRetentionChange>;
 }
 
 export interface DocumentStateRetentionChange {

@@ -52,7 +52,7 @@ export interface PageFlowRequest {
 
 export interface PageFlow {
 	/** Item ranges of every output page, or null when the page stays one page. */
-	pages(request: PageFlowRequest): FlowRanges[] | null;
+	pages(request: PageFlowRequest): Promise<FlowRanges[] | null>;
 	/** Resolves once every queued plan is measured. */
 	settle(): Promise<void>;
 }
@@ -176,23 +176,25 @@ export function createPageFlow(
 		return next;
 	}
 
-	function finishPlan(
+	async function finishPlan(
 		key: string,
 		queued: QueuedPlan,
 		pages: FlowRanges[] | null,
-	): void {
+	): Promise<void> {
 		measuring.delete(key);
 		if (queue.has(key)) return;
 		remember(key, { signature: queued.signature, pages });
 		if (JSON.stringify(pages) !== JSON.stringify(queued.served)) {
-			deps.bus.emit("document:flowed", { docName: queued.request.doc.name });
+			await deps.bus.emit("document:flowed", {
+				docName: queued.request.doc.name,
+			});
 		}
 	}
 
 	async function drain(): Promise<void> {
 		while (queue.size > 0) {
 			const [key, queued] = takeQueued();
-			finishPlan(
+			await finishPlan(
 				key,
 				queued,
 				await measuredPlan(queued, deps.browserPool, getAssetBaseUrl),
@@ -208,10 +210,10 @@ export function createPageFlow(
 	}
 
 	return {
-		pages(request) {
+		async pages(request) {
 			if (request.full.lists.length === 0) return null;
 			const key = `${request.doc.name}\u0000${request.pageKey}`;
-			const charteCss = deps.documents.charteCss(request.doc as Document);
+			const charteCss = await deps.documents.charteCss(request.doc as Document);
 			const signature = flowSignature(request, charteCss);
 			const cached = plans.get(key);
 			if (cached?.signature === signature) return cached.pages;

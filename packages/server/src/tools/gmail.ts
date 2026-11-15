@@ -590,13 +590,13 @@ async function importImageAttachment(inputs: {
 
 	const optimized = await assets.optimize(filename);
 	const dims = optimized || assets.getDimensions(filename);
-	store.saveAsset({
+	await store.saveAsset({
 		filename,
 		category,
 		width: dims?.w,
 		height: dims?.h,
 	});
-	bus.emit("assets:changed", {});
+	await bus.emit("assets:changed", {});
 
 	const dimInfo = dims ? ` (${dims.w}×${dims.h})` : "";
 	const sizeInfo = formatSize(buffer.length);
@@ -739,7 +739,7 @@ async function runDraft(args: Args, deps: GmailDeps): Promise<CallToolResult> {
 	if (!gmailClient.isConnected())
 		return text("Gmail not connected — call maket_gmail connect first", true);
 
-	const doc = documents.resolveOrLoad(args.doc);
+	const doc = await documents.resolveOrLoad(args.doc);
 	if (!doc) return text(`Document "${args.doc}" not found`, true);
 
 	const to = args.to || doc.meta?.emailTo;
@@ -774,7 +774,7 @@ async function runDraft(args: Args, deps: GmailDeps): Promise<CallToolResult> {
 	const profile = await gmail.users.getProfile({ userId: "me" });
 	const from = profile.data.emailAddress || "";
 
-	const charteCss = documents.charteCss(doc);
+	const charteCss = await documents.charteCss(doc);
 	const htmlBody = normalizeEmailHtml(
 		page.html,
 		charteCss,
@@ -788,7 +788,8 @@ async function runDraft(args: Args, deps: GmailDeps): Promise<CallToolResult> {
 		const quality = args.quality || "screen";
 		const results = await Promise.all(
 			attachmentNames.map(async (name) => {
-				const attDoc = store.loadOne(name) || store.loadById(name);
+				const attDoc =
+					(await store.loadOne(name)) || (await store.loadById(name));
 				if (!attDoc)
 					throw new Error(`Attachment document not found: "${name}"`);
 				const { buffer } = await pdfService.render(attDoc, quality);
@@ -827,16 +828,16 @@ async function runDraft(args: Args, deps: GmailDeps): Promise<CallToolResult> {
 		doc.meta.emailDraftRole = "body";
 		doc.meta.emailTo = to;
 		doc.meta.emailSubject = subject;
-		documents.persist(doc.name);
+		await documents.persist(doc.name);
 	}
 
 	for (const name of attachmentNames) {
-		const attDoc = documents.resolveOrLoad(name);
+		const attDoc = await documents.resolveOrLoad(name);
 		if (!attDoc?.meta) continue;
 		attDoc.meta.emailDraftId = draftId;
 		attDoc.meta.emailDraftUrl = draftUrl;
 		attDoc.meta.emailDraftRole = "attachment";
-		documents.persist(attDoc.name);
+		await documents.persist(attDoc.name);
 	}
 
 	const attInfo =

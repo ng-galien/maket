@@ -27,8 +27,8 @@ function fixture() {
 		config,
 		pdfService,
 		tmp,
-		cleanup: () => {
-			store.close();
+		cleanup: async () => {
+			await store.close();
 			rmSync(tmp, { recursive: true, force: true });
 		},
 	};
@@ -65,8 +65,8 @@ describe("pdfPack — registration", () => {
 describe("maket_pdf", () => {
 	it("renders via pdfService and writes the PDF to EXPORTS_DIR", async () => {
 		const { store, documents, config, pdfService, tmp, cleanup } = fixture();
-		store.saveDoc(makeDoc("d"));
-		documents.loadAll();
+		await store.saveDoc(makeDoc("d"));
+		await documents.loadAll();
 
 		const tool = createMaketPdfTool({
 			documents,
@@ -83,7 +83,7 @@ describe("maket_pdf", () => {
 		// file landed on disk
 		const data = readFileSync(join(tmp, "d.pdf"));
 		expect(data.toString()).toMatch(/%PDF-fake/);
-		cleanup();
+		await cleanup();
 	});
 
 	it("returns error when document missing", async () => {
@@ -95,13 +95,13 @@ describe("maket_pdf", () => {
 		});
 		const res = await tool.handler({ doc: "ghost" }, NO_EXTRA);
 		expect(res.isError).toBe(true);
-		cleanup();
+		await cleanup();
 	});
 
 	it("converts render() throw into an MCP error", async () => {
 		const { store, documents, config, cleanup } = fixture();
-		store.saveDoc(makeDoc("d"));
-		documents.loadAll();
+		await store.saveDoc(makeDoc("d"));
+		await documents.loadAll();
 		const pdfService: PdfService = {
 			render: vi.fn(async () => {
 				throw new Error("boom");
@@ -115,6 +115,6 @@ describe("maket_pdf", () => {
 		const res = await tool.handler({ doc: "d" }, NO_EXTRA);
 		expect(res.isError).toBe(true);
 		expect((res.content[0] as any).text).toMatch(/PDF export failed: boom/);
-		cleanup();
+		await cleanup();
 	});
 });

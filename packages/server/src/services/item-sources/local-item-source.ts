@@ -81,30 +81,34 @@ export function createLocalItemSource(
 	};
 	return {
 		capabilities: () => ({ ...localCapabilities }),
-		list(query) {
+		async list(query) {
 			open();
-			return listItems(deps, workspaceId, query);
+			return await listItems(deps, workspaceId, query);
 		},
-		get(id) {
+		async get(id) {
 			open();
-			const row = deps.store.loadStructuredWorkspaceItem(workspaceId, id);
+			const row = await deps.store.loadStructuredWorkspaceItem(workspaceId, id);
 			return row ? recordOf(row) : null;
 		},
 		async create(input) {
 			open();
-			return createItem(deps, workspaceId, input);
+			return await createItem(deps, workspaceId, input);
 		},
 		async put(id, data, expectedRevision) {
 			open();
-			return putItem(deps, { workspaceId, id }, { data, expectedRevision });
+			return await putItem(
+				deps,
+				{ workspaceId, id },
+				{ data, expectedRevision },
+			);
 		},
 		async delete(id, expectedRevision) {
 			open();
-			removeItem(deps, { workspaceId, id }, expectedRevision);
+			await removeItem(deps, { workspaceId, id }, expectedRevision);
 		},
 		async refresh(target) {
 			open();
-			deps.bus.emit("structured-workspace:source-changed", {
+			await deps.bus.emit("structured-workspace:source-changed", {
 				workspaceId,
 				scope: target.scope,
 				...(target.scope === "item" ? { itemId: target.id } : {}),
@@ -142,12 +146,12 @@ const missingData: StructuredWorkspaceItemDataIssue = {
 	fix: "Write the item data with update_item, or delete the item.",
 };
 
-function listItems(
+async function listItems(
 	deps: LocalItemSourceDeps,
 	workspaceId: string,
 	query: ItemQuery,
-): ItemPage {
-	const workspace = requiredWorkspace(deps, workspaceId);
+): Promise<ItemPage> {
+	const workspace = await requiredWorkspace(deps, workspaceId);
 	const collection =
 		workspace.representationSchema.collections[query.collectionId];
 	if (!collection)
@@ -160,7 +164,7 @@ function listItems(
 			"query_unsupported",
 			`Batch size ${query.limit} is not a count of items.`,
 		);
-	const reads = bindingReads(deps, workspace, {
+	const reads = await bindingReads(deps, workspace, {
 		collectionId: query.collectionId,
 		collection,
 		pointers: [
@@ -176,7 +180,7 @@ function listItems(
 	]);
 	const signature = querySignature(query);
 	const text = query.text?.trim();
-	const result = deps.store.loadStructuredWorkspaceItemBatch({
+	const result = await deps.store.loadStructuredWorkspaceItemBatch({
 		workspaceId: workspace.id,
 		collectionId: query.collectionId,
 		...(text
@@ -348,7 +352,7 @@ function cursorKey(cursor: string, signature: string): StoredItemKey {
 
 /** The summary field rule and the validating schema of each binding of a
  * collection. */
-function bindingReads(
+async function bindingReads(
 	deps: Pick<LocalItemSourceDeps, "documents">,
 	workspace: StructuredWorkspaceDefinition,
 	target: {
@@ -356,28 +360,29 @@ function bindingReads(
 		collection: StructuredWorkspaceCollectionRepresentation;
 		pointers: Array<string | undefined>;
 	},
-): Map<string, BindingRead> {
+): Promise<Map<string, BindingRead>> {
 	const { collection } = target;
 	const indexPages = [
-		...(deps.documents.resolveById(collection.collectionTemplateDocumentId)
-			?.pages ?? []),
+		...((
+			await deps.documents.resolveById(collection.collectionTemplateDocumentId)
+		)?.pages ?? []),
 		...collectionDocumentPages(deps, workspace.id, target.collectionId),
 	];
-	return new Map(
-		Object.entries(collection.bindings).map(([bindingId, binding]) => {
-			const schema = bindingSchemaOrRoot(workspace, binding);
-			const rule = summaryFieldRule({
-				bindingSchema: schema,
-				compactPages: binding.compactTemplateDocumentId
-					? (deps.documents.resolveById(binding.compactTemplateDocumentId)
-							?.pages ?? [])
-					: [],
-				indexPages,
-				pointers: target.pointers,
-			});
-			return [bindingId, { rule, schema }];
-		}),
-	);
+	const reads = new Map<string, BindingRead>();
+	for (const [bindingId, binding] of Object.entries(collection.bindings)) {
+		const schema = bindingSchemaOrRoot(workspace, binding);
+		const rule = summaryFieldRule({
+			bindingSchema: schema,
+			compactPages: binding.compactTemplateDocumentId
+				? ((await deps.documents.resolveById(binding.compactTemplateDocumentId))
+						?.pages ?? [])
+				: [],
+			indexPages,
+			pointers: target.pointers,
+		});
+		reads.set(bindingId, { rule, schema });
+	}
+	return reads;
 }
 
 function bindingSchemaOrRoot(
@@ -417,11 +422,11 @@ function groupValue(value: unknown): StructuredWorkspaceGroupValue {
 		: JSON.stringify(value);
 }
 
-function requiredWorkspace(
+async function requiredWorkspace(
 	deps: Pick<LocalItemSourceDeps, "store">,
 	workspaceId: string,
-): StructuredWorkspaceDefinition {
-	const workspace = deps.store.loadStructuredWorkspace(workspaceId);
+): Promise<StructuredWorkspaceDefinition> {
+	const workspace = await deps.store.loadStructuredWorkspace(workspaceId);
 	if (!workspace)
 		throw itemSourceError(
 			"unknown_workspace",
@@ -430,11 +435,11 @@ function requiredWorkspace(
 	return workspace;
 }
 
-function existingRow(
+async function existingRow(
 	deps: LocalItemSourceDeps,
 	target: { workspaceId: string; id: string },
-): StoredStructuredWorkspaceItem {
-	const row = deps.store.loadStructuredWorkspaceItem(
+): Promise<StoredStructuredWorkspaceItem> {
+	const row = await deps.store.loadStructuredWorkspaceItem(
 		target.workspaceId,
 		target.id,
 	);
@@ -457,26 +462,29 @@ function staleRevision(
 	);
 }
 
-function createItem(
+async function createItem(
 	deps: LocalItemSourceDeps,
 	workspaceId: string,
 	input: ItemCreation,
-): ItemRecord {
-	const workspace = requiredWorkspace(deps, workspaceId);
+): Promise<ItemRecord> {
+	const workspace = await requiredWorkspace(deps, workspaceId);
 	const { id } = input;
 	if (!input.document)
 		throw itemSourceError(
 			"invalid_record",
 			`Item "${id}" needs the document that renders it.`,
 		);
-	const existing = deps.store.loadStructuredWorkspaceItem(workspace.id, id);
+	const existing = await deps.store.loadStructuredWorkspaceItem(
+		workspace.id,
+		id,
+	);
 	if (existing)
 		throw itemSourceError(
 			"invalid_record",
 			`Item "${id}" already exists in collection "${existing.collectionId}" of "${workspace.name}" (document "${existing.documentName}"): an identity value is unique across the whole Workspace.`,
 		);
 	return writtenRecord(
-		deps.store.addStructuredWorkspaceItem(workspace.id, {
+		await deps.store.addStructuredWorkspaceItem(workspace.id, {
 			id,
 			collectionId: input.collectionId,
 			bindingId: input.bindingId,
@@ -487,43 +495,43 @@ function createItem(
 	);
 }
 
-function putItem(
+async function putItem(
 	deps: LocalItemSourceDeps,
 	target: { workspaceId: string; id: string },
 	change: { data: Record<string, unknown>; expectedRevision: string },
-): ItemRecord {
+): Promise<ItemRecord> {
 	const expected = Number(change.expectedRevision);
-	const write = deps.store.putStructuredWorkspaceItem(
+	const write = await deps.store.putStructuredWorkspaceItem(
 		target.workspaceId,
 		target.id,
 		Number.isInteger(expected) ? expected : -1,
 		change.data,
 	);
 	if (write.written) return writtenRecord(write.item);
-	if (!write.current) return writtenRecord(existingRow(deps, target));
+	if (!write.current) return writtenRecord(await existingRow(deps, target));
 	throw staleRevision(write.current, change.expectedRevision);
 }
 
-function removeItem(
+async function removeItem(
 	deps: LocalItemSourceDeps,
 	target: { workspaceId: string; id: string },
 	expectedRevision: string | undefined,
-): void {
-	const row = existingRow(deps, target);
+): Promise<void> {
+	const row = await existingRow(deps, target);
 	if (
 		expectedRevision !== undefined &&
 		String(row.revision) !== expectedRevision
 	)
 		throw staleRevision(row, expectedRevision);
 	if (
-		!deps.store.deleteStructuredWorkspaceItem(
+		!(await deps.store.deleteStructuredWorkspaceItem(
 			target.workspaceId,
 			target.id,
 			expectedRevision === undefined ? undefined : row.revision,
-		)
+		))
 	)
 		throw staleRevision(
-			existingRow(deps, target),
+			await existingRow(deps, target),
 			expectedRevision ?? String(row.revision),
 		);
 }

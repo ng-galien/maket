@@ -59,9 +59,11 @@ export function createExportRouter(deps: ExportRouterDeps): Router {
 		pdfService,
 	} = deps;
 	const documentRenderer = deps.documentRenderer ?? {
-		render: (doc: Document) => doc,
+		render: async (doc: Document) => doc,
 	};
-	const collectionCursors = deps.collectionCursors ?? { resolve: () => null };
+	const collectionCursors = deps.collectionCursors ?? {
+		resolve: async () => null,
+	};
 	const router = createRouter();
 
 	router.use(requireBrowserContext(config.TRUSTED_ORIGINS));
@@ -102,7 +104,7 @@ async function handlePrint(
 		res.status(400).send("Missing ?name= parameter");
 		return;
 	}
-	const d = documents.resolveOrLoad(name);
+	const d = await documents.resolveOrLoad(name);
 	if (!d) {
 		res.status(400).send(`Document "${name}" not found`);
 		return;
@@ -111,9 +113,11 @@ async function handlePrint(
 		const rendered = await renderDocumentSettled(documentRenderer, d, {
 			collection:
 				printOptions(req) ??
-				cursorRenderOptions(d, (docName, pageIndex) =>
-					collectionCursors.resolve(docName, pageIndex),
-				),
+				(await cursorRenderOptions(
+					d,
+					async (docName, pageIndex) =>
+						await collectionCursors.resolve(docName, pageIndex),
+				)),
 		});
 		const rawHtmls = rendered.pages
 			.map((p) => p.html)
@@ -122,7 +126,7 @@ async function handlePrint(
 			res.status(400).send("No pages with HTML content");
 			return;
 		}
-		const charteCssStr = documents.charteCss(rendered);
+		const charteCssStr = await documents.charteCss(rendered);
 		let printHtml = buildPrintHtml({
 			source: d,
 			rendered,
@@ -200,7 +204,7 @@ async function handlePdfExport(
 			res.status(400).json({ error: "Missing ?name= parameter" });
 			return;
 		}
-		const d = documents.resolveOrLoad(pdfName);
+		const d = await documents.resolveOrLoad(pdfName);
 		if (!d) {
 			res.status(400).json({ error: `Document "${pdfName}" not found` });
 			return;
@@ -271,7 +275,7 @@ async function handleMaketImport(
 	try {
 		const bundle = await readBundleUpload(req, res);
 		if (!bundle) return;
-		const imported = bundleImportService.restore(bundle);
+		const imported = await bundleImportService.restore(bundle);
 		res.json({
 			ok: true,
 			version: imported.version,

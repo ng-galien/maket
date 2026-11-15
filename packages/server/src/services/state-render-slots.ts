@@ -8,7 +8,7 @@ const DEFAULT_CACHE_SIZE = 256;
 export interface StateRenderSlots {
 	/** The renderer of the render slots of one document, drawing with the
 	 * charte the document carries at call time. */
-	forDocument(doc: Document): DocumentStateSlotRenderer;
+	forDocument(doc: Document): Promise<DocumentStateSlotRenderer>;
 }
 
 export interface StateRenderSlotsDeps {
@@ -44,8 +44,8 @@ export function createStateRenderSlots(
 	}
 
 	return {
-		forDocument(doc) {
-			const charte = deps.documents.charte(doc);
+		async forDocument(doc) {
+			const charte = await deps.documents.charte(doc);
 			return (slot) => drawn(slot.source, charte);
 		},
 	};

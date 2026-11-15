@@ -35,8 +35,8 @@ describe("bundle export — Workspace collection copies", () => {
 			},
 			pages: [{ name: "Index", elements: [], html: "<main></main>" }],
 		});
-		store.saveDoc(index);
-		documents.loadAll();
+		await store.saveDoc(index);
+		await documents.loadAll();
 		const pageId = index.pages[0]?.id ?? "";
 		const flowed = (document: Document): Document => ({
 			...document,
@@ -52,7 +52,7 @@ describe("bundle export — Workspace collection copies", () => {
 		const service = createBundleExportService({
 			documents,
 			documentRenderer: {
-				render: (document) => document,
+				render: async (document) => document,
 				renderSettled,
 			},
 			collections: createCollections({ bus, documents, store }),
@@ -73,7 +73,7 @@ describe("bundle export — Workspace collection copies", () => {
 		expect(pages[0]?.id).toBe(pageId);
 		expect(pages[1]?.id).not.toContain("~");
 		expect(pages.every((page) => page.flow === undefined)).toBe(true);
-		store.close();
+		await store.close();
 	});
 });
 
@@ -100,7 +100,7 @@ describe("bundle export — render slots", () => {
 			],
 		});
 		documents.all().set(doc.name, doc);
-		documents.persist(doc.name);
+		await documents.persist(doc.name);
 		const documentStates = createDocumentStates({ store, bus, documents });
 		const schema = {
 			type: "object",
@@ -113,11 +113,11 @@ describe("bundle export — render slots", () => {
 			title: "Release",
 			flow: "flowchart LR\n  Draft --> Signed",
 		};
-		documentStates.initialize(doc.name, schema, data);
-		documents.persist(doc.name);
+		await documentStates.initialize(doc.name, schema, data);
+		await documents.persist(doc.name);
 		const service = createBundleExportService({
 			documents,
-			documentRenderer: { render: (document) => document },
+			documentRenderer: { render: async (document) => document },
 			collections: createCollections({ bus, documents, store }),
 			store,
 			config: { EXPORTS_DIR: "/tmp" } as unknown as Config,
@@ -149,6 +149,6 @@ describe("bundle export — render slots", () => {
 		const slot = document.querySelector('[data-maket-render="mermaid"]');
 		expect(slot?.querySelector("svg")).not.toBeNull();
 		expect(slot?.textContent).toContain("Signed");
-		store.close();
+		await store.close();
 	});
 });

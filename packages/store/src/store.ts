@@ -16,6 +16,24 @@ export interface Store
 		StructuredWorkspaceRepository,
 		AssetRepository,
 		AnnotationRepository {
-	transaction<T>(operation: () => T): T;
-	close(): void;
+	/**
+	 * Run `operation` all or nothing: its writes commit together when it
+	 * resolves and roll back when it rejects. While it runs, every other call
+	 * to the Store waits for its end; only the calls made from the operation
+	 * itself run at once. The operation awaits nothing started outside it that
+	 * calls the Store: that work would wait for the end of the operation.
+	 */
+	transaction<T>(operation: () => Promise<T>): Promise<T>;
+	close(): Promise<void>;
 }
+
+type MustBeTrue<T extends true> = T;
+
+/** Compiles only while every member of the Store answers a promise. */
+export type StoreAnswersPromises = MustBeTrue<
+	{
+		[K in keyof Store]: Store[K] extends (...args: never[]) => Promise<unknown>
+			? true
+			: false;
+	}[keyof Store]
+>;

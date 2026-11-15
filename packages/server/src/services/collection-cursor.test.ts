@@ -13,13 +13,13 @@ const clientSchema = {
 	additionalProperties: false,
 };
 
-function makeDeps() {
+async function makeDeps() {
 	const store = createSQLiteStore(":memory:");
 	const bus = createBus();
 	const documents = createDocuments({ store });
 	const collections = createCollections({ store, bus, documents });
 	const cursors = createCollectionCursors({ bus, documents, store });
-	collections.save({
+	await collections.save({
 		name: "clients",
 		schema: clientSchema,
 		members: [
@@ -46,89 +46,89 @@ function makeDeps() {
 			{ id: "page_2", name: "Page 2", elements: [] },
 		],
 	});
-	store.saveDoc(doc);
-	documents.loadAll();
+	await store.saveDoc(doc);
+	await documents.loadAll();
 	return { store, bus, documents, collections, cursors };
 }
 
 describe("CollectionCursors service", () => {
-	it("defaults a bound page to single-row mode on the first row", () => {
-		const { store, cursors } = makeDeps();
-		expect(cursors.resolve("poster", 0)).toEqual({
+	it("defaults a bound page to single-row mode on the first row", async () => {
+		const { store, cursors } = await makeDeps();
+		expect(await cursors.resolve("poster", 0)).toEqual({
 			docName: "poster",
 			pageIndex: 0,
 			collection: "clients",
 			mode: "rendered",
 			memberId: "member_1",
 		});
-		store.close();
+		await store.close();
 	});
 
-	it("restores the page render mode and row after recreating the service", () => {
-		const { store, cursors } = makeDeps();
-		cursors.set("poster", 0, { mode: "all", memberId: "member_2" });
+	it("restores the page render mode and row after recreating the service", async () => {
+		const { store, cursors } = await makeDeps();
+		await cursors.set("poster", 0, { mode: "all", memberId: "member_2" });
 
 		const bus = createBus();
 		const documents = createDocuments({ store });
-		documents.loadAll();
+		await documents.loadAll();
 		const restored = createCollectionCursors({ bus, documents, store });
 
-		expect(restored.resolve("poster", 0)).toEqual({
+		expect(await restored.resolve("poster", 0)).toEqual({
 			docName: "poster",
 			pageIndex: 0,
 			collection: "clients",
 			mode: "all",
 			memberId: "member_2",
 		});
-		store.close();
+		await store.close();
 	});
 
-	it("returns null for unbound pages and unknown documents", () => {
-		const { store, cursors } = makeDeps();
-		expect(cursors.resolve("poster", 1)).toBeNull();
-		expect(cursors.resolve("ghost", 0)).toBeNull();
-		store.close();
+	it("returns null for unbound pages and unknown documents", async () => {
+		const { store, cursors } = await makeDeps();
+		expect(await cursors.resolve("poster", 1)).toBeNull();
+		expect(await cursors.resolve("ghost", 0)).toBeNull();
+		await store.close();
 	});
 
-	it("moves mode and member independently and emits on change", () => {
-		const { store, bus, cursors } = makeDeps();
+	it("moves mode and member independently and emits on change", async () => {
+		const { store, bus, cursors } = await makeDeps();
 		const changed = vi.fn();
 		bus.on("collection-cursor:changed", changed);
 
-		const moved = cursors.set("poster", 0, { mode: "all" });
+		const moved = await cursors.set("poster", 0, { mode: "all" });
 		expect(moved.mode).toBe("all");
 		expect(moved.memberId).toBe("member_1");
 		expect(changed).toHaveBeenCalledTimes(1);
 
-		const onRow = cursors.set("poster", 0, { memberId: "member_2" });
+		const onRow = await cursors.set("poster", 0, { memberId: "member_2" });
 		expect(onRow.mode).toBe("all");
 		expect(onRow.memberId).toBe("member_2");
 		expect(changed).toHaveBeenCalledTimes(2);
 
-		cursors.set("poster", 0, { memberId: "member_2" });
+		await cursors.set("poster", 0, { memberId: "member_2" });
 		expect(changed).toHaveBeenCalledTimes(2);
-		store.close();
+		await store.close();
 	});
 
-	it("rejects unknown rows, unbound pages and missing documents", () => {
-		const { store, cursors } = makeDeps();
-		expect(() => cursors.set("poster", 0, { memberId: "ghost" })).toThrow(
-			'Row "ghost" not found',
-		);
-		expect(() => cursors.set("poster", 1, { mode: "all" })).toThrow(
+	it("rejects unknown rows, unbound pages and missing documents", async () => {
+		const { store, cursors } = await makeDeps();
+		await expect(
+			cursors.set("poster", 0, { memberId: "ghost" }),
+		).rejects.toThrow('Row "ghost" not found');
+		await expect(cursors.set("poster", 1, { mode: "all" })).rejects.toThrow(
 			"has no data source",
 		);
-		expect(() => cursors.set("ghost", 0, { mode: "all" })).toThrow(
+		await expect(cursors.set("ghost", 0, { mode: "all" })).rejects.toThrow(
 			'Document "ghost" not found',
 		);
-		expect(() => cursors.set("poster", 9, { mode: "all" })).toThrow(
+		await expect(cursors.set("poster", 9, { mode: "all" })).rejects.toThrow(
 			"Page 10 not found",
 		);
-		store.close();
+		await store.close();
 	});
 
-	it("keeps cursors independent per page and per document", () => {
-		const { store, documents, cursors } = makeDeps();
+	it("keeps cursors independent per page and per document", async () => {
+		const { store, documents, cursors } = await makeDeps();
 		const doc = createDocument({
 			name: "flyer",
 			canvas: {
@@ -147,18 +147,18 @@ describe("CollectionCursors service", () => {
 				},
 			],
 		});
-		store.saveDoc(doc);
-		documents.loadAll();
+		await store.saveDoc(doc);
+		await documents.loadAll();
 
-		cursors.set("poster", 0, { mode: "rendered", memberId: "member_2" });
-		expect(cursors.resolve("flyer", 0)?.mode).toBe("rendered");
-		expect(cursors.resolve("flyer", 0)?.memberId).toBe("member_1");
-		expect(cursors.resolve("poster", 0)?.memberId).toBe("member_2");
-		store.close();
+		await cursors.set("poster", 0, { mode: "rendered", memberId: "member_2" });
+		expect((await cursors.resolve("flyer", 0))?.mode).toBe("rendered");
+		expect((await cursors.resolve("flyer", 0))?.memberId).toBe("member_1");
+		expect((await cursors.resolve("poster", 0))?.memberId).toBe("member_2");
+		await store.close();
 	});
 
-	it("keeps each cursor attached to its page across reorder and removal", () => {
-		const { store, bus, documents, cursors } = makeDeps();
+	it("keeps each cursor attached to its page across reorder and removal", async () => {
+		const { store, bus, documents, cursors } = await makeDeps();
 		const doc = documents.resolve("poster");
 		if (!doc) throw new Error("fixture document missing");
 		const secondPage = doc.pages[1];
@@ -168,106 +168,110 @@ describe("CollectionCursors service", () => {
 			id: "page_2",
 			collection: { name: "clients" },
 		};
-		cursors.set("poster", 0, { mode: "rendered", memberId: "member_1" });
-		cursors.set("poster", 1, { mode: "rendered", memberId: "member_2" });
+		await cursors.set("poster", 0, { mode: "rendered", memberId: "member_1" });
+		await cursors.set("poster", 1, { mode: "rendered", memberId: "member_2" });
 
 		doc.pages.reverse();
-		bus.emit("document:loaded", { docName: doc.name });
+		await bus.emit("document:loaded", { docName: doc.name });
 
-		expect(cursors.resolve("poster", 0)?.memberId).toBe("member_2");
-		expect(cursors.resolve("poster", 1)?.memberId).toBe("member_1");
+		expect((await cursors.resolve("poster", 0))?.memberId).toBe("member_2");
+		expect((await cursors.resolve("poster", 1))?.memberId).toBe("member_1");
 
 		doc.pages.splice(0, 1);
-		bus.emit("document:loaded", { docName: doc.name });
+		await bus.emit("document:loaded", { docName: doc.name });
 
-		expect(cursors.snapshot()).toEqual([
+		expect(await cursors.snapshot()).toEqual([
 			expect.objectContaining({
 				pageIndex: 0,
 				memberId: "member_1",
 			}),
 		]);
-		store.close();
+		await store.close();
 	});
 
-	it("clamps the member when the current row disappears", () => {
-		const { store, bus, collections, cursors } = makeDeps();
+	it("clamps the member when the current row disappears", async () => {
+		const { store, bus, collections, cursors } = await makeDeps();
 		const changed = vi.fn();
-		cursors.set("poster", 0, { mode: "rendered", memberId: "member_2" });
+		await cursors.set("poster", 0, { mode: "rendered", memberId: "member_2" });
 		bus.on("collection-cursor:changed", changed);
 
-		collections.deleteRow("clients", "member_2");
+		await collections.deleteRow("clients", "member_2");
 
 		expect(changed).toHaveBeenCalled();
-		expect(cursors.resolve("poster", 0)?.memberId).toBe("member_1");
-		store.close();
+		expect((await cursors.resolve("poster", 0))?.memberId).toBe("member_1");
+		await store.close();
 	});
 
-	it("returns to template mode when the last row disappears", () => {
-		const { store, collections, cursors } = makeDeps();
-		cursors.set("poster", 0, { mode: "rendered", memberId: "member_2" });
+	it("returns to template mode when the last row disappears", async () => {
+		const { store, collections, cursors } = await makeDeps();
+		await cursors.set("poster", 0, { mode: "rendered", memberId: "member_2" });
 
-		collections.deleteRow("clients", "member_2");
-		collections.deleteRow("clients", "member_1");
+		await collections.deleteRow("clients", "member_2");
+		await collections.deleteRow("clients", "member_1");
 
-		expect(cursors.resolve("poster", 0)).toEqual(
+		expect(await cursors.resolve("poster", 0)).toEqual(
 			expect.objectContaining({ mode: "template", memberId: null }),
 		);
-		store.close();
+		await store.close();
 	});
 
-	it("rejects rendered and all modes for an empty collection", () => {
-		const { store, collections, cursors } = makeDeps();
-		collections.save({ name: "empty", schema: clientSchema, members: [] });
-		collections.bindPage("poster", 1, "empty");
+	it("rejects rendered and all modes for an empty collection", async () => {
+		const { store, collections, cursors } = await makeDeps();
+		await collections.save({
+			name: "empty",
+			schema: clientSchema,
+			members: [],
+		});
+		await collections.bindPage("poster", 1, "empty");
 
-		expect(() => cursors.set("poster", 1, { mode: "rendered" })).toThrow(
+		await expect(
+			cursors.set("poster", 1, { mode: "rendered" }),
+		).rejects.toThrow('Collection "empty" has no rows');
+		await expect(cursors.set("poster", 1, { mode: "all" })).rejects.toThrow(
 			'Collection "empty" has no rows',
 		);
-		expect(() => cursors.set("poster", 1, { mode: "all" })).toThrow(
-			'Collection "empty" has no rows',
-		);
-		expect(cursors.resolve("poster", 1)).toEqual(
+		expect(await cursors.resolve("poster", 1)).toEqual(
 			expect.objectContaining({ mode: "template", memberId: null }),
 		);
-		store.close();
+		await store.close();
 	});
 
-	it("drops the cursor when the page binding is cleared", () => {
-		const { store, collections, cursors } = makeDeps();
-		cursors.set("poster", 0, { mode: "all" });
+	it("drops the cursor when the page binding is cleared", async () => {
+		const { store, collections, cursors } = await makeDeps();
+		await cursors.set("poster", 0, { mode: "all" });
 
-		collections.clearPageBinding("poster", 0);
+		await collections.clearPageBinding("poster", 0);
 
-		expect(cursors.resolve("poster", 0)).toBeNull();
-		expect(cursors.snapshot()).toEqual([]);
-		store.close();
+		expect(await cursors.resolve("poster", 0)).toBeNull();
+		expect(await cursors.snapshot()).toEqual([]);
+		await store.close();
 	});
 
-	it("resets the cursor when the page is rebound to another collection", () => {
-		const { store, collections, cursors } = makeDeps();
-		collections.save({
+	it("resets the cursor when the page is rebound to another collection", async () => {
+		const { store, collections, cursors } = await makeDeps();
+		await collections.save({
 			name: "products",
 			schema: clientSchema,
 			members: [{ id: "p_1", position: 0, data: { client_name: "Widget" } }],
 		});
-		cursors.set("poster", 0, { mode: "rendered", memberId: "member_2" });
+		await cursors.set("poster", 0, { mode: "rendered", memberId: "member_2" });
 
-		collections.bindPage("poster", 0, "products");
+		await collections.bindPage("poster", 0, "products");
 
-		expect(cursors.resolve("poster", 0)).toEqual(
+		expect(await cursors.resolve("poster", 0)).toEqual(
 			expect.objectContaining({
 				collection: "products",
 				mode: "rendered",
 				memberId: "p_1",
 			}),
 		);
-		store.close();
+		await store.close();
 	});
 
-	it("snapshots every bound page across loaded documents", () => {
-		const { store, cursors } = makeDeps();
-		cursors.set("poster", 0, { mode: "all" });
-		expect(cursors.snapshot()).toEqual([
+	it("snapshots every bound page across loaded documents", async () => {
+		const { store, cursors } = await makeDeps();
+		await cursors.set("poster", 0, { mode: "all" });
+		expect(await cursors.snapshot()).toEqual([
 			expect.objectContaining({
 				docName: "poster",
 				pageIndex: 0,
@@ -275,6 +279,6 @@ describe("CollectionCursors service", () => {
 				mode: "all",
 			}),
 		]);
-		store.close();
+		await store.close();
 	});
 });

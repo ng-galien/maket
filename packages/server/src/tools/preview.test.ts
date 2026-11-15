@@ -80,10 +80,10 @@ function fixture() {
 		dispose: vi.fn(async () => {}),
 	} as unknown as BrowserPool;
 	const documentRenderer = {
-		render: (doc: import("@maket/store").Document) => doc,
+		render: async (doc: import("@maket/store").Document) => doc,
 	} as Pick<DocumentRenderer, "render">;
 	const collectionCursors = {
-		resolve: () => null,
+		resolve: async () => null,
 	} as Pick<CollectionCursors, "resolve">;
 	return {
 		store,
@@ -93,8 +93,8 @@ function fixture() {
 		browserPool,
 		documentRenderer,
 		collectionCursors,
-		cleanup: () => {
-			store.close();
+		cleanup: async () => {
+			await store.close();
 			rmSync(tmp, { recursive: true, force: true });
 		},
 	};
@@ -143,7 +143,7 @@ describe("maket_preview — action=snapshot", () => {
 			collectionCursors,
 			cleanup,
 		} = fixture();
-		store.saveDoc(
+		await store.saveDoc(
 			createDocument({
 				name: "d",
 				canvas: {
@@ -158,7 +158,7 @@ describe("maket_preview — action=snapshot", () => {
 				],
 			}),
 		);
-		documents.loadAll();
+		await documents.loadAll();
 
 		const tool = createMaketPreviewTool({
 			documents,
@@ -197,7 +197,7 @@ describe("maket_preview — action=snapshot", () => {
 			data: previewMocks.onePixelPng.toString("base64"),
 			mimeType: "image/png",
 		});
-		cleanup();
+		await cleanup();
 	});
 
 	/** Snapshot a one-page document, the full screenshot being `full`, while
@@ -216,7 +216,7 @@ describe("maket_preview — action=snapshot", () => {
 			collectionCursors,
 			cleanup,
 		} = fixture();
-		store.saveDoc(
+		await store.saveDoc(
 			createDocument({
 				name: "big",
 				canvas,
@@ -225,7 +225,7 @@ describe("maket_preview — action=snapshot", () => {
 				],
 			}),
 		);
-		documents.loadAll();
+		await documents.loadAll();
 		const tool = createMaketPreviewTool({
 			documents,
 			config,
@@ -267,7 +267,7 @@ describe("maket_preview — action=snapshot", () => {
 			previewMocks.page.screenshot.mockImplementation(
 				async () => previewMocks.onePixelPng,
 			);
-			cleanup();
+			await cleanup();
 		}
 	}
 
@@ -330,7 +330,7 @@ describe("maket_preview — action=snapshot", () => {
 			collectionCursors,
 			cleanup,
 		} = fixture();
-		store.saveDoc(
+		await store.saveDoc(
 			createDocument({
 				name: "wide",
 				canvas: {
@@ -345,7 +345,7 @@ describe("maket_preview — action=snapshot", () => {
 				],
 			}),
 		);
-		documents.loadAll();
+		await documents.loadAll();
 		previewMocks.page.screenshot.mockImplementation(
 			async (options?: unknown) => {
 				if ((options as { clip?: unknown } | undefined)?.clip)
@@ -374,7 +374,7 @@ describe("maket_preview — action=snapshot", () => {
 			previewMocks.page.screenshot.mockImplementation(
 				async () => previewMocks.onePixelPng,
 			);
-			cleanup();
+			await cleanup();
 		}
 	});
 
@@ -389,7 +389,7 @@ describe("maket_preview — action=snapshot", () => {
 			collectionCursors,
 			cleanup,
 		} = fixture();
-		store.saveDoc(
+		await store.saveDoc(
 			createDocument({
 				name: "small",
 				canvas: {
@@ -405,7 +405,7 @@ describe("maket_preview — action=snapshot", () => {
 				],
 			}),
 		);
-		documents.loadAll();
+		await documents.loadAll();
 		const tool = createMaketPreviewTool({
 			documents,
 			config,
@@ -443,7 +443,7 @@ describe("maket_preview — action=snapshot", () => {
 		expect(JSON.stringify(snapshot.structuredContent).length).toBeLessThan(
 			2_000,
 		);
-		cleanup();
+		await cleanup();
 	});
 
 	it("shows pages in the reader with the asked layout, start and zoom, and refuses pages outside the document", async () => {
@@ -457,7 +457,7 @@ describe("maket_preview — action=snapshot", () => {
 			collectionCursors,
 			cleanup,
 		} = fixture();
-		store.saveDoc(
+		await store.saveDoc(
 			createDocument({
 				name: "book",
 				canvas: {
@@ -474,7 +474,7 @@ describe("maket_preview — action=snapshot", () => {
 				})),
 			}),
 		);
-		documents.loadAll();
+		await documents.loadAll();
 		const tool = createMaketPreviewTool({
 			documents,
 			config,
@@ -528,7 +528,7 @@ describe("maket_preview — action=snapshot", () => {
 		expect((badStart.content[0] as any).text).toBe(
 			"start 3 is not one of the shown pages (2)",
 		);
-		cleanup();
+		await cleanup();
 	});
 
 	it("reads every form of the pages argument", () => {
@@ -558,8 +558,8 @@ describe("maket_preview — action=snapshot", () => {
 				{ id: "member_2", position: 1, data: { client: "Acme" } },
 			],
 		};
-		store.saveCollection(collection);
-		store.saveDoc(
+		await store.saveCollection(collection);
+		await store.saveDoc(
 			createDocument({
 				name: "merge",
 				dataModel: "collection",
@@ -581,10 +581,10 @@ describe("maket_preview — action=snapshot", () => {
 				],
 			}),
 		);
-		documents.loadAll();
+		await documents.loadAll();
 
 		const documentRenderer = {
-			render: (
+			render: async (
 				doc: import("@maket/store").Document,
 				options?: import("../services/document-renderer.js").DocumentRenderOptions,
 			) =>
@@ -594,7 +594,7 @@ describe("maket_preview — action=snapshot", () => {
 					options?.collection,
 				),
 		} as Pick<DocumentRenderer, "render">;
-		const resolveCursor = vi.fn((docName: string, pageIndex: number) =>
+		const resolveCursor = vi.fn(async (docName: string, pageIndex: number) =>
 			docName === "merge" && pageIndex === 0
 				? {
 						docName: "merge",
@@ -629,7 +629,7 @@ describe("maket_preview — action=snapshot", () => {
 			expect.stringContaining("{{client}}"),
 			expect.anything(),
 		);
-		cleanup();
+		await cleanup();
 	});
 
 	it("errors when document is missing", async () => {
@@ -655,7 +655,7 @@ describe("maket_preview — action=snapshot", () => {
 			NO_EXTRA,
 		);
 		expect(res.isError).toBe(true);
-		cleanup();
+		await cleanup();
 	});
 
 	it("errors when page is out of range", async () => {
@@ -669,7 +669,7 @@ describe("maket_preview — action=snapshot", () => {
 			collectionCursors,
 			cleanup,
 		} = fixture();
-		store.saveDoc(
+		await store.saveDoc(
 			createDocument({
 				name: "d",
 				canvas: {
@@ -682,7 +682,7 @@ describe("maket_preview — action=snapshot", () => {
 				pages: [{ name: "P1", elements: [], html: "<p>.</p>" }],
 			}),
 		);
-		documents.loadAll();
+		await documents.loadAll();
 		const tool = createMaketPreviewTool({
 			documents,
 			config,
@@ -696,7 +696,7 @@ describe("maket_preview — action=snapshot", () => {
 			NO_EXTRA,
 		);
 		expect(res.isError).toBe(true);
-		cleanup();
+		await cleanup();
 	});
 
 	it("errors when page has no HTML", async () => {
@@ -710,7 +710,7 @@ describe("maket_preview — action=snapshot", () => {
 			collectionCursors,
 			cleanup,
 		} = fixture();
-		store.saveDoc(
+		await store.saveDoc(
 			createDocument({
 				name: "d",
 				canvas: {
@@ -723,7 +723,7 @@ describe("maket_preview — action=snapshot", () => {
 				pages: [{ name: "P1", elements: [] }],
 			}),
 		);
-		documents.loadAll();
+		await documents.loadAll();
 		const tool = createMaketPreviewTool({
 			documents,
 			config,
@@ -737,7 +737,7 @@ describe("maket_preview — action=snapshot", () => {
 			NO_EXTRA,
 		);
 		expect(res.isError).toBe(true);
-		cleanup();
+		await cleanup();
 	});
 
 	it("errors when doc/page args are missing", async () => {
@@ -760,7 +760,7 @@ describe("maket_preview — action=snapshot", () => {
 		});
 		const res = await tool.handler({ action: "snapshot" }, NO_EXTRA);
 		expect(res.isError).toBe(true);
-		cleanup();
+		await cleanup();
 	});
 });
 
@@ -792,6 +792,6 @@ describe("maket_preview — action=open", () => {
 		expect((res.content[0] as any).text).toBe(
 			"Opened http://localhost:3333 in browser",
 		);
-		cleanup();
+		await cleanup();
 	});
 });

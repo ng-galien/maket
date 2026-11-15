@@ -150,7 +150,7 @@ async function renderThumbnailDocument(ctx: {
 	if (!pageObj)
 		throw new Error(`Document "${doc.name}" has no page ${page + 1}`);
 
-	const charteCss = documents.charteCss(renderedDoc);
+	const charteCss = await documents.charteCss(renderedDoc);
 	const inlined = await inlineImages(pageObj.html ?? "", {
 		assetsDir: config.ASSETS_DIR,
 		pageMm: {
@@ -193,7 +193,7 @@ export function createThumbnailService(
 ): ThumbnailService {
 	const { documents, config, assets, browserPool } = deps;
 	const documentRenderer = deps.documentRenderer ?? {
-		render: (doc: Document) => doc,
+		render: async (doc: Document) => doc,
 	};
 	const maxEntries = opts.maxCacheEntries ?? DEFAULT_CACHE_ENTRIES;
 	const snapshot = opts.snapshot ?? defaultSnapshot;

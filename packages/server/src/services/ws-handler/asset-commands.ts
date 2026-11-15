@@ -5,53 +5,51 @@
 import { normalizeCategoryPath, type WorkspaceCommand } from "@maket/shared";
 import type { WsHandlerContext } from "./context.js";
 
-export function handleDeleteAsset(
+export async function handleDeleteAsset(
 	ctx: WsHandlerContext,
 	msg: Extract<WorkspaceCommand, { type: "delete_asset" }>,
-): void {
+): Promise<void> {
 	if (!msg.filename) return;
 	const filename = String(msg.filename);
 	if (!ctx.assets.exists(filename)) return;
 	ctx.assets.remove(filename);
-	ctx.store.deleteAsset(filename);
-	ctx.bus.emit("assets:changed", {});
+	await ctx.store.deleteAsset(filename);
+	await ctx.bus.emit("assets:changed", {});
 }
 
-export function handleUpdateAssetCategory(
+export async function handleUpdateAssetCategory(
 	ctx: WsHandlerContext,
 	msg: Extract<WorkspaceCommand, { type: "update_asset_category" }>,
-): void {
+): Promise<void> {
 	if (!ctx.assets.exists(msg.filename)) return;
 	const category = normalizeCategoryPath(msg.category);
-	const current = ctx.store.loadAsset(msg.filename);
+	const current = await ctx.store.loadAsset(msg.filename);
 	if (normalizeCategoryPath(current?.category) === category) return;
-	ctx.store.saveAsset({ filename: msg.filename, category });
-	ctx.bus.emit("assets:changed", {
+	await ctx.store.saveAsset({ filename: msg.filename, category });
+	await ctx.bus.emit("assets:changed", {
 		categoryUpdates: [{ filename: msg.filename, category }],
 	});
 }
 
-export function handleMoveAssetCategory(
+export async function handleMoveAssetCategory(
 	ctx: WsHandlerContext,
 	msg: Extract<WorkspaceCommand, { type: "move_asset_category" }>,
-): void {
+): Promise<void> {
 	const source = normalizeCategoryPath(msg.source);
 	const destination = normalizeCategoryPath(msg.destination);
 	if (!source || source === destination) return;
 	if (destination.startsWith(`${source}/`)) {
-		ctx.bus.emit("toast", {
+		await ctx.bus.emit("toast", {
 			key: "toast_asset_category_cycle",
 			level: "error",
 		});
 		return;
 	}
 
-	const affected = ctx.store
-		.loadAllAssets()
-		.filter(
-			(asset) =>
-				asset.category === source || asset.category?.startsWith(`${source}/`),
-		);
+	const affected = (await ctx.store.loadAllAssets()).filter(
+		(asset) =>
+			asset.category === source || asset.category?.startsWith(`${source}/`),
+	);
 	if (affected.length === 0) return;
 	const categoryUpdates = affected.map((asset) => {
 		const category = asset.category ?? "";
@@ -59,6 +57,6 @@ export function handleMoveAssetCategory(
 		const nextCategory = `${destination}${suffix}`;
 		return { filename: asset.filename, category: nextCategory };
 	});
-	ctx.store.saveAssets(categoryUpdates);
-	ctx.bus.emit("assets:changed", { categoryUpdates });
+	await ctx.store.saveAssets(categoryUpdates);
+	await ctx.bus.emit("assets:changed", { categoryUpdates });
 }

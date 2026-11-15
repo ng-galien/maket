@@ -21,44 +21,40 @@ export async function handleLoadDocument(
 	ws: WebSocket,
 ): Promise<void> {
 	try {
-		const prepared = msg.structuredWorkspace
-			? ctx.structuredWorkspaces.prepareItem(
-					msg.structuredWorkspace.workspaceId,
-					msg.name,
-				)
-			: undefined;
-		if (prepared) await prepared;
-		const requestedIndex = ctx.documents.resolveOrLoad(msg.name)?.meta
+		if (msg.structuredWorkspace)
+			await ctx.structuredWorkspaces.prepareItem(
+				msg.structuredWorkspace.workspaceId,
+				msg.name,
+			);
+		const requestedIndex = (await ctx.documents.resolveOrLoad(msg.name))?.meta
 			.structuredWorkspace;
 		if (
 			requestedIndex?.role === "collection" &&
 			msg.structuredWorkspace?.workspaceId === requestedIndex.workspaceId
 		) {
-			const current = ctx.itemWindows.current(
+			const current = await ctx.itemWindows.current(
 				requestedIndex.workspaceId,
 				requestedIndex.collectionId,
 			);
 			const preparedIndex =
-				current.items.length === 0
-					? ctx.itemWindows.prepare?.(
-							requestedIndex.workspaceId,
-							requestedIndex.collectionId,
-							current.query,
-						)
-					: undefined;
+				current.items.length === 0 &&
+				(await ctx.itemWindows.prepare?.(
+					requestedIndex.workspaceId,
+					requestedIndex.collectionId,
+					current.query,
+				));
 			if (preparedIndex) {
-				await preparedIndex;
-				ctx.itemWindows.query(
+				await ctx.itemWindows.query(
 					requestedIndex.workspaceId,
 					requestedIndex.collectionId,
 					current.query,
 				);
 			}
 		}
-		let requested = openedItemDocument(ctx, msg);
+		let requested = await openedItemDocument(ctx, msg);
 		if (!requested) requested = ctx.documents.resolve(msg.name);
 		if (!requested) {
-			const loaded = ctx.store.loadOne(msg.name);
+			const loaded = await ctx.store.loadOne(msg.name);
 			if (loaded) {
 				ctx.documents.all().set(loaded.name, loaded);
 				requested = loaded;
@@ -68,7 +64,7 @@ export async function handleLoadDocument(
 		const owner = requested.meta.structuredWorkspace;
 		if (owner) {
 			if (msg.structuredWorkspace?.workspaceId !== owner.workspaceId) {
-				ctx.bus.emit("toast", {
+				await ctx.bus.emit("toast", {
 					key: "toast_detail",
 					params: {
 						detail: `Document "${requested.name}" must be opened from its Workspace tree.`,
@@ -77,12 +73,12 @@ export async function handleLoadDocument(
 				});
 				return;
 			}
-			const workspace = ctx.structuredWorkspaces.get(owner.workspaceId);
+			const workspace = await ctx.structuredWorkspaces.get(owner.workspaceId);
 			if (
 				owner.role !== "template" &&
 				workspace?.integrity.status !== "ready"
 			) {
-				ctx.bus.emit("toast", {
+				await ctx.bus.emit("toast", {
 					key: "toast_detail",
 					params: {
 						detail: `Workspace "${workspace?.name ?? owner.workspaceId}" is incomplete; projections cannot be opened.`,
@@ -103,32 +99,32 @@ export async function handleLoadDocument(
 		const state: WorkspaceStateSignal = {
 			type: "state",
 			doc: ctx.documents.lightView(
-				ctx.documentRenderer.render(requested, { structuredWorkspace }),
+				await ctx.documentRenderer.render(requested, { structuredWorkspace }),
 			),
-			documentState: ctx.documentRenderer.stateView(requested),
-			docList: ctx.documents.list({
+			documentState: await ctx.documentRenderer.stateView(requested),
+			docList: await ctx.documents.list({
 				includeWorkspaceDocuments: ctx.wsRegistry.isViewer(ws),
 			}),
-			collections: ctx.collections.loadAll(),
+			collections: await ctx.collections.loadAll(),
 			...(structuredWorkspace
 				? {
 						structuredWindows: [
-							ctx.itemWindows.current(
+							await ctx.itemWindows.current(
 								structuredWorkspace.workspaceId,
 								structuredWorkspace.collectionId,
 							),
 						],
 					}
 				: {}),
-			collectionCursors: ctx.collectionCursors.snapshot(),
-			annotations: ctx.pending.all(),
-			charteCss: ctx.documents.charteCss(requested),
+			collectionCursors: await ctx.collectionCursors.snapshot(),
+			annotations: await ctx.pending.all(),
+			charteCss: await ctx.documents.charteCss(requested),
 			addToWorkspace: true,
 			focus: true,
 		};
 		ws.send(JSON.stringify(state));
 	} catch (error) {
-		ctx.bus.emit("toast", {
+		await ctx.bus.emit("toast", {
 			key: "toast_detail",
 			params: {
 				detail: error instanceof Error ? error.message : String(error),
@@ -141,16 +137,16 @@ export async function handleLoadDocument(
 
 /** An item document opened from its Workspace: created on first open, its
  * state mirror refreshed from the item source before rendering. */
-function openedItemDocument(
+async function openedItemDocument(
 	ctx: WsHandlerContext,
 	msg: Extract<WorkspaceCommand, { type: "load_document" }>,
-): Document | null {
+): Promise<Document | null> {
 	const workspaceId = msg.structuredWorkspace?.workspaceId;
 	if (!workspaceId) return null;
 	try {
-		return ctx.structuredWorkspaces.openItem(workspaceId, msg.name);
+		return await ctx.structuredWorkspaces.openItem(workspaceId, msg.name);
 	} catch (error) {
-		ctx.bus.emit("toast", {
+		await ctx.bus.emit("toast", {
 			key: "toast_detail",
 			params: {
 				detail: error instanceof Error ? error.message : String(error),
@@ -161,11 +157,11 @@ function openedItemDocument(
 	}
 }
 
-export function handleUpdateMeta(
+export async function handleUpdateMeta(
 	ctx: WsHandlerContext,
 	msg: Extract<WorkspaceCommand, { type: "update_meta" }>,
-): void {
-	const d = ctx.wsDoc(msg);
+): Promise<void> {
+	const d = await ctx.wsDoc(msg);
 	if (!d) return;
 	if (
 		!canUpdateDocumentMetadata(d, {
@@ -177,7 +173,7 @@ export function handleUpdateMeta(
 			category: msg.category,
 		})
 	) {
-		ctx.bus.emit("toast", {
+		await ctx.bus.emit("toast", {
 			key: "toast_detail",
 			params: { detail: `Document "${d.name}" belongs to a Workspace.` },
 			level: "info",
@@ -185,7 +181,7 @@ export function handleUpdateMeta(
 		return;
 	}
 	if (d.meta?.locked === true) {
-		ctx.bus.emit("toast", {
+		await ctx.bus.emit("toast", {
 			key: "toast_document_locked_meta",
 			params: { doc: d.name },
 			level: "info",
@@ -201,28 +197,28 @@ export function handleUpdateMeta(
 	if (msg.charte !== undefined) d.meta.charte = msg.charte || undefined;
 	if (msg.category !== undefined)
 		d.category = normalizeCategoryPath(msg.category);
-	ctx.documents.persist(d.name);
-	ctx.bus.emit("meta:updated", { docName: d.name });
+	await ctx.documents.persist(d.name);
+	await ctx.bus.emit("meta:updated", { docName: d.name });
 }
 
-export function handleMoveCategory(
+export async function handleMoveCategory(
 	ctx: WsHandlerContext,
 	msg: Extract<WorkspaceCommand, { type: "move_category" }>,
-): void {
+): Promise<void> {
 	const source = normalizeCategoryPath(msg.source);
 	const destination = normalizeCategoryPath(msg.destination);
 	if (!source || source === destination) return;
 	if (destination.startsWith(`${source}/`)) {
-		ctx.bus.emit("toast", {
+		await ctx.bus.emit("toast", {
 			key: "toast_category_cycle",
 			level: "error",
 		});
 		return;
 	}
 
-	const result = ctx.documents.moveCategory(source, destination);
+	const result = await ctx.documents.moveCategory(source, destination);
 	if (result.lockedDocName) {
-		ctx.bus.emit("toast", {
+		await ctx.bus.emit("toast", {
 			key: "toast_category_locked_document",
 			params: { doc: result.lockedDocName },
 			level: "info",
@@ -230,7 +226,7 @@ export function handleMoveCategory(
 		return;
 	}
 	if (result.ownedDocName) {
-		ctx.bus.emit("toast", {
+		await ctx.bus.emit("toast", {
 			key: "toast_detail",
 			params: {
 				detail: `Document "${result.ownedDocName}" belongs to a Workspace.`,
@@ -241,50 +237,50 @@ export function handleMoveCategory(
 	}
 	const snapshotDoc = result.moved[0];
 	if (!snapshotDoc) return;
-	ctx.bus.emit("meta:updated", { docName: snapshotDoc.name });
-	ctx.bus.emit("toast", {
+	await ctx.bus.emit("meta:updated", { docName: snapshotDoc.name });
+	await ctx.bus.emit("toast", {
 		key: "toast_category_moved",
 		params: { source, destination },
 		level: "success",
 	});
 }
 
-export function handleDeleteDocument(
+export async function handleDeleteDocument(
 	ctx: WsHandlerContext,
 	msg: Extract<WorkspaceCommand, { type: "delete_document" }>,
-): void {
+): Promise<void> {
 	const name = msg.name;
-	const d = ctx.documents.resolveOrLoad(name ?? "");
+	const d = await ctx.documents.resolveOrLoad(name ?? "");
 	if (!name || !d || ctx.documents.all().size <= 1) return;
 	if (d.meta?.locked === true) {
-		ctx.bus.emit("toast", {
+		await ctx.bus.emit("toast", {
 			key: "toast_document_locked_delete",
 			params: { doc: name },
 			level: "info",
 		});
 		return;
 	}
-	if (!ctx.documents.delete(name)) {
-		ctx.bus.emit("toast", {
+	if (!(await ctx.documents.delete(name))) {
+		await ctx.bus.emit("toast", {
 			key: "toast_structured_workspace_document_delete",
 			params: { doc: name },
 			level: "info",
 		});
 		return;
 	}
-	ctx.bus.emit("document:deleted", { docName: name });
+	await ctx.bus.emit("document:deleted", { docName: name });
 }
 
-export function handleRenameDocument(
+export async function handleRenameDocument(
 	ctx: WsHandlerContext,
 	msg: Extract<WorkspaceCommand, { type: "rename_document" }>,
-): void {
+): Promise<void> {
 	const { name, newName } = msg;
 	if (!name || !newName || name === newName) return;
-	const d = ctx.documents.resolveOrLoad(name);
+	const d = await ctx.documents.resolveOrLoad(name);
 	if (!d) return;
 	if (d.meta.structuredWorkspace) {
-		ctx.bus.emit("toast", {
+		await ctx.bus.emit("toast", {
 			key: "toast_detail",
 			params: { detail: `Document "${d.name}" belongs to a Workspace.` },
 			level: "info",
@@ -292,49 +288,49 @@ export function handleRenameDocument(
 		return;
 	}
 	if (d.meta?.locked === true) {
-		ctx.bus.emit("toast", {
+		await ctx.bus.emit("toast", {
 			key: "toast_document_locked_rename",
 			params: { doc: name },
 			level: "info",
 		});
 		return;
 	}
-	if (ctx.documents.nameTaken(newName)) {
-		ctx.bus.emit("toast", {
+	if (await ctx.documents.nameTaken(newName)) {
+		await ctx.bus.emit("toast", {
 			key: "toast_document_name_taken",
 			params: { name: newName },
 			level: "error",
 		});
 		return;
 	}
-	ctx.documents.rename(name, newName);
-	ctx.bus.emit("document:renamed", { oldName: name, docName: newName });
-	ctx.bus.emit("toast", {
+	await ctx.documents.rename(name, newName);
+	await ctx.bus.emit("document:renamed", { oldName: name, docName: newName });
+	await ctx.bus.emit("toast", {
 		key: "toast_document_renamed",
 		params: { from: name, to: newName },
 		level: "success",
 	});
 }
 
-export function handleDuplicateDocument(
+export async function handleDuplicateDocument(
 	ctx: WsHandlerContext,
 	msg: Extract<WorkspaceCommand, { type: "duplicate_document" }>,
-): void {
+): Promise<void> {
 	const { name, newName } = msg;
 	if (!name || !newName) return;
-	const src = ctx.documents.resolveOrLoad(name);
+	const src = await ctx.documents.resolveOrLoad(name);
 	if (!src) return;
 	const blocked = documentDuplicationBlockMessage(src);
 	if (blocked) {
-		ctx.bus.emit("toast", {
+		await ctx.bus.emit("toast", {
 			key: "toast_document_duplicate_blocked",
 			params: { doc: name },
 			level: "error",
 		});
 		return;
 	}
-	if (ctx.documents.nameTaken(newName)) {
-		ctx.bus.emit("toast", {
+	if (await ctx.documents.nameTaken(newName)) {
+		await ctx.bus.emit("toast", {
 			key: "toast_document_name_taken",
 			params: { name: newName },
 			level: "error",
@@ -353,39 +349,39 @@ export function handleDuplicateDocument(
 	if (cloneData.meta) cloneData.meta.locked = false;
 	const clone = createDocument(cloneData);
 	ctx.documents.all().set(clone.name, clone);
-	ctx.documents.persist(clone.name);
-	ctx.bus.emit("document:created", { docName: clone.name });
-	ctx.bus.emit("toast", {
+	await ctx.documents.persist(clone.name);
+	await ctx.bus.emit("document:created", { docName: clone.name });
+	await ctx.bus.emit("toast", {
 		key: "toast_document_cloned",
 		params: { doc: name, clone: clone.name },
 		level: "success",
 	});
 }
 
-export function handleLockDocument(
+export async function handleLockDocument(
 	ctx: WsHandlerContext,
 	msg: Extract<WorkspaceCommand, { type: "lock_document" }>,
-): void {
+): Promise<void> {
 	const { name, locked } = msg;
 	if (!name) return;
-	const d = ctx.documents.resolveOrLoad(name);
+	const d = await ctx.documents.resolveOrLoad(name);
 	if (!d) return;
 	if (!d.meta) d.meta = {};
 	d.meta.locked = locked === true;
-	ctx.documents.persist(d.name);
-	ctx.bus.emit("meta:updated", { docName: d.name });
-	ctx.bus.emit("toast", {
+	await ctx.documents.persist(d.name);
+	await ctx.bus.emit("meta:updated", { docName: d.name });
+	await ctx.bus.emit("toast", {
 		key: locked ? "toast_document_locked" : "toast_document_unlocked",
 		params: { doc: d.name },
 		level: "info",
 	});
 }
 
-export function handlePinDocument(
+export async function handlePinDocument(
 	ctx: WsHandlerContext,
 	msg: Extract<WorkspaceCommand, { type: "pin_document" }>,
-): void {
-	const d = ctx.documents.resolveOrLoad(msg.name);
+): Promise<void> {
+	const d = await ctx.documents.resolveOrLoad(msg.name);
 	if (
 		!d ||
 		(d.meta.structuredWorkspace && d.meta.structuredWorkspace.role !== "item")
@@ -395,10 +391,10 @@ export function handlePinDocument(
 	const pinned = msg.pinned === true;
 	if (wasPinned === pinned) return;
 	const updated = pinned
-		? ctx.documents.pin(d.name)
-		: ctx.documents.unpin(d.name);
+		? await ctx.documents.pin(d.name)
+		: await ctx.documents.unpin(d.name);
 	if (!updated) return;
-	ctx.bus.emit("document:pinned", {
+	await ctx.bus.emit("document:pinned", {
 		docName: updated.name,
 		pinnedAt: updated.pinnedAt,
 	});

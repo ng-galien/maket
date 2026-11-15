@@ -232,17 +232,21 @@ describe("bundleFilename", () => {
 });
 
 describe("uniqueName", () => {
-	it("returns the wanted name when it's free", () => {
-		expect(uniqueName("a", () => false)).toBe("a");
+	it("returns the wanted name when it's free", async () => {
+		expect(await uniqueName("a", async () => false)).toBe("a");
 	});
 
-	it("suffixes on collision", () => {
+	it("suffixes on collision", async () => {
 		const existing = new Set(["a"]);
-		expect(uniqueName("a", (n) => existing.has(n))).toBe("a (imported)");
+		expect(await uniqueName("a", async (n) => existing.has(n))).toBe(
+			"a (imported)",
+		);
 	});
 
-	it("keeps incrementing when imported suffix is also taken", () => {
+	it("keeps incrementing when imported suffix is also taken", async () => {
 		const existing = new Set(["a", "a (imported)", "a (imported 2)"]);
-		expect(uniqueName("a", (n) => existing.has(n))).toBe("a (imported 3)");
+		expect(await uniqueName("a", async (n) => existing.has(n))).toBe(
+			"a (imported 3)",
+		);
 	});
 });

@@ -57,6 +57,7 @@ async function handleGoogleOAuthCallback(
 export function createOAuthRouter(deps: OAuthRouterDeps): Router {
 	const router = createRouter();
 	router.get("/auth/google/callback", (req, res) => {
+		// biome-ignore lint/complexity/noVoid: the callback answers its errors as an HTTP response
 		void handleGoogleOAuthCallback(deps, req, res);
 	});
 	return router;

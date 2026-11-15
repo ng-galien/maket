@@ -30,7 +30,7 @@ function fixture() {
 		bus,
 		service,
 		browserLaunch,
-		cleanup: () => store.close(),
+		cleanup: async () => await store.close(),
 	};
 }
 
@@ -303,7 +303,7 @@ describe("LayoutService — measure", () => {
 		expect(result.overflowIds).toContain("big");
 		// measure() keeps the leading newline for direct concatenation.
 		expect(result.text.startsWith("\n")).toBe(true);
-		cleanup();
+		await cleanup();
 	});
 
 	it("does not launch puppeteer when the server-side mm checks already found overflow", async () => {
@@ -311,7 +311,7 @@ describe("LayoutService — measure", () => {
 		const html = `<div data-id="big" style="width:400mm;height:50mm"></div>`;
 		await service.measure(doc(html), html, 0);
 		expect(browserLaunch).not.toHaveBeenCalled();
-		cleanup();
+		await cleanup();
 	});
 
 	it("runs headless for an explicit check so the public result can include measurements", async () => {
@@ -321,7 +321,7 @@ describe("LayoutService — measure", () => {
 		expect(browserLaunch).toHaveBeenCalledOnce();
 		expect(result.status).toBe("overflow");
 		expect(result.text).toMatch(/Full layout check unavailable/);
-		cleanup();
+		await cleanup();
 	});
 
 	it("returns unchecked when static checks pass but headless is unavailable", async () => {
@@ -332,7 +332,7 @@ describe("LayoutService — measure", () => {
 		expect(result.text).toMatch(/Layout check unavailable/);
 		expect(result.text).toMatch(/no browser in tests/);
 		expect(result.text).toMatch(/not shippable/);
-		cleanup();
+		await cleanup();
 	});
 
 	it("uses the headless browser for content-driven overflow and rewrites asset URLs", async () => {
@@ -387,7 +387,7 @@ describe("LayoutService — measure", () => {
 			{ waitUntil: "load" },
 		);
 		expect(page.close).toHaveBeenCalledOnce();
-		store.close();
+		await store.close();
 	});
 
 	it("flags tight per-side when headless reports a block crossing the bottom margin", async () => {
@@ -433,7 +433,7 @@ describe("LayoutService — measure", () => {
 		expect(result.status).toBe("tight");
 		expect(result.text).toMatch(/Layout tight/);
 		expect(result.text).toMatch(/bottom: footer/);
-		store.close();
+		await store.close();
 	});
 
 	it("returns unchecked on time even when closing a timed-out page also hangs", async () => {
@@ -469,7 +469,7 @@ describe("LayoutService — measure", () => {
 		expect(result.text).toMatch(/timed out after 5ms/);
 		expect(page.close).toHaveBeenCalledOnce();
 		expect(Date.now() - startedAt).toBeLessThan(100);
-		store.close();
+		await store.close();
 	});
 
 	it("returns unchecked when headless fails and closing the page also hangs", async () => {
@@ -507,7 +507,7 @@ describe("LayoutService — measure", () => {
 		expect(result.text).toMatch(/render failed/);
 		expect(page.close).toHaveBeenCalledOnce();
 		expect(Date.now() - startedAt).toBeLessThan(100);
-		store.close();
+		await store.close();
 	});
 
 	it("emits document:saved so connected previews can refresh", async () => {
@@ -517,7 +517,7 @@ describe("LayoutService — measure", () => {
 		const html = `<div data-id="ok" style="width:100mm;height:100mm"></div>`;
 		await service.measure(doc(html), html, 0);
 		expect(saved).toHaveBeenCalledWith({ docName: "d" });
-		cleanup();
+		await cleanup();
 	});
 });
 
@@ -528,7 +528,7 @@ describe("LayoutService — check", () => {
 		const result = await service.check(doc(html), html, 0);
 		expect(result.status).toBe("overflow");
 		expect(result.text).toMatch(/Layout overflow/);
-		cleanup();
+		await cleanup();
 	});
 
 	it("does not emit document:saved on check (no preview mutation)", async () => {
@@ -538,6 +538,6 @@ describe("LayoutService — check", () => {
 		const html = `<div data-id="ok" style="width:100mm;height:100mm"></div>`;
 		await service.check(doc(html), html, 0);
 		expect(saved).not.toHaveBeenCalled();
-		cleanup();
+		await cleanup();
 	});
 });

@@ -30,7 +30,7 @@ export interface BundleImportResult {
 }
 
 export interface BundleImportService {
-	restore(bundle: DecodedBundle): BundleImportResult;
+	restore(bundle: DecodedBundle): Promise<BundleImportResult>;
 }
 
 export interface BundleImportServiceDeps {
@@ -46,14 +46,14 @@ export function createBundleImportService(
 	deps: BundleImportServiceDeps,
 ): BundleImportService {
 	return {
-		restore(bundle) {
+		async restore(bundle) {
 			const cache = deps.documents.all();
 			const before = structuredClone(cache);
 			const createdAssets: string[] = [];
-			return deps.bus.batch(() => {
+			return await deps.bus.batch(async () => {
 				try {
-					return deps.store.transaction(() =>
-						restoreBundle(deps, bundle, createdAssets),
+					return await deps.store.transaction(
+						async () => await restoreBundle(deps, bundle, createdAssets),
 					);
 				} catch (error) {
 					for (const path of createdAssets) rmSync(path, { force: true });
@@ -68,23 +68,26 @@ export function createBundleImportService(
 
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
 // Bundle restoration intentionally coordinates each persisted portable dependency behind one shared owner.
-function restoreBundle(
+async function restoreBundle(
 	deps: BundleImportServiceDeps,
 	bundle: DecodedBundle,
 	createdAssets: string[],
-): BundleImportResult {
-	const imported = importDocuments(deps, bundle);
-	const structuredWorkspacesImported = bundle.structuredWorkspaces.map(
-		(snapshot) => {
-			if (!deps.structuredWorkspaces)
-				throw new Error("Structured Workspace import service is unavailable.");
-			return deps.structuredWorkspaces.restorePortable(
-				snapshot,
-				imported.documentsBySourceId,
-			).name;
-		},
-	);
-	const annotationsImported = importAnnotations(
+): Promise<BundleImportResult> {
+	const imported = await importDocuments(deps, bundle);
+	const structuredWorkspacesImported: string[] = [];
+	for (const snapshot of bundle.structuredWorkspaces) {
+		if (!deps.structuredWorkspaces)
+			throw new Error("Structured Workspace import service is unavailable.");
+		structuredWorkspacesImported.push(
+			(
+				await deps.structuredWorkspaces.restorePortable(
+					snapshot,
+					imported.documentsBySourceId,
+				)
+			).name,
+		);
+	}
+	const annotationsImported = await importAnnotations(
 		bundle.annotations,
 		new Map(
 			[...imported.documentsBySourceId].map(([id, document]) => [
@@ -94,9 +97,9 @@ function restoreBundle(
 		),
 		deps.store,
 	);
-	if (annotationsImported > 0) deps.bus.emit("annotations:changed", {});
-	const chartes = importChartes(bundle.chartes, deps.store, deps.bus);
-	const collections = importCollections(
+	if (annotationsImported > 0) await deps.bus.emit("annotations:changed", {});
+	const chartes = await importChartes(bundle.chartes, deps.store, deps.bus);
+	const collections = await importCollections(
 		bundle.collections,
 		deps.store,
 		deps.bus,
@@ -104,8 +107,8 @@ function restoreBundle(
 	const assets = writeBundleAssets(bundle.assets, deps.config.ASSETS_DIR, {
 		onCreated: (path) => createdAssets.push(path),
 	});
-	if (assets.written > 0) deps.bus.emit("assets:changed", {});
-	deps.bus.emit("toast", {
+	if (assets.written > 0) await deps.bus.emit("assets:changed", {});
+	await deps.bus.emit("toast", {
 		key: "toast_bundle_imported",
 		params: {
 			documents: String(imported.documents.length),
@@ -138,17 +141,17 @@ function restoreBundle(
 	};
 }
 
-function importDocuments(
+async function importDocuments(
 	deps: Pick<
 		BundleImportServiceDeps,
 		"documents" | "documentStates" | "bus" | "store"
 	>,
 	bundle: DecodedBundle,
-): {
+): Promise<{
 	documents: Document[];
 	statesImported: number;
 	documentsBySourceId: Map<string, Document>;
-} {
+}> {
 	const imported: Document[] = [];
 	let statesImported = 0;
 	const documentsBySourceId = new Map<string, Document>();
@@ -160,8 +163,9 @@ function importDocuments(
 		const bundledState = snapshot.id
 			? stateByDocumentId.get(snapshot.id)
 			: undefined;
-		const finalName = uniqueName(snapshot.name, (name) =>
-			deps.documents.nameTaken(name),
+		const finalName = await uniqueName(
+			snapshot.name,
+			async (name) => await deps.documents.nameTaken(name),
 		);
 		const document = createDocument({
 			name: finalName,
@@ -175,24 +179,24 @@ function importDocuments(
 			pinnedAt: normalizedPinnedAt(snapshot.pinnedAt),
 		});
 		all.set(finalName, document);
-		if (bundledState) deps.store.saveDoc(document);
-		else deps.documents.persist(finalName);
+		if (bundledState) await deps.store.saveDoc(document);
+		else await deps.documents.persist(finalName);
 		if (bundledState) {
-			deps.documentStates.initialize(
+			await deps.documentStates.initialize(
 				finalName,
 				bundledState.schema,
 				bundledState.data,
 			);
 			if (bundledState.retention !== undefined) {
-				deps.store.setDocumentStateRetention(
+				await deps.store.setDocumentStateRetention(
 					document.id,
 					bundledState.retention,
 				);
 			}
-			deps.documents.persist(finalName);
+			await deps.documents.persist(finalName);
 			statesImported++;
 		}
-		deps.bus.emit("document:created", { docName: finalName });
+		await deps.bus.emit("document:created", { docName: finalName });
 		if (snapshot.id) {
 			documentsBySourceId.set(snapshot.id, document);
 		}
@@ -205,16 +209,16 @@ function importDocuments(
 	};
 }
 
-function importAnnotations(
+async function importAnnotations(
 	annotations: BundleAnnotationSnapshot[],
 	documentNamesBySourceId: Map<string, string>,
 	store: Store,
-): number {
+): Promise<number> {
 	let imported = 0;
 	for (const annotation of annotations) {
 		const docName = documentNamesBySourceId.get(annotation.documentId);
 		if (!docName) continue;
-		store.saveAnnotation({
+		await store.saveAnnotation({
 			id: crypto.randomUUID(),
 			docName,
 			...(annotation.pageIndex !== undefined
@@ -256,21 +260,21 @@ function detachedBundleMeta(meta: DecodedBundle["documents"][number]["meta"]) {
 	return detached;
 }
 
-function importChartes(
+async function importChartes(
 	chartes: DecodedBundle["chartes"],
 	store: Store,
 	bus: Bus,
-): { added: string[]; skipped: string[] } {
+): Promise<{ added: string[]; skipped: string[] }> {
 	const added: string[] = [];
 	const skipped: string[] = [];
 	for (const charte of chartes) {
 		try {
-			if (store.loadCharte(charte.name)) {
+			if (await store.loadCharte(charte.name)) {
 				skipped.push(charte.name);
 				continue;
 			}
-			store.saveCharte(charte);
-			bus.emit("charte:updated", {
+			await store.saveCharte(charte);
+			await bus.emit("charte:updated", {
 				name: charte.name,
 				css: charte.css || "",
 			});
@@ -285,21 +289,21 @@ function importChartes(
 	return { added, skipped };
 }
 
-function importCollections(
+async function importCollections(
 	collections: DecodedBundle["collections"],
 	store: Store,
 	bus: Bus,
-): { added: string[]; skipped: string[] } {
+): Promise<{ added: string[]; skipped: string[] }> {
 	const added: string[] = [];
 	const skipped: string[] = [];
 	for (const collection of collections) {
 		try {
-			if (store.loadCollection(collection.name)) {
+			if (await store.loadCollection(collection.name)) {
 				skipped.push(collection.name);
 				continue;
 			}
-			store.saveCollection(collection);
-			bus.emit("collection:saved", { name: collection.name });
+			await store.saveCollection(collection);
+			await bus.emit("collection:saved", { name: collection.name });
 			added.push(collection.name);
 		} catch (error) {
 			throw new Error(

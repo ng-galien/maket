@@ -25,29 +25,33 @@ describe("Collections service", () => {
 		additionalProperties: false,
 	};
 
-	it("saves, lists and resolves collections", () => {
+	it("saves, lists and resolves collections", async () => {
 		const { store, collections } = makeStoreDeps();
-		collections.save({
+		await collections.save({
 			name: "clients",
 			schema: clientSchema,
 			members: [{ id: "member_1", position: 0, data: { client_name: "Acme" } }],
 		});
 
-		expect(collections.list()).toEqual([
+		expect(await collections.list()).toEqual([
 			expect.objectContaining({
 				name: "clients",
 				fieldCount: 1,
 				memberCount: 1,
 			}),
 		]);
-		expect(collections.resolve("clients")?.members).toHaveLength(1);
-		store.close();
+		expect((await collections.resolve("clients"))?.members).toHaveLength(1);
+		await store.close();
 	});
 
-	it("creates a collection from a schema", () => {
+	it("creates a collection from a schema", async () => {
 		const { store, collections } = makeStoreDeps();
 
-		const collection = collections.create("clients", clientSchema, "Clients");
+		const collection = await collections.create(
+			"clients",
+			clientSchema,
+			"Clients",
+		);
 
 		expect(collection).toEqual({
 			name: "clients",
@@ -55,19 +59,19 @@ describe("Collections service", () => {
 			schema: clientSchema,
 			members: [],
 		});
-		expect(store.loadCollection("clients")).toEqual(collection);
-		store.close();
+		expect(await store.loadCollection("clients")).toEqual(collection);
+		await store.close();
 	});
 
-	it("validates schema changes against existing rows before applying them", () => {
+	it("validates schema changes against existing rows before applying them", async () => {
 		const { store, collections } = makeStoreDeps();
-		collections.save({
+		await collections.save({
 			name: "clients",
 			schema: clientSchema,
 			members: [{ id: "member_1", position: 0, data: { client_name: "Acme" } }],
 		});
 
-		const invalidResult = collections.changeSchema("clients", {
+		const invalidResult = await collections.changeSchema("clients", {
 			type: "object",
 			properties: { budget: { type: "number" } },
 			required: ["budget"],
@@ -78,7 +82,9 @@ describe("Collections service", () => {
 		expect(invalidResult.issues).toEqual([
 			expect.objectContaining({ code: "invalidMember", memberId: "member_1" }),
 		]);
-		expect(store.loadCollection("clients")?.schema).toEqual(clientSchema);
+		expect((await store.loadCollection("clients"))?.schema).toEqual(
+			clientSchema,
+		);
 
 		const validSchema = {
 			type: "object",
@@ -90,51 +96,59 @@ describe("Collections service", () => {
 			additionalProperties: true,
 		};
 
-		expect(collections.validateSchema("clients", validSchema).valid).toBe(true);
-		expect(collections.changeSchema("clients", validSchema).valid).toBe(true);
-		expect(store.loadCollection("clients")?.schema).toEqual(validSchema);
-		store.close();
+		expect(
+			(await collections.validateSchema("clients", validSchema)).valid,
+		).toBe(true);
+		expect((await collections.changeSchema("clients", validSchema)).valid).toBe(
+			true,
+		);
+		expect((await store.loadCollection("clients"))?.schema).toEqual(
+			validSchema,
+		);
+		await store.close();
 	});
 
-	it("adds, updates and deletes rows through collection operations", () => {
+	it("adds, updates and deletes rows through collection operations", async () => {
 		const { store, collections } = makeStoreDeps();
-		collections.create("clients", clientSchema);
+		await collections.create("clients", clientSchema);
 
-		const withRow = collections.addRow("clients", { client_name: "Acme" });
+		const withRow = await collections.addRow("clients", {
+			client_name: "Acme",
+		});
 
 		expect(withRow.members).toEqual([
 			{ id: "member_1", position: 0, data: { client_name: "Acme" } },
 		]);
 
-		const updated = collections.updateRow("clients", "member_1", {
+		const updated = await collections.updateRow("clients", "member_1", {
 			client_name: "Globex",
 		});
 
 		expect(updated.members[0]?.data).toEqual({ client_name: "Globex" });
 
-		const withoutRow = collections.deleteRow("clients", "member_1");
+		const withoutRow = await collections.deleteRow("clients", "member_1");
 
 		expect(withoutRow.members).toEqual([]);
-		expect(store.loadCollection("clients")?.members).toEqual([]);
-		store.close();
+		expect((await store.loadCollection("clients"))?.members).toEqual([]);
+		await store.close();
 	});
 
-	it("refuses row changes that do not validate the schema", () => {
+	it("refuses row changes that do not validate the schema", async () => {
 		const { store, collections } = makeStoreDeps();
-		collections.create("clients", clientSchema);
+		await collections.create("clients", clientSchema);
 
-		expect(() => collections.addRow("clients", { client_name: 42 })).toThrow(
-			'Collection member "member_1" does not match schema',
-		);
-		expect(store.loadCollection("clients")?.members).toEqual([]);
-		store.close();
+		await expect(
+			collections.addRow("clients", { client_name: 42 }),
+		).rejects.toThrow('Collection member "member_1" does not match schema');
+		expect((await store.loadCollection("clients"))?.members).toEqual([]);
+		await store.close();
 	});
 
-	it("binds a collection to a document page", () => {
+	it("binds a collection to a document page", async () => {
 		const { store, bus, documents, collections } = makeStoreDeps();
 		const saved = vi.fn();
 		bus.on("document:saved", saved);
-		collections.save({
+		await collections.save({
 			name: "clients",
 			schema: clientSchema,
 			members: [{ id: "member_1", position: 0, data: { client_name: "Acme" } }],
@@ -149,22 +163,22 @@ describe("Collections service", () => {
 				bg: "#fff",
 			},
 		});
-		store.saveDoc(doc);
-		documents.loadAll();
+		await store.saveDoc(doc);
+		await documents.loadAll();
 
-		const updated = collections.bindPage("poster", 0, "clients");
+		const updated = await collections.bindPage("poster", 0, "clients");
 
 		expect(updated.pages[0]?.collection).toEqual({ name: "clients" });
-		expect(store.loadOne("poster")?.pages[0]?.collection).toEqual({
+		expect((await store.loadOne("poster"))?.pages[0]?.collection).toEqual({
 			name: "clients",
 		});
 		expect(saved).toHaveBeenCalledWith({ docName: "poster" });
-		store.close();
+		await store.close();
 	});
 
-	it("refuses to delete a collection still referenced by a document page", () => {
+	it("refuses to delete a collection still referenced by a document page", async () => {
 		const { store, documents, collections } = makeStoreDeps();
-		collections.save({
+		await collections.save({
 			name: "clients",
 			schema: clientSchema,
 			members: [{ id: "member_1", position: 0, data: { client_name: "Acme" } }],
@@ -187,13 +201,13 @@ describe("Collections service", () => {
 				},
 			],
 		});
-		store.saveDoc(doc);
-		documents.loadAll();
+		await store.saveDoc(doc);
+		await documents.loadAll();
 
-		expect(() => collections.delete("clients")).toThrow(
+		await expect(collections.delete("clients")).rejects.toThrow(
 			'Collection "clients" is used by poster.',
 		);
-		expect(store.loadCollection("clients")).not.toBeNull();
-		store.close();
+		expect(await store.loadCollection("clients")).not.toBeNull();
+		await store.close();
 	});
 });

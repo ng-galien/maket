@@ -31,22 +31,22 @@ function isPlacedBox(value: unknown): value is PlacedBox {
 	);
 }
 
-function refused(
+async function refused(
 	ctx: WsHandlerContext,
 	command: string,
 	docName: string,
 	refusal: CompositionRefusal,
-): void {
+): Promise<void> {
 	log(`[${command}] FAIL: ${refusal.message}`);
 	if (refusal.code === "name_taken") {
-		ctx.bus.emit("toast", {
+		await ctx.bus.emit("toast", {
 			key: "toast_document_name_taken",
 			params: { name: docName },
 			level: "error",
 		});
 		return;
 	}
-	ctx.bus.emit("toast", {
+	await ctx.bus.emit("toast", {
 		key:
 			refusal.code === "locked"
 				? "toast_document_locked_edit"
@@ -56,20 +56,20 @@ function refused(
 		params: { doc: docName },
 		level: "error",
 	});
-	ctx.broadcastState(ctx.documents.resolveOrLoad(docName));
+	await ctx.broadcastState(await ctx.documents.resolveOrLoad(docName));
 }
 
-export function handleCreateDocument(
+export async function handleCreateDocument(
 	ctx: WsHandlerContext,
 	msg: Extract<WorkspaceCommand, { type: "document_create" }>,
-): void {
+): Promise<void> {
 	const name = typeof msg.name === "string" ? msg.name.trim() : "";
 	if (!name) return;
 	const { w, h } = computeCanvasDims(
 		BLANK_DOCUMENT_FORMAT,
 		BLANK_DOCUMENT_ORIENTATION,
 	);
-	const result = ctx.pageComposition.createDocument({
+	const result = await ctx.pageComposition.createDocument({
 		name,
 		category: typeof msg.category === "string" ? msg.category : undefined,
 		canvas: {
@@ -81,21 +81,21 @@ export function handleCreateDocument(
 		},
 		firstPageHtml: BLANK_PAGE_HTML,
 	});
-	if (!result.ok) refused(ctx, "document_create", name, result.refusal);
+	if (!result.ok) await refused(ctx, "document_create", name, result.refusal);
 }
 
-export function handleAddPage(
+export async function handleAddPage(
 	ctx: WsHandlerContext,
 	msg: Extract<WorkspaceCommand, { type: "page_add" }>,
 	ws: WebSocket,
-): void {
+): Promise<void> {
 	if (typeof msg.docName !== "string") return;
-	const doc = ctx.documents.resolveOrLoad(msg.docName);
-	const result = ctx.pageComposition.appendPage(msg.docName, {
+	const doc = await ctx.documents.resolveOrLoad(msg.docName);
+	const result = await ctx.pageComposition.appendPage(msg.docName, {
 		name: `Page ${(doc?.pages.length ?? 0) + 1}`,
 		html: BLANK_PAGE_HTML,
 	});
-	if (!result.ok) refused(ctx, "page_add", msg.docName, result.refusal);
+	if (!result.ok) await refused(ctx, "page_add", msg.docName, result.refusal);
 	if (msg.requestId)
 		ws.send(
 			JSON.stringify({
@@ -108,19 +108,20 @@ export function handleAddPage(
 		);
 }
 
-export function handleRemovePage(
+export async function handleRemovePage(
 	ctx: WsHandlerContext,
 	msg: Extract<WorkspaceCommand, { type: "page_remove" }>,
 	ws: WebSocket,
-): void {
+): Promise<void> {
 	if (
 		typeof msg.docName !== "string" ||
 		typeof msg.pageId !== "string" ||
 		typeof msg.requestId !== "string"
 	)
 		return;
-	const result = ctx.pageComposition.removePage(msg.docName, msg.pageId);
-	if (!result.ok) refused(ctx, "page_remove", msg.docName, result.refusal);
+	const result = await ctx.pageComposition.removePage(msg.docName, msg.pageId);
+	if (!result.ok)
+		await refused(ctx, "page_remove", msg.docName, result.refusal);
 	ws.send(
 		JSON.stringify({
 			type: "page_change_result",
@@ -132,12 +133,12 @@ export function handleRemovePage(
 	);
 }
 
-export function handleSetCanvasFormat(
+export async function handleSetCanvasFormat(
 	ctx: WsHandlerContext,
 	msg: Extract<WorkspaceCommand, { type: "canvas_format_set" }>,
-): void {
+): Promise<void> {
 	if (typeof msg.docName !== "string") return;
-	const doc = ctx.documents.resolveOrLoad(msg.docName);
+	const doc = await ctx.documents.resolveOrLoad(msg.docName);
 	if (!doc) return;
 	if (
 		typeof msg.format !== "string" ||
@@ -145,14 +146,14 @@ export function handleSetCanvasFormat(
 		!placedCompositionFormat(msg.format) ||
 		!(ORIENTATIONS as readonly string[]).includes(msg.orientation)
 	) {
-		refused(ctx, "canvas_format_set", msg.docName, {
+		await refused(ctx, "canvas_format_set", msg.docName, {
 			code: "invalid",
 			message: `Format ${String(msg.format)} ${String(msg.orientation)} is not a fixed format`,
 		});
 		return;
 	}
 	const { w, h } = computeCanvasDims(msg.format, msg.orientation);
-	const result = ctx.pageComposition.setCanvas(msg.docName, {
+	const result = await ctx.pageComposition.setCanvas(msg.docName, {
 		...doc.canvas,
 		format: msg.format,
 		orientation: msg.orientation,
@@ -160,14 +161,14 @@ export function handleSetCanvasFormat(
 		h,
 	});
 	if (!result.ok)
-		refused(ctx, "canvas_format_set", msg.docName, result.refusal);
+		await refused(ctx, "canvas_format_set", msg.docName, result.refusal);
 }
 
-export function handleAddPlacedElement(
+export async function handleAddPlacedElement(
 	ctx: WsHandlerContext,
 	msg: Extract<WorkspaceCommand, { type: "element_add" }>,
 	ws: WebSocket,
-): void {
+): Promise<void> {
 	if (typeof msg.docName !== "string" || typeof msg.pageIndex !== "number")
 		return;
 	if (
@@ -175,7 +176,7 @@ export function handleAddPlacedElement(
 		!isPlacedBox(msg.box)
 	) {
 		const error = "element_add needs a known kind and a box in millimetres";
-		refused(ctx, "element_add", msg.docName, {
+		await refused(ctx, "element_add", msg.docName, {
 			code: "invalid",
 			message: error,
 		});
@@ -190,13 +191,18 @@ export function handleAddPlacedElement(
 			);
 		return;
 	}
-	const result = ctx.pageComposition.addElement(msg.docName, msg.pageIndex, {
-		kind: msg.kind,
-		box: msg.box,
-		asset: typeof msg.asset === "string" ? msg.asset : undefined,
-		text: typeof msg.text === "string" ? msg.text : undefined,
-	});
-	if (!result.ok) refused(ctx, "element_add", msg.docName, result.refusal);
+	const result = await ctx.pageComposition.addElement(
+		msg.docName,
+		msg.pageIndex,
+		{
+			kind: msg.kind,
+			box: msg.box,
+			asset: typeof msg.asset === "string" ? msg.asset : undefined,
+			text: typeof msg.text === "string" ? msg.text : undefined,
+		},
+	);
+	if (!result.ok)
+		await refused(ctx, "element_add", msg.docName, result.refusal);
 	if (typeof msg.requestId === "string")
 		ws.send(
 			JSON.stringify({
@@ -209,10 +215,10 @@ export function handleAddPlacedElement(
 		);
 }
 
-export function handleSetPlacedElementBox(
+export async function handleSetPlacedElementBox(
 	ctx: WsHandlerContext,
 	msg: Extract<WorkspaceCommand, { type: "element_box_set" }>,
-): void {
+): Promise<void> {
 	if (
 		typeof msg.docName !== "string" ||
 		typeof msg.pageIndex !== "number" ||
@@ -220,35 +226,37 @@ export function handleSetPlacedElementBox(
 	)
 		return;
 	if (!isPlacedBox(msg.box)) {
-		refused(ctx, "element_box_set", msg.docName, {
+		await refused(ctx, "element_box_set", msg.docName, {
 			code: "invalid",
 			message: "element_box_set needs a box in millimetres",
 		});
 		return;
 	}
-	const result = ctx.pageComposition.setElementBox(
+	const result = await ctx.pageComposition.setElementBox(
 		msg.docName,
 		msg.pageIndex,
 		msg.elementId,
 		msg.box,
 	);
-	if (!result.ok) refused(ctx, "element_box_set", msg.docName, result.refusal);
+	if (!result.ok)
+		await refused(ctx, "element_box_set", msg.docName, result.refusal);
 }
 
-export function handleRemovePlacedElement(
+export async function handleRemovePlacedElement(
 	ctx: WsHandlerContext,
 	msg: Extract<WorkspaceCommand, { type: "element_remove" }>,
-): void {
+): Promise<void> {
 	if (
 		typeof msg.docName !== "string" ||
 		typeof msg.pageIndex !== "number" ||
 		typeof msg.elementId !== "string"
 	)
 		return;
-	const result = ctx.pageComposition.removeElement(
+	const result = await ctx.pageComposition.removeElement(
 		msg.docName,
 		msg.pageIndex,
 		msg.elementId,
 	);
-	if (!result.ok) refused(ctx, "element_remove", msg.docName, result.refusal);
+	if (!result.ok)
+		await refused(ctx, "element_remove", msg.docName, result.refusal);
 }

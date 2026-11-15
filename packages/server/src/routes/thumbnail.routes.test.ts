@@ -28,10 +28,10 @@ describe("thumbnail routes", () => {
 
 	afterEach(async () => {
 		await close();
-		store.close();
+		await store.close();
 	});
 
-	function saveDoc(name = "thumb") {
+	async function saveDoc(name = "thumb") {
 		const doc = createDocument({
 			name,
 			canvas: {
@@ -43,8 +43,8 @@ describe("thumbnail routes", () => {
 			},
 			pages: [{ name: "P1", elements: [], html: '<div data-id="a">A</div>' }],
 		});
-		store.saveDoc(doc);
-		documents.loadAll();
+		await store.saveDoc(doc);
+		await documents.loadAll();
 		return doc;
 	}
 
@@ -61,7 +61,7 @@ describe("thumbnail routes", () => {
 	});
 
 	it("renders a thumbnail with clamped page/width and immutable caching when t is provided", async () => {
-		saveDoc();
+		await saveDoc();
 
 		const res = await fetch(
 			`${baseUrl}/api/thumb?name=thumb&page=0&w=5000&t=v1`,
@@ -77,7 +77,7 @@ describe("thumbnail routes", () => {
 	});
 
 	it("uses store timestamps and no-cache when t is omitted", async () => {
-		saveDoc("cached");
+		await saveDoc("cached");
 
 		const res = await fetch(`${baseUrl}/api/thumb?name=cached&page=2&w=10`);
 		expect(res.status).toBe(200);
@@ -93,7 +93,7 @@ describe("thumbnail routes", () => {
 	});
 
 	it("500s when thumbnail rendering fails", async () => {
-		saveDoc("boom");
+		await saveDoc("boom");
 		vi.mocked(thumbnailService.render).mockRejectedValueOnce(new Error("boom"));
 
 		const res = await fetch(`${baseUrl}/api/thumb?name=boom`);

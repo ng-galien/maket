@@ -9,7 +9,7 @@ export interface CollectionCursorRecord {
 }
 
 export interface CollectionCursorRepository {
-	loadAllCollectionCursors(): CollectionCursorRecord[];
-	saveCollectionCursor(cursor: CollectionCursorRecord): void;
-	deleteCollectionCursor(documentId: string, pageId: string): void;
+	loadAllCollectionCursors(): Promise<CollectionCursorRecord[]>;
+	saveCollectionCursor(cursor: CollectionCursorRecord): Promise<void>;
+	deleteCollectionCursor(documentId: string, pageId: string): Promise<void>;
 }

@@ -61,8 +61,8 @@ function fixture() {
 		service,
 		snapshot,
 		browserPool,
-		cleanup: () => {
-			store.close();
+		cleanup: async () => {
+			await store.close();
 			rmSync(tmp, { recursive: true, force: true });
 		},
 	};
@@ -83,7 +83,7 @@ describe("createThumbnailService", () => {
 		// for docs the user just created but hasn't laid out yet.
 		expect(html).toContain("<maket-render-page");
 		expect(html).toContain("</maket-render-page></body>");
-		cleanup();
+		await cleanup();
 	});
 
 	it("throws when the requested page index is out of range", async () => {
@@ -92,7 +92,7 @@ describe("createThumbnailService", () => {
 		await expect(service.render(doc, { page: 5 })).rejects.toThrow(
 			/has no page/,
 		);
-		cleanup();
+		await cleanup();
 	});
 
 	it("renders with the injected snapshot fn and viewport matches the target width", async () => {
@@ -108,7 +108,7 @@ describe("createThumbnailService", () => {
 		expect(viewport.height).toBeGreaterThan(560);
 		expect(viewport.height).toBeLessThan(572);
 		expect(viewport.deviceScaleFactor).toBe(2);
-		cleanup();
+		await cleanup();
 	});
 
 	it("caches by (docId, updatedAt, page, widthPx)", async () => {
@@ -123,7 +123,7 @@ describe("createThumbnailService", () => {
 		// Different widthPx → miss
 		await service.render(doc, { widthPx: 240, updatedAt: "t2" });
 		expect(snapshot).toHaveBeenCalledTimes(3);
-		cleanup();
+		await cleanup();
 	});
 
 	it("clamps widthPx into the [60, 2000] range", async () => {
@@ -137,7 +137,7 @@ describe("createThumbnailService", () => {
 		const largeViewport = snapshot.mock.calls[1]?.[1];
 		if (!largeViewport) throw new Error("large viewport missing");
 		expect(largeViewport.width).toBe(2000);
-		cleanup();
+		await cleanup();
 	});
 
 	it("invalidate() drops every cached PNG for a given doc id", async () => {
@@ -150,7 +150,7 @@ describe("createThumbnailService", () => {
 		expect(service.cacheSize()).toBe(0);
 		await service.render(doc, { widthPx: 400, updatedAt: "t1" });
 		expect(snapshot).toHaveBeenCalledTimes(3);
-		cleanup();
+		await cleanup();
 	});
 
 	it("evicts oldest entry when maxCacheEntries is reached", async () => {
@@ -165,7 +165,7 @@ describe("createThumbnailService", () => {
 		expect(service.cacheSize()).toBe(3);
 		await service.render(doc4);
 		expect(service.cacheSize()).toBe(3);
-		cleanup();
+		await cleanup();
 	});
 
 	it("escapes a malicious canvas.bg so it can't break out of the CSS property", async () => {
@@ -188,17 +188,17 @@ describe("createThumbnailService", () => {
 		expect(html).not.toContain("} x {");
 		// ...and the escaped form should appear in the background: declaration.
 		expect(html).toMatch(/background:[^;]*\\3b/);
-		cleanup();
+		await cleanup();
 	});
 
 	it("neutralises a charte CSS that tries to close the <style> tag", async () => {
 		const { service, snapshot, store, documents, cleanup } = fixture();
 		// Store a raw-data charte whose token value embeds a </style> break.
-		store.saveCharte({
+		await store.saveCharte({
 			name: "sneaky",
 			tokens: { color: { primary: "#000</style><script>alert(1)</script>" } },
 		});
-		documents.loadAll();
+		await documents.loadAll();
 		const doc = makeDoc({ meta: { charte: "sneaky" } });
 		await service.render(doc);
 		const html = snapshot.mock.calls[0]?.[0];
@@ -213,22 +213,22 @@ describe("createThumbnailService", () => {
 		const styleClose = html.indexOf("</style>");
 		expect(scriptPos).toBeGreaterThan(-1);
 		expect(scriptPos).toBeLessThan(styleClose);
-		cleanup();
+		await cleanup();
 	});
 
 	it("injects the doc's charte CSS into the rendered HTML", async () => {
 		const { service, snapshot, store, documents, cleanup } = fixture();
-		store.saveCharte({
+		await store.saveCharte({
 			name: "brand",
 			tokens: { color: { primary: "#ff00ff" } },
 		});
-		documents.loadAll();
+		await documents.loadAll();
 		const doc = makeDoc({ meta: { charte: "brand" } });
 		await service.render(doc);
 		const html = snapshot.mock.calls[0]?.[0];
 		if (!html) throw new Error("snapshot html missing");
 		expect(html).toContain("--charte-color-primary");
 		expect(html).toContain("#ff00ff");
-		cleanup();
+		await cleanup();
 	});
 });

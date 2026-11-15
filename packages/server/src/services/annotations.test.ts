@@ -5,10 +5,10 @@ import { createAnnotations } from "./annotations.js";
 import { createBus } from "./bus.js";
 
 describe("annotations persistence boundary", () => {
-	it("survives service recreation and preserves document scope", () => {
+	it("survives service recreation and preserves document scope", async () => {
 		const store = createSQLiteStore(":memory:");
 		const bus = createBus();
-		store.saveDoc(
+		await store.saveDoc(
 			createDocument({
 				name: "poster",
 				canvas: {
@@ -21,7 +21,7 @@ describe("annotations persistence boundary", () => {
 			}),
 		);
 
-		createAnnotations({ bus, store }).create({
+		await createAnnotations({ bus, store }).create({
 			id: "note-1",
 			docName: "poster",
 			pageIndex: 0,
@@ -32,7 +32,7 @@ describe("annotations persistence boundary", () => {
 		});
 
 		const reloaded = createAnnotations({ bus, store });
-		expect(reloaded.forDoc("poster")).toEqual([
+		expect(await reloaded.forDoc("poster")).toEqual([
 			{
 				id: "note-1",
 				docName: "poster",
@@ -43,10 +43,10 @@ describe("annotations persistence boundary", () => {
 				ts: 42,
 			},
 		]);
-		store.close();
+		await store.close();
 	});
 
-	it("cascades document deletion without touching workspace annotations", () => {
+	it("cascades document deletion without touching workspace annotations", async () => {
 		const store = createSQLiteStore(":memory:");
 		const bus = createBus();
 		const doc = createDocument({
@@ -59,39 +59,43 @@ describe("annotations persistence boundary", () => {
 				bg: "#fff",
 			},
 		});
-		store.saveDoc(doc);
+		await store.saveDoc(doc);
 		const annotations = createAnnotations({ bus, store });
-		annotations.create({ id: "doc-note", docName: "poster", type: "note" });
-		annotations.create({ id: "workspace-note", type: "classify-images" });
+		await annotations.create({
+			id: "doc-note",
+			docName: "poster",
+			type: "note",
+		});
+		await annotations.create({ id: "workspace-note", type: "classify-images" });
 
-		store.deleteDoc("poster");
+		await store.deleteDoc("poster");
 
-		expect(annotations.all().map((message) => message.id)).toEqual([
+		expect((await annotations.all()).map((message) => message.id)).toEqual([
 			"workspace-note",
 		]);
-		store.close();
+		await store.close();
 	});
 
-	it("separates workspace requests and treats an empty acknowledgement as a no-op", () => {
+	it("separates workspace requests and treats an empty acknowledgement as a no-op", async () => {
 		const store = createSQLiteStore(":memory:");
 		const bus = createBus();
 		const annotations = createAnnotations({ bus, store });
-		annotations.create({ id: "workspace-note", type: "classify-images" });
+		await annotations.create({ id: "workspace-note", type: "classify-images" });
 		const acknowledged: unknown[] = [];
 		bus.on("messages:acked", (event) => acknowledged.push(event));
 
-		expect(annotations.forWorkspace()).toEqual([
+		expect(await annotations.forWorkspace()).toEqual([
 			expect.objectContaining({
 				id: "workspace-note",
 				type: "classify-images",
 			}),
 		]);
-		expect(annotations.ack([])).toEqual({ matched: [], unknown: [] });
+		expect(await annotations.ack([])).toEqual({ matched: [], unknown: [] });
 		expect(acknowledged).toEqual([]);
-		store.close();
+		await store.close();
 	});
 
-	it("edits a pending note, marks it edited, and refuses an edit once acknowledged", () => {
+	it("edits a pending note, marks it edited, and refuses an edit once acknowledged", async () => {
 		vi.useFakeTimers();
 		vi.setSystemTime(5_000);
 		const store = createSQLiteStore(":memory:");
@@ -99,7 +103,7 @@ describe("annotations persistence boundary", () => {
 		const annotations = createAnnotations({ bus, store });
 		const changes: unknown[] = [];
 		bus.on("annotations:changed", (event) => changes.push(event));
-		annotations.create({
+		await annotations.create({
 			id: "note-1",
 			type: "note",
 			text: "Make it larger",
@@ -107,14 +111,16 @@ describe("annotations persistence boundary", () => {
 			edited: true,
 			editedAt: 1,
 		});
-		expect(annotations.all()[0]).not.toHaveProperty("edited");
+		expect((await annotations.all())[0]).not.toHaveProperty("edited");
 
-		expect(annotations.edit("note-1", "  Make it smaller  ")).toMatchObject({
+		expect(
+			await annotations.edit("note-1", "  Make it smaller  "),
+		).toMatchObject({
 			text: "Make it smaller",
 			edited: true,
 			editedAt: 5_000,
 		});
-		expect(createAnnotations({ bus, store }).all()).toEqual([
+		expect(await createAnnotations({ bus, store }).all()).toEqual([
 			{
 				id: "note-1",
 				type: "note",
@@ -126,39 +132,45 @@ describe("annotations persistence boundary", () => {
 		]);
 		expect(changes).toHaveLength(2);
 
-		expect(() => annotations.edit("note-1", "   ")).toThrow(
+		await expect(annotations.edit("note-1", "   ")).rejects.toThrow(
 			expect.objectContaining({
 				localized: { key: "msg_annotation_text_required" },
 			}),
 		);
-		expect(annotations.ack(["note-1"])).toEqual({
+		expect(await annotations.ack(["note-1"])).toEqual({
 			matched: ["note-1"],
 			unknown: [],
 		});
-		expect(annotations.all()).toEqual([]);
-		expect(() => annotations.edit("note-1", "Too late")).toThrow(
+		expect(await annotations.all()).toEqual([]);
+		await expect(annotations.edit("note-1", "Too late")).rejects.toThrow(
 			expect.objectContaining({
 				localized: { key: "msg_annotation_not_found" },
 			}),
 		);
 		vi.useRealTimers();
-		store.close();
+		await store.close();
 	});
 
-	it("deletes a note through acknowledgement and keeps requests without text read-only", () => {
+	it("deletes a note through acknowledgement and keeps requests without text read-only", async () => {
 		const store = createSQLiteStore(":memory:");
 		const bus = createBus();
 		const annotations = createAnnotations({ bus, store });
-		annotations.create({ id: "note-2", type: "note", text: "Drop me" });
-		annotations.create({ id: "request", type: "classify-images", text: "x" });
+		await annotations.create({ id: "note-2", type: "note", text: "Drop me" });
+		await annotations.create({
+			id: "request",
+			type: "classify-images",
+			text: "x",
+		});
 
-		expect(() => annotations.edit("request", "Other")).toThrow(
+		await expect(annotations.edit("request", "Other")).rejects.toThrow(
 			expect.objectContaining({
 				localized: { key: "msg_annotation_not_editable" },
 			}),
 		);
-		annotations.ack(["note-2"]);
-		expect(annotations.all().map((message) => message.id)).toEqual(["request"]);
-		store.close();
+		await annotations.ack(["note-2"]);
+		expect((await annotations.all()).map((message) => message.id)).toEqual([
+			"request",
+		]);
+		await store.close();
 	});
 });

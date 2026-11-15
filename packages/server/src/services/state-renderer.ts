@@ -23,9 +23,9 @@ export interface StatePagesRender {
 }
 
 export interface StateRenderer {
-	render(doc: Document): Document;
-	renderPages(doc: Document, paths: string[]): StatePagesRender;
-	clientView(doc: Document): DocumentStateClientView;
+	render(doc: Document): Promise<Document>;
+	renderPages(doc: Document, paths: string[]): Promise<StatePagesRender>;
+	clientView(doc: Document): Promise<DocumentStateClientView>;
 }
 
 export interface StateRendererDeps {
@@ -46,24 +46,24 @@ export function stripFlowMarkers(html: string): string {
 }
 
 export function createStateRenderer(deps: StateRendererDeps): StateRenderer {
-	function stateView(doc: Document): DocumentStateView {
+	async function stateView(doc: Document): Promise<DocumentStateView> {
 		if (doc.dataModel !== "state") {
 			throw new Error(`Document "${doc.name}" is not state-backed.`);
 		}
-		const state = deps.documentStates.get(doc.name);
+		const state = await deps.documentStates.get(doc.name);
 		if (!state) throw new Error(`Document "${doc.name}" has no state.`);
 		return state;
 	}
 
-	function renderSourcePage(
+	async function renderSourcePage(
 		doc: Document,
 		page: Page,
 		state: DocumentStateView,
-	): RenderedSourcePage {
+	): Promise<RenderedSourcePage> {
 		if (!page.html && !page.jsonForms)
 			return { pages: [{ ...page, html: undefined }], dependencies: [] };
 		const { data, schema } = state.current;
-		const renderSlot = deps.stateRenderSlots?.forDocument(doc);
+		const renderSlot = await deps.stateRenderSlots?.forDocument(doc);
 		if (!page.html || !deps.pageFlow || doc.canvas.format === "AUTO") {
 			const rendered = renderDocumentStatePage(page, data, {
 				schema,
@@ -87,7 +87,7 @@ export function createStateRenderer(deps: StateRendererDeps): StateRenderer {
 			};
 		};
 		const full = renderMarked();
-		const plan = deps.pageFlow.pages({
+		const plan = await deps.pageFlow.pages({
 			doc,
 			pageKey: page.id,
 			full,
@@ -113,11 +113,11 @@ export function createStateRenderer(deps: StateRendererDeps): StateRenderer {
 		};
 	}
 
-	function renderAll(doc: Document): RenderedSourcePage[] {
-		const state = stateView(doc);
-		const rendered = doc.pages.map((page) =>
-			renderSourcePage(doc, page, state),
-		);
+	async function renderAll(doc: Document): Promise<RenderedSourcePage[]> {
+		const state = await stateView(doc);
+		const rendered: RenderedSourcePage[] = [];
+		for (const page of doc.pages)
+			rendered.push(await renderSourcePage(doc, page, state));
 		if (rendered.every((source) => source.pages.length === 1)) return rendered;
 		const sourceStarts: number[] = [];
 		let next = 0;
@@ -136,14 +136,14 @@ export function createStateRenderer(deps: StateRendererDeps): StateRenderer {
 	}
 
 	return {
-		render(doc) {
+		async render(doc) {
 			return {
 				...doc,
-				pages: renderAll(doc).flatMap((source) => source.pages),
+				pages: (await renderAll(doc)).flatMap((source) => source.pages),
 			};
 		},
-		renderPages(doc, paths) {
-			const rendered = renderAll(doc);
+		async renderPages(doc, paths) {
+			const rendered = await renderAll(doc);
 			if (rendered.some((source) => source.pages.length > 1)) {
 				return {
 					flowed: true,
@@ -169,8 +169,8 @@ export function createStateRenderer(deps: StateRendererDeps): StateRenderer {
 				}),
 			};
 		},
-		clientView(doc) {
-			const state = stateView(doc);
+		async clientView(doc) {
+			const state = await stateView(doc);
 			return {
 				schema: state.current.schema,
 				data: state.current.data,

@@ -17,11 +17,11 @@ function doc(dataModel: "static" | "collection" | "state") {
 }
 
 describe("DocumentRenderer", () => {
-	it("keeps collection and state rendering as separate strategies", () => {
-		const collectionRenderer = { render: vi.fn((value) => value) };
+	it("keeps collection and state rendering as separate strategies", async () => {
+		const collectionRenderer = { render: vi.fn(async (value) => value) };
 		const stateRenderer = {
-			render: vi.fn((value) => value),
-			renderPages: vi.fn(() => ({ pages: [], flowed: false })),
+			render: vi.fn(async (value) => value),
+			renderPages: vi.fn(async () => ({ pages: [], flowed: false })),
 			clientView: vi.fn(),
 		};
 		const renderer = createDocumentRenderer({
@@ -33,8 +33,8 @@ describe("DocumentRenderer", () => {
 		const state = doc("state");
 		const options = { collection: { collections: {} } };
 
-		renderer.render(collection, options);
-		renderer.render(state, options);
+		await renderer.render(collection, options);
+		await renderer.render(state, options);
 
 		expect(collectionRenderer.render).toHaveBeenCalledWith(
 			collection,
@@ -45,16 +45,16 @@ describe("DocumentRenderer", () => {
 		expect(stateRenderer.render).toHaveBeenCalledTimes(1);
 	});
 
-	it("preserves raw collection templates when no projection is requested", () => {
+	it("preserves raw collection templates when no projection is requested", async () => {
 		const collection = doc("collection");
-		const collectionRenderer = { render: vi.fn((value) => value) };
+		const collectionRenderer = { render: vi.fn(async (value) => value) };
 		const renderer = createDocumentRenderer({
 			collectionRenderer,
 			structuredWorkspaces: { renderCollection: vi.fn() },
 			stateRenderer: {
-				render: (value) => value,
-				renderPages: () => ({ pages: [], flowed: false }),
-				clientView: () => ({
+				render: async (value) => value,
+				renderPages: async () => ({ pages: [], flowed: false }),
+				clientView: async () => ({
 					schema: {},
 					data: {},
 					revision: 1,
@@ -64,26 +64,26 @@ describe("DocumentRenderer", () => {
 			},
 		});
 
-		expect(renderer.render(collection)).toBe(collection);
+		expect(await renderer.render(collection)).toBe(collection);
 		expect(collectionRenderer.render).not.toHaveBeenCalled();
 	});
 
-	it("delegates Structured Workspace collection composition", () => {
+	it("delegates Structured Workspace collection composition", async () => {
 		const collection = doc("static");
 		const rendered = { ...collection, name: "Rendered collection" };
-		const renderCollection = vi.fn(() => rendered);
+		const renderCollection = vi.fn(async () => rendered);
 		const renderer = createDocumentRenderer({
-			collectionRenderer: { render: vi.fn((value) => value) },
+			collectionRenderer: { render: vi.fn(async (value) => value) },
 			stateRenderer: {
-				render: vi.fn((value) => value),
-				renderPages: vi.fn(() => ({ pages: [], flowed: false })),
+				render: vi.fn(async (value) => value),
+				renderPages: vi.fn(async () => ({ pages: [], flowed: false })),
 				clientView: vi.fn(),
 			},
 			structuredWorkspaces: { renderCollection },
 		});
 
 		expect(
-			renderer.render(collection, {
+			await renderer.render(collection, {
 				structuredWorkspace: {
 					workspaceId: "delivery",
 					collectionId: "backlog",
@@ -93,7 +93,7 @@ describe("DocumentRenderer", () => {
 		expect(renderCollection).toHaveBeenCalledWith("delivery", "backlog");
 	});
 
-	it("renders a persisted collection instance from its ownership metadata", () => {
+	it("renders a persisted collection instance from its ownership metadata", async () => {
 		const collection = doc("collection");
 		collection.meta.structuredWorkspace = {
 			role: "collection",
@@ -101,22 +101,22 @@ describe("DocumentRenderer", () => {
 			collectionId: "backlog",
 		};
 		const rendered = { ...collection, name: "Hydrated backlog" };
-		const renderCollection = vi.fn(() => rendered);
+		const renderCollection = vi.fn(async () => rendered);
 		const renderer = createDocumentRenderer({
-			collectionRenderer: { render: vi.fn((value) => value) },
+			collectionRenderer: { render: vi.fn(async (value) => value) },
 			stateRenderer: {
-				render: vi.fn((value) => value),
-				renderPages: vi.fn(() => ({ pages: [], flowed: false })),
+				render: vi.fn(async (value) => value),
+				renderPages: vi.fn(async () => ({ pages: [], flowed: false })),
 				clientView: vi.fn(),
 			},
 			structuredWorkspaces: { renderCollection },
 		});
 
-		expect(renderer.render(collection)).toBe(rendered);
+		expect(await renderer.render(collection)).toBe(rendered);
 		expect(renderCollection).toHaveBeenCalledWith("delivery", "backlog");
 	});
 
-	it("projects a freshly composed collection after a live state change", () => {
+	it("projects a freshly composed collection after a live state change", async () => {
 		const collection = doc("state");
 		collection.meta.structuredWorkspace = {
 			role: "collection",
@@ -134,19 +134,19 @@ describe("DocumentRenderer", () => {
 				},
 			],
 		};
-		const renderCollection = vi.fn(() => rendered);
-		const renderPages = vi.fn(() => ({ pages: [], flowed: false }));
+		const renderCollection = vi.fn(async () => rendered);
+		const renderPages = vi.fn(async () => ({ pages: [], flowed: false }));
 		const renderer = createDocumentRenderer({
-			collectionRenderer: { render: vi.fn((value) => value) },
+			collectionRenderer: { render: vi.fn(async (value) => value) },
 			stateRenderer: {
-				render: vi.fn((value) => value),
+				render: vi.fn(async (value) => value),
 				renderPages,
 				clientView: vi.fn(),
 			},
 			structuredWorkspaces: { renderCollection },
 		});
 
-		expect(renderer.statePages(collection, [""])).toEqual({
+		expect(await renderer.statePages(collection, [""])).toEqual({
 			pages: [
 				{
 					index: 0,
@@ -170,10 +170,10 @@ describe("DocumentRenderer", () => {
 			release = resolve;
 		});
 		const renderer = createDocumentRenderer({
-			collectionRenderer: { render: vi.fn((value) => value) },
+			collectionRenderer: { render: vi.fn(async (value) => value) },
 			stateRenderer: {
 				render,
-				renderPages: vi.fn(() => ({ pages: [], flowed: false })),
+				renderPages: vi.fn(async () => ({ pages: [], flowed: false })),
 				clientView: vi.fn(),
 			},
 			structuredWorkspaces: { renderCollection: vi.fn() },

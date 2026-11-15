@@ -113,7 +113,7 @@ async function handleMaketPageTool(
 ): Promise<ReturnType<typeof text>> {
 	const { documents, bus } = deps;
 	const args = MaketPageSchema.parse(rawArgs);
-	const d = documents.resolveOrLoad(args.doc);
+	const d = await documents.resolveOrLoad(args.doc);
 	if (!d) return text(`Document "${args.doc}" not found`, true);
 	if (args.action !== "list" && args.action !== "get_form") {
 		const locked = lockGuard(d);
@@ -121,17 +121,17 @@ async function handleMaketPageTool(
 	}
 	switch (args.action) {
 		case "add":
-			return runAdd(args, d, deps.pageComposition);
+			return await runAdd(args, d, deps.pageComposition);
 		case "remove":
-			return runRemove(args, d, deps.pageComposition);
+			return await runRemove(args, d, deps.pageComposition);
 		case "rename":
-			return runRename(args, d, documents, bus);
+			return await runRename(args, d, documents, bus);
 		case "reorder":
-			return runReorder(args, d, documents, bus);
+			return await runReorder(args, d, documents, bus);
 		case "list":
 			return runList(d);
 		case "set_form":
-			return runSetForm(args, d, documents, bus);
+			return await runSetForm(args, d, documents, bus);
 		case "get_form":
 			return runGetForm(args, d);
 	}
@@ -153,7 +153,11 @@ type Args = z.infer<typeof MaketPageSchema>;
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
 // Page creation is MCP adapter orchestration across normalization, guarded
 // persistence, and the post-commit bus notification.
-function runAdd(args: Args, d: Document, pageComposition: PageComposition) {
+async function runAdd(
+	args: Args,
+	d: Document,
+	pageComposition: PageComposition,
+) {
 	if (!args.name) return text("name is required for action=add", true);
 	if (args.html == null && args.json_forms == null) {
 		return text("action=add requires html or json_forms", true);
@@ -171,7 +175,7 @@ function runAdd(args: Args, d: Document, pageComposition: PageComposition) {
 			: stripActiveHtml(normalizeImageSrc(args.html));
 	const pageLinkError = html ? templatedPageLinkError(html) : null;
 	if (pageLinkError) return text(pageLinkError, true);
-	const added = pageComposition.appendPage(d.name, {
+	const added = await pageComposition.appendPage(d.name, {
 		name: args.name,
 		html,
 		jsonForms: args.json_forms as JsonFormsTemplate | undefined,
@@ -186,7 +190,12 @@ function runAdd(args: Args, d: Document, pageComposition: PageComposition) {
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
 // MCP page mutation coordinates page lookup, guarded persistence, and the
 // post-commit bus notification at the public adapter boundary.
-function runSetForm(args: Args, d: Document, documents: Documents, bus: Bus) {
+async function runSetForm(
+	args: Args,
+	d: Document,
+	documents: Documents,
+	bus: Bus,
+) {
 	if (args.page == null)
 		return text("page is required for action=set_form", true);
 	if (!args.json_forms)
@@ -198,7 +207,7 @@ function runSetForm(args: Args, d: Document, documents: Documents, bus: Bus) {
 	if (!page) return text(`Page "${args.page}" not found`, true);
 	const controlled = templatePageGuard(d, page);
 	if (controlled) return controlled;
-	const error = replacePageWithJsonForms(
+	const error = await replacePageWithJsonForms(
 		d,
 		page,
 		idx,
@@ -206,17 +215,17 @@ function runSetForm(args: Args, d: Document, documents: Documents, bus: Bus) {
 		documents,
 	);
 	if (error) return text(error, true);
-	bus.emit("document:loaded", { docName: d.name });
+	await bus.emit("document:loaded", { docName: d.name });
 	return text(`Page "${page.name || idx + 1}" now uses JSON Forms.`);
 }
 
-function replacePageWithJsonForms(
+async function replacePageWithJsonForms(
 	document: Document,
 	page: Page,
 	pageIndex: number,
 	template: JsonFormsTemplate,
 	documents: Documents,
-): string | undefined {
+): Promise<string | undefined> {
 	const previousHtml = page.html;
 	const previousJsonForms = page.jsonForms;
 	const previousActivePage = document.activePage;
@@ -226,7 +235,7 @@ function replacePageWithJsonForms(
 		page.jsonForms = template;
 		validateDocumentStatePageTemplate(page);
 		document.activePage = pageIndex;
-		documents.persist(document.name);
+		await documents.persist(document.name);
 	} catch (error) {
 		page.html = previousHtml;
 		page.jsonForms = previousJsonForms;
@@ -263,12 +272,16 @@ function noFormYet(d: Document, page: Page, pageRef: number | string) {
 	);
 }
 
-function runRemove(args: Args, d: Document, pageComposition: PageComposition) {
+async function runRemove(
+	args: Args,
+	d: Document,
+	pageComposition: PageComposition,
+) {
 	if (args.page == null)
 		return text("page is required for action=remove", true);
 	const page = d.pages[resolvePageIndex(d, args.page)];
 	if (!page) return text(`Page "${args.page}" not found or out of range`, true);
-	const result = pageComposition.removePage(d.name, page.id);
+	const result = await pageComposition.removePage(d.name, page.id);
 	if (!result.ok) return text(result.refusal.message, true);
 	return text(
 		`Removed page "${page.name || "Untitled"}" (${d.pages.length} pages remaining)`,
@@ -277,7 +290,12 @@ function runRemove(args: Args, d: Document, pageComposition: PageComposition) {
 
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
 // MCP page mutation coordinates validation, persistence, and its bus event.
-function runRename(args: Args, d: Document, documents: Documents, bus: Bus) {
+async function runRename(
+	args: Args,
+	d: Document,
+	documents: Documents,
+	bus: Bus,
+) {
 	if (args.page == null)
 		return text("page is required for action=rename", true);
 	if (!args.name) return text("name is required for action=rename", true);
@@ -290,14 +308,19 @@ function runRename(args: Args, d: Document, documents: Documents, bus: Bus) {
 	if (controlled) return controlled;
 	const oldName = pg.name || "Untitled";
 	pg.name = args.name;
-	documents.persist(d.name);
-	bus.emit("document:loaded", { docName: d.name });
+	await documents.persist(d.name);
+	await bus.emit("document:loaded", { docName: d.name });
 	return text(`Page ${idx + 1} renamed: "${oldName}" → "${args.name}"`);
 }
 
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
 // MCP page mutation coordinates ordering, persistence, and its bus event.
-function runReorder(args: Args, d: Document, documents: Documents, bus: Bus) {
+async function runReorder(
+	args: Args,
+	d: Document,
+	documents: Documents,
+	bus: Bus,
+) {
 	if (args.from == null || args.to == null)
 		return text("from and to are required for action=reorder", true);
 	const from = Math.round(Number(args.from)) - 1;
@@ -324,7 +347,7 @@ function runReorder(args: Args, d: Document, documents: Documents, bus: Bus) {
 		);
 	}
 	d.pages.splice(to, 0, movedPage);
-	documents.persist(d.name);
+	await documents.persist(d.name);
 	if (d.activePage === from) {
 		d.activePage = to;
 	} else if (from < d.activePage && to >= d.activePage) {
@@ -332,7 +355,7 @@ function runReorder(args: Args, d: Document, documents: Documents, bus: Bus) {
 	} else if (from > d.activePage && to <= d.activePage) {
 		d.activePage++;
 	}
-	bus.emit("document:loaded", { docName: d.name });
+	await bus.emit("document:loaded", { docName: d.name });
 	return text(
 		`Page "${movedPage.name || "Untitled"}" moved from position ${from + 1} to ${to + 1}`,
 	);

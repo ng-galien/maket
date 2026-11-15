@@ -9,15 +9,15 @@ import type { PendingMessage } from "../types.js";
 import type { Bus } from "./bus.js";
 
 export interface Annotations {
-	create(annotation: PendingMessage): void;
-	forDoc(docName: string): PendingMessage[];
-	forWorkspace(): PendingMessage[];
-	all(): PendingMessage[];
-	ack(ids: string[]): { matched: string[]; unknown: string[] };
+	create(annotation: PendingMessage): Promise<void>;
+	forDoc(docName: string): Promise<PendingMessage[]>;
+	forWorkspace(): Promise<PendingMessage[]>;
+	all(): Promise<PendingMessage[]>;
+	ack(ids: string[]): Promise<{ matched: string[]; unknown: string[] }>;
 	/** Replaces the text of a pending note and marks it edited. Throws a
 	 * MessageError when the note was acknowledged, is not a note, or the text
 	 * is empty. */
-	edit(id: string, text: string): PendingMessage;
+	edit(id: string, text: string): Promise<PendingMessage>;
 }
 
 export interface AnnotationsDeps {
@@ -30,42 +30,43 @@ export function createAnnotations({
 	store,
 }: AnnotationsDeps): Annotations {
 	return {
-		create(annotation) {
+		async create(annotation) {
 			const { edited: _edited, editedAt: _editedAt, ...fresh } = annotation;
-			const documentId = store.saveAnnotation(fresh);
-			bus.emit("annotations:changed", documentId ? { documentId } : {});
+			const documentId = await store.saveAnnotation(fresh);
+			await bus.emit("annotations:changed", documentId ? { documentId } : {});
 		},
-		forDoc(docName) {
-			return store
-				.loadAnnotations()
-				.filter((annotation) => annotation.docName === docName);
+		async forDoc(docName) {
+			return (await store.loadAnnotations()).filter(
+				(annotation) => annotation.docName === docName,
+			);
 		},
-		forWorkspace() {
-			return store
-				.loadAnnotations()
-				.filter((annotation) => !annotation.docName);
+		async forWorkspace() {
+			return (await store.loadAnnotations()).filter(
+				(annotation) => !annotation.docName,
+			);
 		},
-		all() {
-			return store.loadAnnotations();
+		async all() {
+			return await store.loadAnnotations();
 		},
-		ack(ids) {
+		async ack(ids) {
 			if (ids.length === 0) return { matched: [], unknown: [] };
-			const matched = store.deleteAnnotations(ids);
+			const matched = await store.deleteAnnotations(ids);
 			const matchedSet = new Set(matched);
 			const unknown = ids.filter((id) => !matchedSet.has(id));
-			if (matched.length > 0) bus.emit("messages:acked", { ids: matched });
+			if (matched.length > 0)
+				await bus.emit("messages:acked", { ids: matched });
 			return { matched, unknown };
 		},
-		edit(id, text) {
+		async edit(id, text) {
 			const next = text.trim();
 			if (!next)
 				throw new MessageError(
 					"A message needs some text.",
 					"msg_annotation_text_required",
 				);
-			const current = store
-				.loadAnnotations()
-				.find((annotation) => annotation.id === id);
+			const current = (await store.loadAnnotations()).find(
+				(annotation) => annotation.id === id,
+			);
 			if (!current)
 				throw new MessageError(
 					`Message "${id}" is no longer pending: the agent already acknowledged it or it was deleted.`,
@@ -78,8 +79,8 @@ export function createAnnotations({
 				);
 			if (current.text === next) return current;
 			const editedAt = Date.now();
-			store.updateAnnotationText(id, next, editedAt);
-			bus.emit("annotations:changed", {});
+			await store.updateAnnotationText(id, next, editedAt);
+			await bus.emit("annotations:changed", {});
 			return { ...current, text: next, edited: true, editedAt };
 		},
 	};

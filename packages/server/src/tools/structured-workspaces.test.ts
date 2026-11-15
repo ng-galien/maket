@@ -77,7 +77,7 @@ describe("maket_structured_workspace", () => {
 				],
 			});
 			documents.all().set(template.name, template);
-			documents.persist(template.name);
+			await documents.persist(template.name);
 			const incompleteArgs = {
 				action: "create",
 				workspace: "Incomplete",
@@ -110,7 +110,7 @@ describe("maket_structured_workspace", () => {
 			);
 			expect(textOf(refused)).toContain("state.missing");
 			expect(textOf(refused)).toContain("next:");
-			expect(structuredWorkspaces.list()).toEqual([]);
+			expect(await structuredWorkspaces.list()).toEqual([]);
 			const result = await tool.handler(
 				{ ...incompleteArgs, allow_incomplete: true },
 				{} as never,
@@ -120,15 +120,17 @@ describe("maket_structured_workspace", () => {
 			const listed = await tool.handler({ action: "list" }, {} as never);
 			expect(listed.isError).toBeUndefined();
 			expect(textOf(listed)).toContain("- [incomplete] Incomplete (");
-			expect(structuredWorkspaces.listViews()[0]?.integrity).toMatchObject({
+			expect(
+				(await structuredWorkspaces.listViews())[0]?.integrity,
+			).toMatchObject({
 				status: "incomplete",
 				issues: expect.arrayContaining([
 					expect.stringContaining("state.missing"),
 				]),
 			});
-			expect(documents.resolveOrLoad("Incomplete — Backlog")).toBeNull();
+			expect(await documents.resolveOrLoad("Incomplete — Backlog")).toBeNull();
 		} finally {
-			store.close();
+			await store.close();
 		}
 	});
 	it("accepts and shows collection grouping through update_definition and view", async () => {
@@ -174,7 +176,7 @@ describe("maket_structured_workspace", () => {
 			});
 			for (const document of [detail, board]) {
 				documents.all().set(document.name, document);
-				documents.persist(document.name);
+				await documents.persist(document.name);
 			}
 			const collection = {
 				name: "Items",
@@ -272,7 +274,7 @@ describe("maket_structured_workspace", () => {
 			expect(refusedSort.isError).toBe(true);
 			expect(textOf(refusedSort)).toContain("sortDirection");
 		} finally {
-			store.close();
+			await store.close();
 		}
 	});
 
@@ -309,7 +311,7 @@ describe("maket_structured_workspace", () => {
 			],
 		});
 		documents.all().set(template.name, template);
-		documents.persist(template.name);
+		await documents.persist(template.name);
 		const documentStates = createDocumentStates({ store, documents, bus });
 		const structuredWorkspaces = structuredWorkspacesWithSources({
 			store,
@@ -360,7 +362,7 @@ describe("maket_structured_workspace", () => {
 		expect(textOf(emptyBinding)).toContain(
 			'- collection "backlog" · representation_schema.collections.backlog.bindings.: Binding ids must not be empty.',
 		);
-		expect(structuredWorkspaces.get("Invalid delivery")).toBeNull();
+		expect(await structuredWorkspaces.get("Invalid delivery")).toBeNull();
 		const kept = await tool.handler(
 			{ ...invalidArgs, allow_incomplete: true },
 			{} as never,
@@ -370,7 +372,9 @@ describe("maket_structured_workspace", () => {
 			'Structured Workspace "Invalid delivery" created',
 		);
 		expect(textOf(kept)).toContain("Verdict: incomplete");
-		expect(structuredWorkspaces.get("Invalid delivery")?.integrity).toEqual({
+		expect(
+			(await structuredWorkspaces.get("Invalid delivery"))?.integrity,
+		).toEqual({
 			status: "incomplete",
 			issues: expect.arrayContaining(["Binding ids must not be empty."]),
 		});
@@ -472,13 +476,13 @@ describe("maket_structured_workspace", () => {
 		expect(updated.isError).toBeUndefined();
 		expect(textOf(updated)).toContain("revision 2");
 
-		const lockedItem = structuredWorkspaces.openItem(
-			structuredWorkspaces.get("Delivery")?.id ?? "",
+		const lockedItem = await structuredWorkspaces.openItem(
+			(await structuredWorkspaces.get("Delivery"))?.id ?? "",
 			"Release task",
 		);
 		if (!lockedItem) throw new Error("Expected instantiated document");
 		lockedItem.meta.locked = true;
-		documents.persist(lockedItem.name);
+		await documents.persist(lockedItem.name);
 		for (const args of [
 			{
 				action: "update_item",
@@ -507,12 +511,12 @@ describe("maket_structured_workspace", () => {
 			expect(rejected.isError).toBe(true);
 			expect(textOf(rejected)).toContain("locked");
 		}
-		expect(documentStates.get(lockedItem.name)?.current.data.title).toBe(
-			"Ship now",
-		);
-		expect(store.loadOne(lockedItem.name)).not.toBeNull();
+		expect(
+			(await documentStates.get(lockedItem.name))?.current.data.title,
+		).toBe("Ship now");
+		expect(await store.loadOne(lockedItem.name)).not.toBeNull();
 		lockedItem.meta.locked = false;
-		documents.persist(lockedItem.name);
+		await documents.persist(lockedItem.name);
 		const viewed = await tool.handler(
 			{ action: "view", workspace: "Delivery" },
 			{} as never,
@@ -560,14 +564,15 @@ describe("maket_structured_workspace", () => {
 			{} as never,
 		);
 		expect(addedAfterDelete.isError).toBeUndefined();
-		const compacted = structuredWorkspaces.get("Delivery");
-		expect(
-			["task-1", "task-3", "task-4"].map((id) => ({
+		const compacted = await structuredWorkspaces.get("Delivery");
+		const sequences: Array<{ id: string; sequence: number | undefined }> = [];
+		for (const id of ["task-1", "task-3", "task-4"])
+			sequences.push({
 				id,
-				sequence: structuredWorkspaces.getItem(compacted?.id ?? "", id)
+				sequence: (await structuredWorkspaces.getItem(compacted?.id ?? "", id))
 					?.sequence,
-			})),
-		).toEqual([
+			});
+		expect(sequences).toEqual([
 			{ id: "task-1", sequence: 1 },
 			{ id: "task-3", sequence: 3 },
 			{ id: "task-4", sequence: 4 },
@@ -591,8 +596,8 @@ describe("maket_structured_workspace", () => {
 		);
 		expect(removed.isError).toBeUndefined();
 		expect(textOf(removed)).toContain("owned document(s)");
-		expect(structuredWorkspaces.get(compacted?.id ?? "")).toBeNull();
-		store.close();
+		expect(await structuredWorkspaces.get(compacted?.id ?? "")).toBeNull();
+		await store.close();
 	});
 });
 
@@ -659,9 +664,9 @@ describe("maket_structured_workspace update_item propagation", () => {
 		const bus = container.resolve<Bus>("bus");
 		const events: string[] = [];
 		const emit = bus.emit.bind(bus);
-		bus.emit = (event, payload) => {
+		bus.emit = async (event, payload) => {
 			events.push(event);
-			emit(event, payload);
+			await emit(event, payload);
 		};
 		const documents =
 			container.resolve<ReturnType<typeof createDocuments>>("documents");
@@ -704,7 +709,7 @@ describe("maket_structured_workspace update_item propagation", () => {
 			}),
 		]) {
 			documents.all().set(document.name, document);
-			documents.persist(document.name);
+			await documents.persist(document.name);
 		}
 		const structuredWorkspaces = container.resolve<StructuredWorkspaces>(
 			"structuredWorkspaces",
@@ -771,10 +776,12 @@ describe("maket_structured_workspace update_item propagation", () => {
 			);
 			expect(added.isError).toBeUndefined();
 		}
-		const workspaceId = structuredWorkspaces.get("Graph")?.id ?? "";
+		const workspaceId = (await structuredWorkspaces.get("Graph"))?.id ?? "";
 		expect(documents.resolve("Topic 30")).toBeNull();
-		expect(structuredWorkspaces.openItem(workspaceId, "Topic 30")?.id).toBe(
-			structuredWorkspaces.getItem(workspaceId, "topic-30")?.documentId,
+		expect(
+			(await structuredWorkspaces.openItem(workspaceId, "Topic 30"))?.id,
+		).toBe(
+			(await structuredWorkspaces.getItem(workspaceId, "topic-30"))?.documentId,
 		);
 		writes.length = 0;
 		reads.length = 0;
@@ -811,7 +818,7 @@ describe("maket_structured_workspace update_item propagation", () => {
 			({ type }) => type === "structured_collection_window",
 		);
 		expect(windowBroadcast?.bytes).toBeLessThan(20_000);
-		const window = itemWindows.current(workspaceId, "topics");
+		const window = await itemWindows.current(workspaceId, "topics");
 		expect(window.items).toHaveLength(50);
 		expect(window.total).toBe(100);
 		expect(window.next).toEqual(expect.any(String));
@@ -822,7 +829,9 @@ describe("maket_structured_workspace update_item propagation", () => {
 			container.resolve<ReturnType<typeof createDocumentStates>>(
 				"documentStates",
 			);
-		expect(documentStates.get("Graph — Topics")?.current.data).toEqual({});
+		expect((await documentStates.get("Graph — Topics"))?.current.data).toEqual(
+			{},
+		);
 		const index = broadcasts.find(({ doc }) => doc === "Graph — Topics");
 		expect(index?.message.documentState).toMatchObject({ data: {} });
 		const indexPages = (index?.message.pages ?? []) as Array<{
@@ -850,7 +859,7 @@ describe("maket_structured_workspace update_item propagation", () => {
 				.filter(({ doc }) => doc === "Graph — Topics")
 				.map(({ message }) => message.pages),
 		).toEqual([[]]);
-		store.close();
+		await store.close();
 	});
 });
 
@@ -879,7 +888,7 @@ function methodHarness() {
 		pageComposition: createPageComposition({
 			assets: { exists: () => true },
 			bus,
-			documentRenderer: { render: (document) => document },
+			documentRenderer: { render: async (document) => document },
 			documents,
 			store,
 		}),
@@ -895,7 +904,7 @@ function methodHarness() {
 		const page = document?.pages[Number(args.page) - 1];
 		if (!document || !page) return text("missing page", true);
 		page.html = String(args.html);
-		documents.persist(document.name);
+		await documents.persist(document.name);
 		return text(`Page ${String(args.page)} of "${document.name}" set.`);
 	};
 	return { store, documents, structuredWorkspaces, run };
@@ -931,7 +940,7 @@ describe("maket_structured_workspace view by cursor", () => {
 			structuredWorkspaces,
 			itemWindows,
 		});
-		structuredWorkspaces.create({
+		await structuredWorkspaces.create({
 			name: "Pages",
 			dataSchema: {
 				type: "object",
@@ -959,7 +968,7 @@ describe("maket_structured_workspace view by cursor", () => {
 					title: `Item ${String(index).padStart(3, "0")}`,
 				},
 			});
-		const workspaceId = structuredWorkspaces.get("Pages")?.id ?? "";
+		const workspaceId = (await structuredWorkspaces.get("Pages"))?.id ?? "";
 		const view = async (args: Record<string, unknown>) => {
 			const result = await tool.handler(
 				{ action: "view", workspace: "Pages", ...args } as never,
@@ -1000,8 +1009,8 @@ describe("maket_structured_workspace view by cursor", () => {
 			'sort=\'{"field":"/title","direction":"ascending"}\'',
 		);
 		await structuredWorkspaces.deleteItem("Pages", "items-003");
-		const shared = itemWindows.current(workspaceId, "items");
-		itemWindows.query(workspaceId, "items", { cursor: shared.next });
+		const shared = await itemWindows.current(workspaceId, "items");
+		await itemWindows.query(workspaceId, "items", { cursor: shared.next });
 		const second = await view({ sort, batch: 10, cursor: first.window?.next });
 		expect(ids(second.window)[0]).toBe("items-011");
 		expect(ids(second.window)).toHaveLength(10);
@@ -1014,14 +1023,16 @@ describe("maket_structured_workspace view by cursor", () => {
 			"items-025",
 		]);
 		expect(third.window?.next).toBeUndefined();
-		store.close();
+		await store.close();
 	});
 
 	it("sets the shared window on a new query and answers the default first batch without arguments, never the accumulated window", async () => {
 		const { store, itemWindows, workspaceId, view } = await paging();
-		const shared = itemWindows.current(workspaceId, "items");
-		itemWindows.query(workspaceId, "items", { cursor: shared.next });
-		expect(itemWindows.current(workspaceId, "items").items).toHaveLength(25);
+		const shared = await itemWindows.current(workspaceId, "items");
+		await itemWindows.query(workspaceId, "items", { cursor: shared.next });
+		expect(
+			(await itemWindows.current(workspaceId, "items")).items,
+		).toHaveLength(25);
 		const plain = await view({});
 		expect(plain.window?.items).toHaveLength(25);
 		expect(plain.window?.query).toEqual({});
@@ -1031,11 +1042,11 @@ describe("maket_structured_workspace view by cursor", () => {
 			"items-021",
 			"items-022",
 		]);
-		expect(itemWindows.current(workspaceId, "items").query).toEqual({
+		expect((await itemWindows.current(workspaceId, "items")).query).toEqual({
 			text: "Item 02",
 			batch: 3,
 		});
-		store.close();
+		await store.close();
 	});
 
 	it("refuses with a typed answer: an empty in-list answers no item, an undeclared field is refused, a deleted collection or workspace is named", async () => {
@@ -1060,7 +1071,7 @@ describe("maket_structured_workspace view by cursor", () => {
 		expect(textOf(unknownCollection.result)).toMatch(
 			/^unknown_collection: Collection "gone" not found/,
 		);
-		structuredWorkspaces.delete("Pages");
+		await structuredWorkspaces.delete("Pages");
 		const unknownWorkspace = await view({});
 		expect(unknownWorkspace.result.isError).toBe(true);
 		expect(textOf(unknownWorkspace.result)).toMatch(
@@ -1069,7 +1080,7 @@ describe("maket_structured_workspace view by cursor", () => {
 		expect(textOf(unknownWorkspace.result)).toContain(
 			"maket_structured_workspace action=list",
 		);
-		store.close();
+		await store.close();
 	});
 });
 
@@ -1085,9 +1096,11 @@ describe("maket_structured_workspace documented method", () => {
 					for (const line of step.answer)
 						expect(answerOf(result)).toContain(line);
 				}
-				const [workspace] = structuredWorkspaces.list();
+				const [workspace] = await structuredWorkspaces.list();
 				if (!workspace) throw new Error("Workspace missing.");
-				expect(structuredWorkspaces.check(workspace.id).verdict).toBe("ready");
+				expect((await structuredWorkspaces.check(workspace.id)).verdict).toBe(
+					"ready",
+				);
 				const category = `Structured Workspaces/${workspace.name}`;
 				expect(
 					[...documents.all().values()].map((document) => document.category),
@@ -1095,13 +1108,13 @@ describe("maket_structured_workspace documented method", () => {
 				const [collectionId] = Object.keys(
 					workspace.representationSchema.collections,
 				);
-				const index = structuredWorkspaces.renderCollection(
+				const index = await structuredWorkspaces.renderCollection(
 					workspace.id,
 					collectionId ?? "",
 				);
 				expect(index.pages[0]?.html).toContain("data-maket-compact-root");
 			} finally {
-				store.close();
+				await store.close();
 			}
 		},
 	);
@@ -1169,15 +1182,17 @@ describe("maket_structured_workspace documented method", () => {
 			});
 			expect(added.isError).toBeUndefined();
 			expect(documents.resolve("Dune")).toBeNull();
-			const opened = structuredWorkspaces.openItem(
-				structuredWorkspaces.get("Reading list")?.id ?? "",
+			const opened = await structuredWorkspaces.openItem(
+				(await structuredWorkspaces.get("Reading list"))?.id ?? "",
 				"Dune",
 			);
 			expect(opened?.pages).toHaveLength(2);
 			expect(documents.resolve("Dune")).toBe(opened);
-			expect(structuredWorkspaces.check("Reading list").verdict).toBe("ready");
+			expect((await structuredWorkspaces.check("Reading list")).verdict).toBe(
+				"ready",
+			);
 		} finally {
-			store.close();
+			await store.close();
 		}
 	});
 
@@ -1189,10 +1204,10 @@ describe("maket_structured_workspace documented method", () => {
 			let last: CallToolResult | null = null;
 			for (const step of failure.steps) {
 				if ("manual" in step && step.manual === "open-item") {
-					const owner = store.loadStructuredWorkspaceItemByDocumentName(
+					const owner = await store.loadStructuredWorkspaceItemByDocumentName(
 						step.document,
 					);
-					structuredWorkspaces.openItem(
+					await structuredWorkspaces.openItem(
 						owner?.workspaceId ?? "",
 						step.document,
 					);
@@ -1205,7 +1220,7 @@ describe("maket_structured_workspace documented method", () => {
 					if (step.manual === "edit-template")
 						page.html = `${page.html ?? ""}<p data-id="edited">Edited</p>`;
 					else document.category = "general";
-					documents.persist(document.name);
+					await documents.persist(document.name);
 					continue;
 				}
 				last = await run(step.tool, step.args);
@@ -1217,8 +1232,7 @@ describe("maket_structured_workspace documented method", () => {
 				expect(last.isError).toBe(true);
 				const name = String(lastStep.args.workspace);
 				expect(
-					structuredWorkspaces
-						.list()
+					(await structuredWorkspaces.list())
 						.filter((workspace) => workspace.name === name)
 						.map((workspace) => workspace.revision),
 				).toEqual(
@@ -1226,7 +1240,7 @@ describe("maket_structured_workspace documented method", () => {
 				);
 			}
 		} finally {
-			store.close();
+			await store.close();
 		}
 	});
 
@@ -1249,7 +1263,7 @@ describe("maket_structured_workspace documented method", () => {
 			if (!card) throw new Error("Card missing.");
 			card.category = "general";
 			const before = JSON.stringify(
-				store.loadStructuredWorkspace("Reading list"),
+				await store.loadStructuredWorkspace("Reading list"),
 			);
 			const check = await run("maket_structured_workspace", {
 				action: "check",
@@ -1269,7 +1283,7 @@ describe("maket_structured_workspace documented method", () => {
 			});
 			expect(card.category).toBe("general");
 			expect(
-				JSON.stringify(store.loadStructuredWorkspace("Reading list")),
+				JSON.stringify(await store.loadStructuredWorkspace("Reading list")),
 			).toBe(before);
 			const listed = await run("maket_structured_workspace", {
 				action: "list",
@@ -1290,7 +1304,7 @@ describe("maket_structured_workspace documented method", () => {
 				check: expect.stringContaining("action=check"),
 			});
 		} finally {
-			store.close();
+			await store.close();
 		}
 	});
 
@@ -1317,14 +1331,14 @@ describe("maket_structured_workspace documented method", () => {
 				'- collection "items" · representation_schema.collections.items.groupBy: Collection "items" groupBy "/genre" names no property of the data schema. Fix:',
 			);
 			expect(textOf(refused)).toContain("action=update_definition workspace=");
-			expect(structuredWorkspaces.get("Reading list")).toMatchObject({
+			expect(await structuredWorkspaces.get("Reading list")).toMatchObject({
 				revision: 1,
 				representationSchema: {
 					collections: { items: { name: "Items" } },
 				},
 			});
 			expect(
-				structuredWorkspaces.get("Reading list")?.representationSchema
+				(await structuredWorkspaces.get("Reading list"))?.representationSchema
 					.collections.items?.groupBy,
 			).toBeUndefined();
 			const forced = await run("maket_structured_workspace", {
@@ -1335,11 +1349,11 @@ describe("maket_structured_workspace documented method", () => {
 			expect(textOf(forced)).toContain(
 				"updated to revision 2. Verdict: incomplete, 1 error(s):",
 			);
-			expect(structuredWorkspaces.check("Reading list").verdict).toBe(
+			expect((await structuredWorkspaces.check("Reading list")).verdict).toBe(
 				"not ready",
 			);
 		} finally {
-			store.close();
+			await store.close();
 		}
 	});
 
@@ -1381,7 +1395,7 @@ describe("maket_structured_workspace documented method", () => {
 				},
 			});
 			expect(updated.isError).toBeUndefined();
-			expect(documents.resolveById(original?.id ?? "")).toBeNull();
+			expect(await documents.resolveById(original?.id ?? "")).toBeNull();
 			expect(documents.resolve("Detail copy")).toMatchObject({
 				category: "general",
 			});
@@ -1389,7 +1403,7 @@ describe("maket_structured_workspace documented method", () => {
 				documents.resolve("Detail copy")?.meta.structuredWorkspace,
 			).toBeUndefined();
 		} finally {
-			store.close();
+			await store.close();
 		}
 	});
 
@@ -1419,7 +1433,7 @@ describe("maket_structured_workspace documented method", () => {
 				'- /status [rule enum]: Invalid item data/status: must be equal to one of the allowed values. Fix: Use one of ["to read","reading","done"] at /status.',
 			);
 		} finally {
-			store.close();
+			await store.close();
 		}
 	});
 });
@@ -1461,7 +1475,7 @@ describe("maket_structured_workspace Mermaid sources", () => {
 				{} as never,
 			);
 			expect(created.isError).toBeUndefined();
-			const definition = structuredWorkspaces.get("Flows");
+			const definition = await structuredWorkspaces.get("Flows");
 			const [collectionId, collection] = Object.entries(
 				definition?.representationSchema.collections ?? {},
 			)[0] ?? ["", undefined];
@@ -1485,8 +1499,8 @@ describe("maket_structured_workspace Mermaid sources", () => {
 			expect(textOf(refused)).toMatch(
 				/^State value \/flow \(format maket-mermaid\) is not a Mermaid diagram Maket can draw: Invalid mermaid header.* Fix: /,
 			);
-			expect(documents.resolveOrLoad("Broken")).toBeNull();
-			expect(structuredWorkspaces.get("Flows")?.itemCounts).toEqual({
+			expect(await documents.resolveOrLoad("Broken")).toBeNull();
+			expect((await structuredWorkspaces.get("Flows"))?.itemCounts).toEqual({
 				items: 0,
 			});
 
@@ -1511,13 +1525,16 @@ describe("maket_structured_workspace Mermaid sources", () => {
 				"State value /flow (format maket-mermaid) is not a Mermaid diagram Maket can draw: Mermaid styling directives are not supported.",
 			);
 			expect(
-				store.loadStructuredWorkspaceItem(definition?.id ?? "", "Release"),
+				await store.loadStructuredWorkspaceItem(
+					definition?.id ?? "",
+					"Release",
+				),
 			).toMatchObject({
 				revision: 1,
 				data: { title: "Release", flow: "flowchart LR\n  Draft --> Signed" },
 			});
 		} finally {
-			store.close();
+			await store.close();
 		}
 	});
 });

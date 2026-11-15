@@ -182,7 +182,7 @@ describe("embedded Maket server", () => {
 			},
 		});
 		const store = createSQLiteStore(":memory:");
-		store.saveDoc(
+		await store.saveDoc(
 			createDocument({
 				name: "first in list",
 				canvas: {
@@ -461,7 +461,7 @@ describe("embedded Maket server", () => {
 				}),
 			).rejects.toThrow();
 		} finally {
-			store.close();
+			await store.close();
 			blocker.closeAllConnections();
 			await new Promise<void>((resolveClose) =>
 				blocker.close(() => resolveClose()),

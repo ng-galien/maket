@@ -10,14 +10,14 @@ import { createDocuments } from "./documents.js";
 import { createMermaidDiagrams } from "./mermaid-diagrams.js";
 
 describe("MermaidDiagrams", () => {
-	it("refreshes and persists every diagram attached to an updated charte", () => {
+	it("refreshes and persists every diagram attached to an updated charte", async () => {
 		const store = createSQLiteStore(":memory:");
-		store.saveCharte({
+		await store.saveCharte({
 			name: "brand",
 			tokens: { font: { body: "Inter" } },
 		});
 		const spec = createMermaidDiagramSpec("graph TD\n  A-->B", {});
-		const oldCharte = store.loadCharte("brand");
+		const oldCharte = await store.loadCharte("brand");
 		if (!oldCharte) throw new Error("Missing test charte");
 		const doc = createDocument({
 			name: "doc",
@@ -36,24 +36,26 @@ describe("MermaidDiagrams", () => {
 				},
 			],
 		});
-		store.saveDoc(doc);
+		await store.saveDoc(doc);
 		const documents = createDocuments({ store });
-		documents.loadAll();
-		store.saveCharte({
+		await documents.loadAll();
+		await store.saveCharte({
 			name: "brand",
 			tokens: { font: { body: "Fraunces" } },
 		});
 
-		const result = createMermaidDiagrams({ documents }).refreshCharte("brand");
+		const result = await createMermaidDiagrams({ documents }).refreshCharte(
+			"brand",
+		);
 
 		expect(result).toEqual({ docNames: ["doc"], errors: [] });
-		expect(store.loadOne("doc")?.pages[0]?.html).toContain("Fraunces");
-		store.close();
+		expect((await store.loadOne("doc"))?.pages[0]?.html).toContain("Fraunces");
+		await store.close();
 	});
 
-	it("rerenders one document when its attached charte changes or is detached", () => {
+	it("rerenders one document when its attached charte changes or is detached", async () => {
 		const store = createSQLiteStore(":memory:");
-		store.saveCharte({
+		await store.saveCharte({
 			name: "brand",
 			tokens: { font: { body: "Fraunces" } },
 		});
@@ -74,20 +76,22 @@ describe("MermaidDiagrams", () => {
 				},
 			],
 		});
-		store.saveDoc(doc);
+		await store.saveDoc(doc);
 		const documents = createDocuments({ store });
-		documents.loadAll();
+		await documents.loadAll();
 		const diagrams = createMermaidDiagrams({ documents });
 
 		const loaded = documents.resolve("doc");
 		if (!loaded) throw new Error("Missing test document");
 		loaded.meta.charte = "brand";
-		expect(diagrams.refreshDocument("doc").docNames).toEqual(["doc"]);
-		expect(store.loadOne("doc")?.pages[0]?.html).toContain("Fraunces");
+		expect((await diagrams.refreshDocument("doc")).docNames).toEqual(["doc"]);
+		expect((await store.loadOne("doc"))?.pages[0]?.html).toContain("Fraunces");
 
 		loaded.meta.charte = undefined;
-		expect(diagrams.refreshDocument("doc").docNames).toEqual(["doc"]);
-		expect(store.loadOne("doc")?.pages[0]?.html).not.toContain("Fraunces");
-		store.close();
+		expect((await diagrams.refreshDocument("doc")).docNames).toEqual(["doc"]);
+		expect((await store.loadOne("doc"))?.pages[0]?.html).not.toContain(
+			"Fraunces",
+		);
+		await store.close();
 	});
 });

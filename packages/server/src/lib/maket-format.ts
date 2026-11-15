@@ -248,16 +248,16 @@ export function bundleFilename(source: string | undefined): string {
 }
 
 /** Generate a unique name for an incoming doc, suffixing if needed. */
-export function uniqueName(
+export async function uniqueName(
 	wanted: string,
-	taken: (name: string) => boolean,
-): string {
-	if (!taken(wanted)) return wanted;
+	taken: (name: string) => Promise<boolean>,
+): Promise<string> {
+	if (!(await taken(wanted))) return wanted;
 	const imported = `${wanted} (imported)`;
-	if (!taken(imported)) return imported;
+	if (!(await taken(imported))) return imported;
 	for (let i = 2; i < 1000; i++) {
 		const candidate = `${wanted} (imported ${i})`;
-		if (!taken(candidate)) return candidate;
+		if (!(await taken(candidate))) return candidate;
 	}
 	return `${wanted} (imported ${Date.now()})`;
 }

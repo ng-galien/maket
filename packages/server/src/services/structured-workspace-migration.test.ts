@@ -27,7 +27,7 @@ afterEach(() => {
 	rmSync(tmp, { recursive: true, force: true });
 });
 
-function engine(store: Store) {
+async function engine(store: Store) {
 	const container = createAppContainer({
 		browserPool,
 		ensure: false,
@@ -38,7 +38,7 @@ function engine(store: Store) {
 		}),
 	});
 	const documents = container.resolve<Documents>("documents");
-	documents.loadAll();
+	await documents.loadAll();
 	return {
 		documents,
 		annotations: container.resolve<Annotations>("pending"),
@@ -53,14 +53,14 @@ const rows = (db: DatabaseSync, sql: string, ...params: string[]) =>
 /** A workspace created today, identified by a `legacy key` property that
  * no generated template shows. */
 async function codedWorkspace(
-	current: ReturnType<typeof engine>,
+	current: Awaited<ReturnType<typeof engine>>,
 	spec: {
 		name: string;
 		properties: Record<string, unknown>;
 		items: Array<Record<string, unknown>>;
 	},
 ): Promise<string> {
-	const workspace = current.workspaces.create({
+	const workspace = await current.workspaces.create({
 		name: spec.name,
 		dataSchema: {
 			type: "object",
@@ -142,7 +142,7 @@ describe("schema v22: declared identity and insertion sequence", () => {
 		const path = sharedMemory("identity");
 		const raw = new DatabaseSync(path);
 		const before = createSQLiteStore(path);
-		const old = engine(before);
+		const old = await engine(before);
 		const plain = await codedWorkspace(old, {
 			name: "Plain",
 			properties: { title: { type: "string" } },
@@ -159,10 +159,10 @@ describe("schema v22: declared identity and insertion sequence", () => {
 				{ title: "Beta", id: "k-2", "legacy key": "k-2" },
 			],
 		});
-		const opened = old.workspaces.openItem(plain, "Plain p-1");
+		const opened = await old.workspaces.openItem(plain, "Plain p-1");
 		if (!opened) throw new Error("Item document not created.");
-		old.documents.pin(opened.name);
-		old.annotations.create({
+		await old.documents.pin(opened.name);
+		await old.annotations.create({
 			id: "note-1",
 			docName: opened.name,
 			type: "note",
@@ -175,13 +175,13 @@ describe("schema v22: declared identity and insertion sequence", () => {
 				row.revision,
 			]),
 		);
-		before.close();
+		await before.close();
 		withoutIdentity(raw);
 		toVersion21(raw);
 
 		const log = vi.spyOn(process.stderr, "write").mockReturnValue(true);
 		const after = createSQLiteStore(path);
-		const migrated = engine(after);
+		const migrated = await engine(after);
 		const said = log.mock.calls.map(([line]) => String(line));
 		log.mockRestore();
 
@@ -192,8 +192,9 @@ describe("schema v22: declared identity and insertion sequence", () => {
 				'SQLite: Structured Workspace "Keyed" collection "items" identifies its items by "/id" (its existing id property)\n',
 			]),
 		);
-		const definition = (id: string) => after.loadStructuredWorkspace(id);
-		expect(definition(plain)).toMatchObject({
+		const definition = async (id: string) =>
+			await after.loadStructuredWorkspace(id);
+		expect(await definition(plain)).toMatchObject({
 			revision: Number(revisions[plain]) + 1,
 			dataSchema: {
 				properties: { title: { type: "string" }, id: { type: "string" } },
@@ -202,7 +203,7 @@ describe("schema v22: declared identity and insertion sequence", () => {
 			representationSchema: { collections: { items: { identity: "/id" } } },
 			itemCounts: { items: 2 },
 		});
-		expect(definition(keyed)).toMatchObject({
+		expect(await definition(keyed)).toMatchObject({
 			revision: Number(revisions[keyed]) + 1,
 			dataSchema: { required: ["title", "id"] },
 			representationSchema: { collections: { items: { identity: "/id" } } },
@@ -252,22 +253,22 @@ describe("schema v22: declared identity and insertion sequence", () => {
 
 		for (const id of [plain, keyed])
 			expect(
-				migrated.workspaces
-					.check(id)
-					.findings.filter((finding) => finding.severity === "error"),
+				(await migrated.workspaces.check(id)).findings.filter(
+					(finding) => finding.severity === "error",
+				),
 				id,
 			).toEqual([]);
-		expect(migrated.workspaces.get(plain)?.pinnedItems).toEqual([
+		expect((await migrated.workspaces.get(plain))?.pinnedItems).toEqual([
 			expect.objectContaining({ id: "p-1", documentName: "Plain p-1" }),
 		]);
-		expect(migrated.workspaces.getItem(plain, "p-1")).toMatchObject({
+		expect(await migrated.workspaces.getItem(plain, "p-1")).toMatchObject({
 			documentId: opened.id,
 			data: { title: "One", id: "p-1" },
 		});
-		expect(migrated.workspaces.openItem(plain, "Plain p-1")?.id).toBe(
+		expect((await migrated.workspaces.openItem(plain, "Plain p-1"))?.id).toBe(
 			opened.id,
 		);
-		expect(migrated.annotations.forDoc("Plain p-1")).toEqual([
+		expect(await migrated.annotations.forDoc("Plain p-1")).toEqual([
 			expect.objectContaining({ id: "note-1", text: "Keep me" }),
 		]);
 		const added = await migrated.workspaces.addItem({
@@ -285,9 +286,9 @@ describe("schema v22: declared identity and insertion sequence", () => {
 				rows(raw, "SELECT * FROM structured_workspace_items ORDER BY id"),
 			]);
 		const settled = snapshot();
-		createSQLiteStore(path).close();
+		await createSQLiteStore(path).close();
 		expect(snapshot()).toBe(settled);
-		after.close();
+		await after.close();
 		raw.close();
 	});
 
@@ -295,7 +296,7 @@ describe("schema v22: declared identity and insertion sequence", () => {
 		const path = sharedMemory("other-id");
 		const raw = new DatabaseSync(path);
 		const before = createSQLiteStore(path);
-		const coded = await codedWorkspace(engine(before), {
+		const coded = await codedWorkspace(await engine(before), {
 			name: "Coded",
 			properties: { title: { type: "string" }, id: { type: "string" } },
 			items: [
@@ -303,7 +304,7 @@ describe("schema v22: declared identity and insertion sequence", () => {
 				{ title: "Beta", id: "external-2", "legacy key": "c-2" },
 			],
 		});
-		before.close();
+		await before.close();
 		withoutIdentity(raw);
 		toVersion21(raw);
 
@@ -315,7 +316,7 @@ describe("schema v22: declared identity and insertion sequence", () => {
 		expect(said).toContain(
 			'SQLite: Structured Workspace "Coded" collection "items" identifies its items by "/itemId" (row ids copied there)\n',
 		);
-		expect(after.loadStructuredWorkspace(coded)).toMatchObject({
+		expect(await after.loadStructuredWorkspace(coded)).toMatchObject({
 			dataSchema: {
 				properties: { id: { type: "string" }, itemId: { type: "string" } },
 				required: ["title", "itemId"],
@@ -324,12 +325,14 @@ describe("schema v22: declared identity and insertion sequence", () => {
 				collections: { items: { identity: "/itemId" } },
 			},
 		});
-		expect(after.loadStructuredWorkspaceItem(coded, "c-1")?.data).toEqual({
+		expect(
+			(await after.loadStructuredWorkspaceItem(coded, "c-1"))?.data,
+		).toEqual({
 			title: "Alpha",
 			id: "external-1",
 			itemId: "c-1",
 		});
-		after.close();
+		await after.close();
 		raw.close();
 	});
 });

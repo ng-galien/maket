@@ -72,57 +72,59 @@ export function createMaketCollectionTool({
 			schema: MaketCollectionSchema,
 		},
 		handler: async (rawArgs) =>
-			handleCollectionTool(rawArgs, collections, collectionCursors),
+			await handleCollectionTool(rawArgs, collections, collectionCursors),
 	};
 }
 
 type Args = z.infer<typeof MaketCollectionSchema>;
 
-function handleCollectionTool(
+async function handleCollectionTool(
 	rawArgs: unknown,
 	collections: Collections,
 	collectionCursors: CollectionCursors,
 ) {
 	const parsed = MaketCollectionSchema.safeParse(rawArgs);
 	if (!parsed.success) return text(zodErrors(parsed.error), true);
-	return runCollectionAction(parsed.data, collections, collectionCursors);
+	return await runCollectionAction(parsed.data, collections, collectionCursors);
 }
 
-function runCollectionAction(
+async function runCollectionAction(
 	args: Args,
 	collections: Collections,
 	collectionCursors: CollectionCursors,
 ) {
 	try {
-		return dispatchCollectionAction(args, collections, collectionCursors);
+		return await dispatchCollectionAction(args, collections, collectionCursors);
 	} catch (error) {
 		return text(error instanceof Error ? error.message : String(error), true);
 	}
 }
 
-function dispatchCollectionAction(
+async function dispatchCollectionAction(
 	args: Args,
 	collections: Collections,
 	collectionCursors: CollectionCursors,
 ) {
-	if (args.action === "list") return runList(collections);
-	if (args.action === "view") return runView(args, collections);
-	if (args.action === "create") return runCreate(args, collections);
+	if (args.action === "list") return await runList(collections);
+	if (args.action === "view") return await runView(args, collections);
+	if (args.action === "create") return await runCreate(args, collections);
 	if (args.action === "validate_schema")
-		return runValidateSchema(args, collections);
+		return await runValidateSchema(args, collections);
 	if (args.action === "change_schema")
-		return runChangeSchema(args, collections);
-	if (args.action === "add_row") return runAddRow(args, collections);
-	if (args.action === "update_row") return runUpdateRow(args, collections);
-	if (args.action === "delete_row") return runDeleteRow(args, collections);
-	if (args.action === "delete") return runDelete(args, collections);
-	if (args.action === "bind") return runBind(args, collections);
-	if (args.action === "cursor") return runCursor(args, collectionCursors);
-	return runUnbind(args, collections);
+		return await runChangeSchema(args, collections);
+	if (args.action === "add_row") return await runAddRow(args, collections);
+	if (args.action === "update_row")
+		return await runUpdateRow(args, collections);
+	if (args.action === "delete_row")
+		return await runDeleteRow(args, collections);
+	if (args.action === "delete") return await runDelete(args, collections);
+	if (args.action === "bind") return await runBind(args, collections);
+	if (args.action === "cursor") return await runCursor(args, collectionCursors);
+	return await runUnbind(args, collections);
 }
 
-function runList(collections: Collections) {
-	const list = collections.list();
+async function runList(collections: Collections) {
+	const list = await collections.list();
 	if (list.length === 0) {
 		return text(
 			"No collections. Use maket_collection action=create to create one.",
@@ -138,11 +140,11 @@ function runList(collections: Collections) {
 	);
 }
 
-function runView(args: Args, collections: Collections) {
+async function runView(args: Args, collections: Collections) {
 	if (!args.name) return text("name is required for action=view", true);
-	const collection = collections.resolve(args.name);
+	const collection = await collections.resolve(args.name);
 	if (!collection) return text(`Collection not found: "${args.name}"`, true);
-	const fields = collections.fields(args.name);
+	const fields = await collections.fields(args.name);
 	const lines = [
 		`Collection: "${collection.name}"${collection.description ? ` — ${collection.description}` : ""}`,
 		`Fields (${fields.length}):`,
@@ -159,10 +161,10 @@ function runView(args: Args, collections: Collections) {
 	return text(lines.join("\n"));
 }
 
-function runCreate(args: Args, collections: Collections) {
+async function runCreate(args: Args, collections: Collections) {
 	const name = requiredName(args, "create");
 	const schema = requiredSchema(args, "create");
-	const collection = collections.create(name, schema, args.description);
+	const collection = await collections.create(name, schema, args.description);
 	return text(`Collection "${collection.name}" created.`, {
 		next: [
 			`maket_collection action=add_row name=${collection.name} data='{"field_name":"value"}'`,
@@ -171,62 +173,62 @@ function runCreate(args: Args, collections: Collections) {
 	});
 }
 
-function runValidateSchema(args: Args, collections: Collections) {
+async function runValidateSchema(args: Args, collections: Collections) {
 	const name = requiredName(args, "validate_schema");
-	const result = collections.validateSchema(
+	const result = await collections.validateSchema(
 		name,
 		requiredSchema(args, "validate_schema"),
 	);
 	return schemaValidationText(name, result, false);
 }
 
-function runChangeSchema(args: Args, collections: Collections) {
+async function runChangeSchema(args: Args, collections: Collections) {
 	const name = requiredName(args, "change_schema");
-	const result = collections.changeSchema(
+	const result = await collections.changeSchema(
 		name,
 		requiredSchema(args, "change_schema"),
 	);
 	return schemaValidationText(name, result, true);
 }
 
-function runAddRow(args: Args, collections: Collections) {
+async function runAddRow(args: Args, collections: Collections) {
 	const name = requiredName(args, "add_row");
 	const data = requiredData(args, "add_row");
-	const collection = collections.addRow(name, data, args.row);
+	const collection = await collections.addRow(name, data, args.row);
 	const member = collection.members.at(-1);
 	return text(
 		`Row "${member?.id ?? ""}" added to collection "${collection.name}".`,
 	);
 }
 
-function runUpdateRow(args: Args, collections: Collections) {
+async function runUpdateRow(args: Args, collections: Collections) {
 	const name = requiredName(args, "update_row");
 	const row = requiredRow(args, "update_row");
 	const data = requiredData(args, "update_row");
-	collections.updateRow(name, row, data);
+	await collections.updateRow(name, row, data);
 	return text(`Row "${row}" updated in collection "${name}".`);
 }
 
-function runDeleteRow(args: Args, collections: Collections) {
+async function runDeleteRow(args: Args, collections: Collections) {
 	const name = requiredName(args, "delete_row");
 	const row = requiredRow(args, "delete_row");
-	collections.deleteRow(name, row);
+	await collections.deleteRow(name, row);
 	return text(`Row "${row}" deleted from collection "${name}".`);
 }
 
-function runDelete(args: Args, collections: Collections) {
+async function runDelete(args: Args, collections: Collections) {
 	if (!args.name) return text("name is required for action=delete", true);
-	const deleted = collections.delete(args.name);
+	const deleted = await collections.delete(args.name);
 	if (!deleted) return text(`Collection not found: "${args.name}"`, true);
 	return text(`Collection "${args.name}" deleted.`);
 }
 
-function runBind(args: Args, collections: Collections) {
+async function runBind(args: Args, collections: Collections) {
 	if (!args.name) return text("name is required for action=bind", true);
 	if (!args.doc) return text("doc is required for action=bind", true);
 	if (!args.page) return text("page is required for action=bind", true);
-	const doc = collections.bindPage(args.doc, args.page - 1, args.name);
-	const fields = collections.fields(args.name);
+	const doc = await collections.bindPage(args.doc, args.page - 1, args.name);
+	const fields = await collections.fields(args.name);
 	return text(
 		`Collection "${args.name}" bound to "${doc.name}" page ${args.page}.`,
 		{
@@ -239,7 +241,7 @@ function runBind(args: Args, collections: Collections) {
 	);
 }
 
-function runCursor(args: Args, collectionCursors: CollectionCursors) {
+async function runCursor(args: Args, collectionCursors: CollectionCursors) {
 	if (!args.doc) return text("doc is required for action=cursor", true);
 	if (!args.page) return text("page is required for action=cursor", true);
 	const pageIndex = args.page - 1;
@@ -248,10 +250,13 @@ function runCursor(args: Args, collectionCursors: CollectionCursors) {
 		const memberId =
 			args.row === undefined
 				? undefined
-				: collectionCursors.memberIdForRow(args.doc, pageIndex, args.row);
-		collectionCursors.set(args.doc, pageIndex, { mode: args.mode, memberId });
+				: await collectionCursors.memberIdForRow(args.doc, pageIndex, args.row);
+		await collectionCursors.set(args.doc, pageIndex, {
+			mode: args.mode,
+			memberId,
+		});
 	}
-	const view = collectionCursors.describe(args.doc, pageIndex);
+	const view = await collectionCursors.describe(args.doc, pageIndex);
 	if (!view) {
 		return text(`Page ${args.page} of "${args.doc}" has no data source.`, {
 			isError: !reading,
@@ -273,10 +278,10 @@ function cursorSummaryText(view: CollectionCursorView): string {
 	return `Cursor on "${cursor.docName}" page ${cursor.pageIndex + 1}: collection "${cursor.collection}", mode ${cursor.mode}, ${rowInfo}. The live canvas and exports follow this cursor.`;
 }
 
-function runUnbind(args: Args, collections: Collections) {
+async function runUnbind(args: Args, collections: Collections) {
 	if (!args.doc) return text("doc is required for action=unbind", true);
 	if (!args.page) return text("page is required for action=unbind", true);
-	const doc = collections.clearPageBinding(args.doc, args.page - 1);
+	const doc = await collections.clearPageBinding(args.doc, args.page - 1);
 	return text(`Collection binding cleared on "${doc.name}" page ${args.page}.`);
 }
 

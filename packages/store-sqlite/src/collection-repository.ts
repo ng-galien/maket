@@ -5,6 +5,7 @@ import {
 	validateCollection,
 } from "@maket/shared";
 import type { CollectionRepository } from "@maket/store";
+import type { Synchronous } from "./synchronous.js";
 
 const COLLECTION_UPSERT_SQL = `
   INSERT INTO collections (name, description, schema, created_at, updated_at)
@@ -22,7 +23,7 @@ const COLLECTION_ROW_INSERT_SQL = `
 
 export function createCollectionRepository(
 	db: DatabaseSync,
-): CollectionRepository {
+): Synchronous<CollectionRepository> {
 	const statements = prepareCollectionStatements(db);
 
 	return {

@@ -112,40 +112,42 @@ export function createWsHandler(deps: WsHandlerDeps): WorkspaceCommandHandler {
 		structuredWorkspaces,
 		wsRegistry,
 		pageComposition,
-		wsDoc: (msg) => (msg.docName ? documents.resolveOrLoad(msg.docName) : null),
-		broadcastState: (d) => {
+		wsDoc: async (msg) =>
+			msg.docName ? await documents.resolveOrLoad(msg.docName) : null,
+		broadcastState: async (d) => {
 			if (!d) return;
-			bus.emit("document:saved", { docName: d.name });
+			await bus.emit("document:saved", { docName: d.name });
 		},
 	};
 
-	return (msg, ws) => dispatchWorkspaceCommand(ctx, msg, ws);
+	return async (msg, ws) => await dispatchWorkspaceCommand(ctx, msg, ws);
 }
 
-function dispatchWorkspaceCommand(
+async function dispatchWorkspaceCommand(
 	ctx: WsHandlerContext,
 	msg: WorkspaceCommand,
 	ws: WebSocket,
-): void {
+): Promise<void> {
 	if (ctx.wsRegistry.isViewer(ws) && msg.type !== "load_document") return;
 	switch (msg.type) {
 		case "load_document":
-			handleLoadDocument(ctx, msg, ws);
+			// biome-ignore lint/complexity/noVoid: the load answers its errors as a toast and may wait for a remote item source
+			void handleLoadDocument(ctx, msg, ws);
 			break;
 		case "annotation_create":
-			handleAnnotationCreate(ctx, msg, ws);
+			await handleAnnotationCreate(ctx, msg, ws);
 			break;
 		case "annotation_remove":
-			handleAnnotationRemove(ctx, msg);
+			await handleAnnotationRemove(ctx, msg);
 			break;
 		case "annotation_edit":
-			handleAnnotationEdit(ctx, msg, ws);
+			await handleAnnotationEdit(ctx, msg, ws);
 			break;
 		case "workspace_update":
 			handleWorkspaceUpdate(ctx, msg);
 			break;
 		case "settings_set":
-			ctx.settings.patch(msg.settings);
+			await ctx.settings.patch(msg.settings);
 			break;
 		case "connection_check":
 			ws.send(
@@ -156,102 +158,103 @@ function dispatchWorkspaceCommand(
 			);
 			break;
 		case "update_meta":
-			handleUpdateMeta(ctx, msg);
+			await handleUpdateMeta(ctx, msg);
 			break;
 		case "move_category":
-			handleMoveCategory(ctx, msg);
+			await handleMoveCategory(ctx, msg);
 			break;
 		case "charte_save":
-			handleCharteSave(ctx, msg);
+			await handleCharteSave(ctx, msg);
 			break;
 		case "collection_save":
-			handleCollectionSave(ctx, msg);
+			await handleCollectionSave(ctx, msg);
 			break;
 		case "collection_delete":
-			handleCollectionDelete(ctx, msg);
+			await handleCollectionDelete(ctx, msg);
 			break;
 		case "collection_bind_page":
-			handleCollectionBindPage(ctx, msg);
+			await handleCollectionBindPage(ctx, msg);
 			break;
 		case "collection_clear_page":
-			handleCollectionClearPage(ctx, msg);
+			await handleCollectionClearPage(ctx, msg);
 			break;
 		case "collection_cursor_set":
-			handleCollectionCursorSet(ctx, msg);
+			await handleCollectionCursorSet(ctx, msg);
 			break;
 		case "delete_asset":
-			handleDeleteAsset(ctx, msg);
+			await handleDeleteAsset(ctx, msg);
 			break;
 		case "update_asset_category":
-			handleUpdateAssetCategory(ctx, msg);
+			await handleUpdateAssetCategory(ctx, msg);
 			break;
 		case "move_asset_category":
-			handleMoveAssetCategory(ctx, msg);
+			await handleMoveAssetCategory(ctx, msg);
 			break;
 		case "delete_document":
-			handleDeleteDocument(ctx, msg);
+			await handleDeleteDocument(ctx, msg);
 			break;
 		case "rename_document":
-			handleRenameDocument(ctx, msg);
+			await handleRenameDocument(ctx, msg);
 			break;
 		case "rename_structured_workspace":
-			handleRenameStructuredWorkspace(ctx, msg);
+			await handleRenameStructuredWorkspace(ctx, msg);
 			break;
 		case "delete_structured_workspace":
-			handleDeleteStructuredWorkspace(ctx, msg);
+			await handleDeleteStructuredWorkspace(ctx, msg);
 			break;
 		case "structured_collection_query":
-			handleStructuredCollectionQuery(ctx, msg);
+			// biome-ignore lint/complexity/noVoid: the query answers its errors as a toast and may wait for a remote item source
+			void handleStructuredCollectionQuery(ctx, msg);
 			break;
 		case "duplicate_document":
-			handleDuplicateDocument(ctx, msg);
+			await handleDuplicateDocument(ctx, msg);
 			break;
 		case "lock_document":
-			handleLockDocument(ctx, msg);
+			await handleLockDocument(ctx, msg);
 			break;
 		case "pin_document":
-			handlePinDocument(ctx, msg);
+			await handlePinDocument(ctx, msg);
 			break;
 		case "open_onboarding":
-			handleOpenOnboarding(ctx, msg, ws);
+			await handleOpenOnboarding(ctx, msg, ws);
 			break;
 		case "text_edit":
-			handleTextEdit(ctx, msg);
+			await handleTextEdit(ctx, msg);
 			break;
 		case "document_create":
-			handleCreateDocument(ctx, msg);
+			await handleCreateDocument(ctx, msg);
 			break;
 		case "page_add":
-			handleAddPage(ctx, msg, ws);
+			await handleAddPage(ctx, msg, ws);
 			break;
 		case "page_remove":
-			handleRemovePage(ctx, msg, ws);
+			await handleRemovePage(ctx, msg, ws);
 			break;
 		case "canvas_format_set":
-			handleSetCanvasFormat(ctx, msg);
+			await handleSetCanvasFormat(ctx, msg);
 			break;
 		case "element_add":
-			handleAddPlacedElement(ctx, msg, ws);
+			await handleAddPlacedElement(ctx, msg, ws);
 			break;
 		case "element_box_set":
-			handleSetPlacedElementBox(ctx, msg);
+			await handleSetPlacedElementBox(ctx, msg);
 			break;
 		case "element_remove":
-			handleRemovePlacedElement(ctx, msg);
+			await handleRemovePlacedElement(ctx, msg);
 			break;
 		case "state_patch":
-			handleStatePatch(ctx, msg, ws);
+			await handleStatePatch(ctx, msg, ws);
 			break;
 	}
 }
 
-function handleAnnotationCreate(
+async function handleAnnotationCreate(
 	ctx: WsHandlerContext,
 	msg: Extract<WorkspaceCommand, { type: "annotation_create" }>,
 	ws: WebSocket,
-): void {
+): Promise<void> {
 	try {
-		ctx.pending.create(msg.annotation);
+		await ctx.pending.create(msg.annotation);
 		ws.send(
 			JSON.stringify({
 				type: "annotation_create_result",
@@ -259,7 +262,10 @@ function handleAnnotationCreate(
 				ok: true,
 			}),
 		);
-		ctx.bus.emit("toast", { key: "toast_message_sent", level: "success" });
+		await ctx.bus.emit("toast", {
+			key: "toast_message_sent",
+			level: "success",
+		});
 	} catch (error) {
 		ws.send(
 			JSON.stringify({
@@ -272,22 +278,25 @@ function handleAnnotationCreate(
 	}
 }
 
-function handleAnnotationRemove(
+async function handleAnnotationRemove(
 	ctx: WsHandlerContext,
 	msg: Extract<WorkspaceCommand, { type: "annotation_remove" }>,
-): void {
-	const { matched } = ctx.pending.ack([msg.id]);
+): Promise<void> {
+	const { matched } = await ctx.pending.ack([msg.id]);
 	if (matched.length > 0)
-		ctx.bus.emit("toast", { key: "toast_message_deleted", level: "info" });
+		await ctx.bus.emit("toast", {
+			key: "toast_message_deleted",
+			level: "info",
+		});
 }
 
-function handleAnnotationEdit(
+async function handleAnnotationEdit(
 	ctx: WsHandlerContext,
 	msg: Extract<WorkspaceCommand, { type: "annotation_edit" }>,
 	ws: WebSocket,
-): void {
+): Promise<void> {
 	try {
-		ctx.pending.edit(msg.id, msg.text);
+		await ctx.pending.edit(msg.id, msg.text);
 		ws.send(
 			JSON.stringify({
 				type: "annotation_edit_result",
@@ -295,7 +304,10 @@ function handleAnnotationEdit(
 				ok: true,
 			}),
 		);
-		ctx.bus.emit("toast", { key: "toast_message_edited", level: "success" });
+		await ctx.bus.emit("toast", {
+			key: "toast_message_edited",
+			level: "success",
+		});
 	} catch (error) {
 		ws.send(
 			JSON.stringify({

@@ -100,7 +100,7 @@ export function createAppContainer(
 			? asValue(inputs.store)
 			: asFunction(() => createSQLiteStore(config.DB_PATH))
 					.singleton()
-					.disposer((s) => s.close()),
+					.disposer(async (s) => await s.close()),
 
 		documents: inputs.documents
 			? asValue(inputs.documents)

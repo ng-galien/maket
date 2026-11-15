@@ -108,8 +108,8 @@ function fixture(
 		assets,
 		bus,
 		tmp,
-		cleanup: () => {
-			store.close();
+		cleanup: async () => {
+			await store.close();
 			rmSync(tmp, { recursive: true, force: true });
 		},
 	};
@@ -154,7 +154,7 @@ describe("maket_gmail — action=connect", () => {
 		const res = await tool.handler({ action: "connect" }, NO_EXTRA);
 		expect(res.isError).toBeUndefined();
 		expect((res.content[0] as any).text).toMatch(/already connected/);
-		cleanup();
+		await cleanup();
 	});
 });
 
@@ -167,7 +167,7 @@ describe("maket_gmail — action=search", () => {
 			NO_EXTRA,
 		);
 		expect(res.isError).toBe(true);
-		cleanup();
+		await cleanup();
 	});
 
 	it("errors when query is missing", async () => {
@@ -175,7 +175,7 @@ describe("maket_gmail — action=search", () => {
 		const tool = createMaketGmailTool(deps);
 		const res = await tool.handler({ action: "search" }, NO_EXTRA);
 		expect(res.isError).toBe(true);
-		cleanup();
+		await cleanup();
 	});
 
 	it("returns 'No messages found' when the list is empty", async () => {
@@ -186,7 +186,7 @@ describe("maket_gmail — action=search", () => {
 			NO_EXTRA,
 		);
 		expect((res.content[0] as any).text).toMatch(/No messages found/);
-		cleanup();
+		await cleanup();
 	});
 
 	it("formats list results with subject, from, and date", async () => {
@@ -224,7 +224,7 @@ describe("maket_gmail — action=search", () => {
 		expect(txt).toMatch(/Hello m1/);
 		expect(txt).toMatch(/Hello m2/);
 		expect(txt).toMatch(/senderm1@example\.com/);
-		cleanup();
+		await cleanup();
 	});
 });
 
@@ -240,7 +240,7 @@ describe("maket_gmail — read scope gating", () => {
 		const txt = (res.content[0] as any).text as string;
 		expect(txt).toMatch(/draft-only mode/);
 		expect(txt).toMatch(/maket_gmail action=connect with_read=true/);
-		cleanup();
+		await cleanup();
 	});
 
 	it("read returns next: connect with_read=true when read is not granted", async () => {
@@ -250,7 +250,7 @@ describe("maket_gmail — read scope gating", () => {
 		expect(res.isError).toBe(true);
 		const txt = (res.content[0] as any).text as string;
 		expect(txt).toMatch(/maket_gmail action=connect with_read=true/);
-		cleanup();
+		await cleanup();
 	});
 });
 
@@ -260,7 +260,7 @@ describe("maket_gmail — action=read", () => {
 		const tool = createMaketGmailTool(deps);
 		const res = await tool.handler({ action: "read", id: "x" }, NO_EXTRA);
 		expect(res.isError).toBe(true);
-		cleanup();
+		await cleanup();
 	});
 
 	it("errors when id is missing", async () => {
@@ -268,7 +268,7 @@ describe("maket_gmail — action=read", () => {
 		const tool = createMaketGmailTool(deps);
 		const res = await tool.handler({ action: "read" }, NO_EXTRA);
 		expect(res.isError).toBe(true);
-		cleanup();
+		await cleanup();
 	});
 
 	it("returns from/subject/date and truncates long bodies", async () => {
@@ -306,7 +306,7 @@ describe("maket_gmail — action=read", () => {
 		expect(txt).toMatch(/from: alice@example\.com/);
 		expect(txt).toMatch(/subject: Hello/);
 		expect(txt).toMatch(/chars remaining/);
-		cleanup();
+		await cleanup();
 	});
 });
 
@@ -319,7 +319,7 @@ describe("maket_gmail — action=draft", () => {
 			NO_EXTRA,
 		);
 		expect(res.isError).toBe(true);
-		cleanup();
+		await cleanup();
 	});
 
 	it("errors when doc missing", async () => {
@@ -330,7 +330,7 @@ describe("maket_gmail — action=draft", () => {
 			NO_EXTRA,
 		);
 		expect(res.isError).toBe(true);
-		cleanup();
+		await cleanup();
 	});
 
 	it("errors when recipient is missing (no meta, no arg)", async () => {
@@ -348,8 +348,8 @@ describe("maket_gmail — action=draft", () => {
 			},
 			pages: [{ name: "P1", elements: [], html: `<p>hi</p>` }],
 		});
-		store.saveDoc(d);
-		documents.loadAll();
+		await store.saveDoc(d);
+		await documents.loadAll();
 		const tool = createMaketGmailTool({ store, documents, ...deps });
 		const res = await tool.handler(
 			{ action: "draft", doc: "bare", page: 1 },
@@ -357,15 +357,15 @@ describe("maket_gmail — action=draft", () => {
 		);
 		expect(res.isError).toBe(true);
 		expect((res.content[0] as any).text).toMatch(/Missing recipient/);
-		cleanup();
+		await cleanup();
 	});
 
 	it("creates a draft and persists the draftId on the doc", async () => {
 		const { store, documents, gmailClient, cleanup, ...deps } = fixture({
 			connected: true,
 		});
-		store.saveDoc(makeEmailDoc("mail"));
-		documents.loadAll();
+		await store.saveDoc(makeEmailDoc("mail"));
+		await documents.loadAll();
 
 		const tool = createMaketGmailTool({
 			store,
@@ -381,7 +381,7 @@ describe("maket_gmail — action=draft", () => {
 		expect((res.content[0] as any).text).toMatch(/DRAFT_123/);
 		expect(gmailClient.api.users.drafts.create).toHaveBeenCalled();
 		expect(documents.resolve("mail")?.meta.emailDraftId).toBe("DRAFT_123");
-		cleanup();
+		await cleanup();
 	});
 
 	it("persists a reviewable Gmail URL and role=body on the email doc", async () => {
@@ -406,8 +406,8 @@ describe("maket_gmail — action=draft", () => {
 			connected: true,
 			api,
 		});
-		store.saveDoc(makeEmailDoc("mail"));
-		documents.loadAll();
+		await store.saveDoc(makeEmailDoc("mail"));
+		await documents.loadAll();
 		const tool = createMaketGmailTool({
 			store,
 			documents,
@@ -425,7 +425,7 @@ describe("maket_gmail — action=draft", () => {
 			"https://mail.google.com/mail/u/0/#drafts/MSG_X",
 		);
 		expect(meta?.emailDraftRole).toBe("body");
-		cleanup();
+		await cleanup();
 	});
 
 	it("mirrors the draft URL onto attached docs with role=attachment", async () => {
@@ -448,8 +448,8 @@ describe("maket_gmail — action=draft", () => {
 		};
 		const { store, documents, gmailClient, pdfService, cleanup, ...deps } =
 			fixture({ connected: true, api });
-		store.saveDoc(makeEmailDoc("mail"));
-		store.saveDoc(
+		await store.saveDoc(makeEmailDoc("mail"));
+		await store.saveDoc(
 			createDocument({
 				name: "brochure",
 				canvas: {
@@ -462,7 +462,7 @@ describe("maket_gmail — action=draft", () => {
 				pages: [{ name: "P1", elements: [], html: `<p>att</p>` }],
 			}),
 		);
-		documents.loadAll();
+		await documents.loadAll();
 		const tool = createMaketGmailTool({
 			store,
 			documents,
@@ -484,13 +484,13 @@ describe("maket_gmail — action=draft", () => {
 			"https://mail.google.com/mail/u/0/#drafts/MSG_42",
 		);
 		expect(brochureMeta?.emailDraftRole).toBe("attachment");
-		cleanup();
+		await cleanup();
 	});
 
 	it("renders PDF attachments through pdfService and includes them in the MIME message", async () => {
 		const { store, documents, gmailClient, pdfService, cleanup, ...deps } =
 			fixture({ connected: true });
-		store.saveDoc(makeEmailDoc("mail"));
+		await store.saveDoc(makeEmailDoc("mail"));
 		const attachmentDoc = createDocument({
 			name: "brochure",
 			canvas: {
@@ -502,8 +502,8 @@ describe("maket_gmail — action=draft", () => {
 			},
 			pages: [{ name: "P1", elements: [], html: `<p>att</p>` }],
 		});
-		store.saveDoc(attachmentDoc);
-		documents.loadAll();
+		await store.saveDoc(attachmentDoc);
+		await documents.loadAll();
 
 		const tool = createMaketGmailTool({
 			store,
@@ -533,7 +533,7 @@ describe("maket_gmail — action=draft", () => {
 		).toString();
 		expect(mime).toMatch(/multipart\/mixed/);
 		expect(mime).toMatch(/filename="brochure\.pdf"/);
-		cleanup();
+		await cleanup();
 	});
 });
 
@@ -585,7 +585,7 @@ describe("maket_gmail — action=fetch_attachment", () => {
 			NO_EXTRA,
 		);
 		expect(res.isError).toBe(true);
-		cleanup();
+		await cleanup();
 	});
 
 	it("returns next: connect with_read=true when read is not granted", async () => {
@@ -599,7 +599,7 @@ describe("maket_gmail — action=fetch_attachment", () => {
 		expect((res.content[0] as any).text).toMatch(
 			/maket_gmail action=connect with_read=true/,
 		);
-		cleanup();
+		await cleanup();
 	});
 
 	it("errors when id or attachmentId is missing", async () => {
@@ -616,7 +616,7 @@ describe("maket_gmail — action=fetch_attachment", () => {
 		);
 		expect(res2.isError).toBe(true);
 		expect((res2.content[0] as any).text).toMatch(/attachmentId is required/);
-		cleanup();
+		await cleanup();
 	});
 
 	it("image branch: writes into ASSETS_DIR, registers an asset row, emits assets:changed", async () => {
@@ -648,11 +648,11 @@ describe("maket_gmail — action=fetch_attachment", () => {
 		expect(existsSync(join(config.DATA_DIR, "attachments", "pic.png"))).toBe(
 			false,
 		);
-		expect(store.loadAsset("pic.png")).toBeTruthy();
+		expect(await store.loadAsset("pic.png")).toBeTruthy();
 		expect(busSpy).toHaveBeenCalled();
 		expect((res.content[0] as any).text).toMatch(/asset library/);
 		expect((res.content[0] as any).text).toMatch(/maket_image action=view/);
-		cleanup();
+		await cleanup();
 	});
 
 	it("image branch: validation failure (wrong magic bytes) discards the file and returns an error", async () => {
@@ -681,9 +681,9 @@ describe("maket_gmail — action=fetch_attachment", () => {
 		expect(res.isError).toBe(true);
 		expect((res.content[0] as any).text).toMatch(/rejected/);
 		expect(existsSync(join(config.ASSETS_DIR, "bogus.png"))).toBe(false);
-		expect(store.loadAsset("bogus.png")).toBeNull();
+		expect(await store.loadAsset("bogus.png")).toBeNull();
 		expect(busSpy).not.toHaveBeenCalled();
-		cleanup();
+		await cleanup();
 	});
 
 	it("non-image branch: writes to <DATA_DIR>/attachments, skips the asset library", async () => {
@@ -713,10 +713,10 @@ describe("maket_gmail — action=fetch_attachment", () => {
 		const saved = join(config.DATA_DIR, "attachments", "invoice.pdf");
 		expect(existsSync(saved)).toBe(true);
 		expect(readFileSync(saved).toString()).toBe(pdfBytes.toString());
-		expect(store.loadAsset("invoice.pdf")).toBeNull();
+		expect(await store.loadAsset("invoice.pdf")).toBeNull();
 		expect(busSpy).not.toHaveBeenCalled();
 		expect(existsSync(join(config.ASSETS_DIR, "invoice.pdf"))).toBe(false);
-		cleanup();
+		await cleanup();
 	});
 
 	it("refuses to overwrite an existing non-image file unless overwrite=true", async () => {
@@ -754,7 +754,7 @@ describe("maket_gmail — action=fetch_attachment", () => {
 			NO_EXTRA,
 		);
 		expect(third.isError).toBeUndefined();
-		cleanup();
+		await cleanup();
 	});
 
 	it("refuses to overwrite an existing image asset unless overwrite=true", async () => {
@@ -781,7 +781,7 @@ describe("maket_gmail — action=fetch_attachment", () => {
 		);
 		expect(second.isError).toBe(true);
 		expect((second.content[0] as any).text).toMatch(/already exists/i);
-		cleanup();
+		await cleanup();
 	});
 
 	it("rejects attachments whose declared size exceeds the 35 MB cap", async () => {
@@ -800,7 +800,7 @@ describe("maket_gmail — action=fetch_attachment", () => {
 		);
 		expect(res.isError).toBe(true);
 		expect((res.content[0] as any).text).toMatch(/too large/);
-		cleanup();
+		await cleanup();
 	});
 
 	it("rejects when Gmail omits or malforms the `size` field", async () => {
@@ -822,7 +822,7 @@ describe("maket_gmail — action=fetch_attachment", () => {
 		);
 		expect(res.isError).toBe(true);
 		expect((res.content[0] as any).text).toMatch(/invalid attachment size/);
-		cleanup();
+		await cleanup();
 	});
 
 	it("rejects via the base64 length estimate when the payload itself is oversized", async () => {
@@ -844,7 +844,7 @@ describe("maket_gmail — action=fetch_attachment", () => {
 		);
 		expect(res.isError).toBe(true);
 		expect((res.content[0] as any).text).toMatch(/too large/);
-		cleanup();
+		await cleanup();
 	});
 
 	it("errors clearly when the attachment id is not present on the message", async () => {
@@ -857,7 +857,7 @@ describe("maket_gmail — action=fetch_attachment", () => {
 		);
 		expect(res.isError).toBe(true);
 		expect((res.content[0] as any).text).toMatch(/not found/);
-		cleanup();
+		await cleanup();
 	});
 
 	it("sanitizes filenames so non-image writes stay inside <DATA_DIR>/attachments", async () => {
@@ -881,6 +881,6 @@ describe("maket_gmail — action=fetch_attachment", () => {
 		const txt = (res.content[0] as any).text as string;
 		expect(txt).toContain(join(config.DATA_DIR, "attachments"));
 		expect(txt).not.toMatch(/\.\.\//);
-		cleanup();
+		await cleanup();
 	});
 });

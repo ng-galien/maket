@@ -24,9 +24,9 @@ afterAll(async () => {
 	await browser?.close();
 }, 30_000);
 
-function setup(charte?: Record<string, Record<string, string>>) {
+async function setup(charte?: Record<string, Record<string, string>>) {
 	const store = createSQLiteStore(":memory:");
-	store.saveDoc(
+	await store.saveDoc(
 		createDocument({
 			name: "test",
 			canvas: {
@@ -39,9 +39,9 @@ function setup(charte?: Record<string, Record<string, string>>) {
 			...(charte ? { meta: { charte: "brand" } } : {}),
 		}),
 	);
-	if (charte) store.saveCharte({ name: "brand", tokens: charte });
+	if (charte) await store.saveCharte({ name: "brand", tokens: charte });
 	const documents = createDocuments({ store });
-	documents.loadAll();
+	await documents.loadAll();
 	const pool = createBrowserPool(
 		{},
 		{
@@ -72,7 +72,10 @@ function setup(charte?: Record<string, Record<string, string>>) {
  * for Chromium to its answer. The diagram layout before it is synchronous by
  * design and is not part of the capture. */
 async function drawn(
-	{ tool, capture }: Pick<ReturnType<typeof setup>, "tool" | "capture">,
+	{
+		tool,
+		capture,
+	}: Pick<Awaited<ReturnType<typeof setup>>, "tool" | "capture">,
 	code: string,
 ): Promise<{ text: string; image: { data: string }; longest: number }> {
 	let longest = 0;
@@ -141,7 +144,7 @@ describe("maket_mermaid inline image drawn by Chromium", () => {
 	])(
 		"draws the boxes, labels and arrow %s, not a dark silhouette, without blocking the event loop",
 		async (_label, charte) => {
-			const { store, ...drawing } = setup(charte);
+			const { store, ...drawing } = await setup(charte);
 			const result = await drawn(
 				drawing,
 				"graph TD\n  A[Start here]-->B[End there]",
@@ -155,13 +158,13 @@ describe("maket_mermaid inline image drawn by Chromium", () => {
 			expect(Math.abs(Number(said?.[2]) - stats.height)).toBeLessThanOrEqual(1);
 			expect(result.text).not.toContain("downscaled");
 			expect(result.longest).toBeLessThan(200);
-			store.close();
+			await store.close();
 		},
 		30_000,
 	);
 
 	it("inlines the top part of a very tall diagram at a legible scale and says so", async () => {
-		const { store, ...drawing } = setup();
+		const { store, ...drawing } = await setup();
 		const chain = Array.from(
 			{ length: 80 },
 			(_, index) => `  N${index}-->N${index + 1}`,
@@ -176,6 +179,6 @@ describe("maket_mermaid inline image drawn by Chromium", () => {
 		expect(Math.max(stats.width, stats.height)).toBeLessThanOrEqual(1600);
 		expect(stats.dark).toBeLessThan(0.1);
 		expect(result.longest).toBeLessThan(200);
-		store.close();
+		await store.close();
 	}, 30_000);
 });

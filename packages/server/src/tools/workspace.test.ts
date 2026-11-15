@@ -11,24 +11,29 @@ import { createCollectionCursors } from "../services/collection-cursor.js";
 import { createDocuments } from "../services/documents.js";
 import { createMaketWorkspaceTool, workspacePack } from "./workspace.js";
 
-function fixture() {
+async function fixture() {
 	const store = createSQLiteStore(":memory:");
 	const bus = createBus();
 	const documents = createDocuments({ store });
 	const pending = createAnnotations({ bus, store });
-	const collectionCursors = createCollectionCursors({ bus, documents, store });
+	const collectionCursors = createCollectionCursors({
+		bus,
+		documents,
+		store,
+	});
 	return { store, bus, documents, pending, collectionCursors };
 }
 
-function seedAnnotations(
+async function seedAnnotations(
 	store: Store,
 	annotations: Annotations,
 	messages: Parameters<Annotations["create"]>[0][],
 ) {
 	for (const docName of new Set(messages.map((message) => message.docName))) {
-		if (docName && !store.loadOne(docName)) store.saveDoc(makeDoc(docName));
+		if (docName && !(await store.loadOne(docName)))
+			await store.saveDoc(makeDoc(docName));
 	}
-	for (const message of messages) annotations.create(message);
+	for (const message of messages) await annotations.create(message);
 }
 
 const NO_EXTRA = {} as any;
@@ -64,9 +69,10 @@ describe("workspacePack — registration", () => {
 
 describe("maket_workspace — action=focus", () => {
 	it("sets the active page and emits document:focused", async () => {
-		const { store, bus, documents, pending, collectionCursors } = fixture();
-		store.saveDoc(makeDoc("d", 3));
-		documents.loadAll();
+		const { store, bus, documents, pending, collectionCursors } =
+			await fixture();
+		await store.saveDoc(makeDoc("d", 3));
+		await documents.loadAll();
 		const focused = vi.fn();
 		bus.on("document:focused", focused);
 
@@ -83,11 +89,12 @@ describe("maket_workspace — action=focus", () => {
 		expect(res.isError).toBeUndefined();
 		expect(documents.resolve("d")?.activePage).toBe(1);
 		expect(focused).toHaveBeenCalledWith({ docName: "d" });
-		store.close();
+		await store.close();
 	});
 
 	it("errors when the document is missing", async () => {
-		const { store, bus, documents, pending, collectionCursors } = fixture();
+		const { store, bus, documents, pending, collectionCursors } =
+			await fixture();
 		const tool = createMaketWorkspaceTool({
 			bus,
 			documents,
@@ -99,13 +106,14 @@ describe("maket_workspace — action=focus", () => {
 			NO_EXTRA,
 		);
 		expect(res.isError).toBe(true);
-		store.close();
+		await store.close();
 	});
 
 	it("errors when the page is out of range", async () => {
-		const { store, bus, documents, pending, collectionCursors } = fixture();
-		store.saveDoc(makeDoc("d", 2));
-		documents.loadAll();
+		const { store, bus, documents, pending, collectionCursors } =
+			await fixture();
+		await store.saveDoc(makeDoc("d", 2));
+		await documents.loadAll();
 		const tool = createMaketWorkspaceTool({
 			bus,
 			documents,
@@ -117,11 +125,12 @@ describe("maket_workspace — action=focus", () => {
 			NO_EXTRA,
 		);
 		expect(res.isError).toBe(true);
-		store.close();
+		await store.close();
 	});
 
 	it("rejects non-integer page numbers at schema level", async () => {
-		const { store, bus, documents, pending, collectionCursors } = fixture();
+		const { store, bus, documents, pending, collectionCursors } =
+			await fixture();
 		const tool = createMaketWorkspaceTool({
 			bus,
 			documents,
@@ -131,11 +140,12 @@ describe("maket_workspace — action=focus", () => {
 		await expect(
 			tool.handler({ action: "focus", doc: "d", page: 1.5 }, NO_EXTRA),
 		).rejects.toThrow();
-		store.close();
+		await store.close();
 	});
 
 	it("errors when required args are missing", async () => {
-		const { store, bus, documents, pending, collectionCursors } = fixture();
+		const { store, bus, documents, pending, collectionCursors } =
+			await fixture();
 		const tool = createMaketWorkspaceTool({
 			bus,
 			documents,
@@ -144,17 +154,18 @@ describe("maket_workspace — action=focus", () => {
 		});
 		const res = await tool.handler({ action: "focus" }, NO_EXTRA);
 		expect(res.isError).toBe(true);
-		store.close();
+		await store.close();
 	});
 });
 
 describe("maket_workspace — action=state", () => {
 	it("describes format, pages, charte", async () => {
-		const { store, bus, documents, pending, collectionCursors } = fixture();
+		const { store, bus, documents, pending, collectionCursors } =
+			await fixture();
 		const d = makeDoc("d", 2);
 		d.meta.charte = "brand";
-		store.saveDoc(d);
-		documents.loadAll();
+		await store.saveDoc(d);
+		await documents.loadAll();
 
 		const tool = createMaketWorkspaceTool({
 			bus,
@@ -168,11 +179,12 @@ describe("maket_workspace — action=state", () => {
 		expect(txt).toMatch(/Document: "d"/);
 		expect(txt).toMatch(/Charte: brand/);
 		expect(txt).toMatch(/Pages \(2\)/);
-		store.close();
+		await store.close();
 	});
 
 	it("errors when the document is missing", async () => {
-		const { store, bus, documents, pending, collectionCursors } = fixture();
+		const { store, bus, documents, pending, collectionCursors } =
+			await fixture();
 		const tool = createMaketWorkspaceTool({
 			bus,
 			documents,
@@ -181,15 +193,16 @@ describe("maket_workspace — action=state", () => {
 		});
 		const res = await tool.handler({ action: "state", doc: "ghost" }, NO_EXTRA);
 		expect(res.isError).toBe(true);
-		store.close();
+		await store.close();
 	});
 });
 
 describe("maket_workspace — action=lock", () => {
 	it("toggles meta.locked and persists", async () => {
-		const { store, bus, documents, pending, collectionCursors } = fixture();
-		store.saveDoc(makeDoc("doc"));
-		documents.loadAll();
+		const { store, bus, documents, pending, collectionCursors } =
+			await fixture();
+		await store.saveDoc(makeDoc("doc"));
+		await documents.loadAll();
 		const metaUpdated = vi.fn();
 		bus.on("meta:updated", metaUpdated);
 
@@ -205,7 +218,7 @@ describe("maket_workspace — action=lock", () => {
 		);
 		expect(lockRes.isError).toBeUndefined();
 		expect(documents.resolve("doc")?.meta.locked).toBe(true);
-		expect(store.loadOne("doc")?.meta.locked).toBe(true);
+		expect((await store.loadOne("doc"))?.meta.locked).toBe(true);
 		expect(metaUpdated).toHaveBeenCalledWith({ docName: "doc" });
 
 		const unlockRes = await tool.handler(
@@ -214,13 +227,14 @@ describe("maket_workspace — action=lock", () => {
 		);
 		expect(unlockRes.isError).toBeUndefined();
 		expect(documents.resolve("doc")?.meta.locked).toBe(false);
-		store.close();
+		await store.close();
 	});
 
 	it("toggles when locked is omitted", async () => {
-		const { store, bus, documents, pending, collectionCursors } = fixture();
-		store.saveDoc(makeDoc("doc"));
-		documents.loadAll();
+		const { store, bus, documents, pending, collectionCursors } =
+			await fixture();
+		await store.saveDoc(makeDoc("doc"));
+		await documents.loadAll();
 		const tool = createMaketWorkspaceTool({
 			bus,
 			documents,
@@ -232,11 +246,12 @@ describe("maket_workspace — action=lock", () => {
 		expect(documents.resolve("doc")?.meta.locked).toBe(true);
 		await tool.handler({ action: "lock", doc: "doc" }, NO_EXTRA);
 		expect(documents.resolve("doc")?.meta.locked).toBe(false);
-		store.close();
+		await store.close();
 	});
 
 	it("errors when the document is missing", async () => {
-		const { store, bus, documents, pending, collectionCursors } = fixture();
+		const { store, bus, documents, pending, collectionCursors } =
+			await fixture();
 		const tool = createMaketWorkspaceTool({
 			bus,
 			documents,
@@ -248,14 +263,15 @@ describe("maket_workspace — action=lock", () => {
 			NO_EXTRA,
 		);
 		expect(res.isError).toBe(true);
-		store.close();
+		await store.close();
 	});
 });
 
 describe("maket_workspace — action=list_messages", () => {
 	it("returns only the exact document's annotations when a scope is supplied", async () => {
-		const { store, bus, documents, pending, collectionCursors } = fixture();
-		seedAnnotations(store, pending, [
+		const { store, bus, documents, pending, collectionCursors } =
+			await fixture();
+		await seedAnnotations(store, pending, [
 			{
 				id: "mine",
 				docName: "alpha",
@@ -295,12 +311,13 @@ describe("maket_workspace — action=list_messages", () => {
 				}),
 			],
 		});
-		expect(pending.all()).toHaveLength(3);
-		store.close();
+		expect(await pending.all()).toHaveLength(3);
+		await store.close();
 	});
 	it("shows the agent the current text of an edited note with its edit flag and time", async () => {
-		const { store, bus, documents, pending, collectionCursors } = fixture();
-		seedAnnotations(store, pending, [
+		const { store, bus, documents, pending, collectionCursors } =
+			await fixture();
+		await seedAnnotations(store, pending, [
 			{
 				id: "edited",
 				docName: "alpha",
@@ -310,7 +327,7 @@ describe("maket_workspace — action=list_messages", () => {
 				ts: 10,
 			},
 		]);
-		pending.edit("edited", "Current wording");
+		await pending.edit("edited", "Current wording");
 		const tool = createMaketWorkspaceTool({
 			bus,
 			documents,
@@ -335,10 +352,11 @@ describe("maket_workspace — action=list_messages", () => {
 				},
 			],
 		});
-		store.close();
+		await store.close();
 	});
 	it("returns the empty sentinel when nothing is queued", async () => {
-		const { store, bus, documents, pending, collectionCursors } = fixture();
+		const { store, bus, documents, pending, collectionCursors } =
+			await fixture();
 		const tool = createMaketWorkspaceTool({
 			bus,
 			documents,
@@ -348,12 +366,13 @@ describe("maket_workspace — action=list_messages", () => {
 		const res = await tool.handler({ action: "list_messages" }, NO_EXTRA);
 		expect((res.content[0] as any).text).toMatch(/No pending messages/);
 		expect(res.structuredContent).toEqual({ messages: [] });
-		store.close();
+		await store.close();
 	});
 
 	it("does not require a document scope", async () => {
-		const { store, bus, documents, pending, collectionCursors } = fixture();
-		seedAnnotations(store, pending, [
+		const { store, bus, documents, pending, collectionCursors } =
+			await fixture();
+		await seedAnnotations(store, pending, [
 			{ id: "d1", docName: "alpha", text: "fix this" },
 		]);
 		const tool = createMaketWorkspaceTool({
@@ -365,12 +384,13 @@ describe("maket_workspace — action=list_messages", () => {
 		const res = await tool.handler({ action: "list_messages" }, NO_EXTRA);
 		expect(res.isError).toBeUndefined();
 		expect((res.content[0] as any).text).toMatch(/alpha/);
-		store.close();
+		await store.close();
 	});
 
 	it("returns every pending message across both buckets in one call", async () => {
-		const { store, bus, documents, pending, collectionCursors } = fixture();
-		seedAnnotations(store, pending, [
+		const { store, bus, documents, pending, collectionCursors } =
+			await fixture();
+		await seedAnnotations(store, pending, [
 			{ id: "w1", type: "classify-images", text: "new uploads" },
 			{ id: "d1", docName: "alpha", text: "fix this" },
 			{ id: "d2", docName: "beta", type: "delete" },
@@ -386,14 +406,15 @@ describe("maket_workspace — action=list_messages", () => {
 		expect(out).toMatch(/w1/);
 		expect(out).toMatch(/d1/);
 		expect(out).toMatch(/d2/);
-		store.close();
+		await store.close();
 	});
 });
 
 describe("maket_workspace — action=ack_messages", () => {
 	it("removes doc-scoped pending and emits messages:acked", async () => {
-		const { store, bus, documents, pending, collectionCursors } = fixture();
-		seedAnnotations(store, pending, [
+		const { store, bus, documents, pending, collectionCursors } =
+			await fixture();
+		await seedAnnotations(store, pending, [
 			{ id: "m1", docName: "d", text: "hi" },
 			{ id: "m2", docName: "d", text: "ho" },
 		]);
@@ -413,13 +434,14 @@ describe("maket_workspace — action=ack_messages", () => {
 		);
 		expect(res.isError).toBeUndefined();
 		expect(listener).toHaveBeenCalledWith({ ids: ["m1"] });
-		expect(pending.forDoc("d").map((m) => m.id)).toEqual(["m2"]);
-		store.close();
+		expect((await pending.forDoc("d")).map((m) => m.id)).toEqual(["m2"]);
+		await store.close();
 	});
 
 	it("acks across workspace and doc buckets in one call", async () => {
-		const { store, bus, documents, pending, collectionCursors } = fixture();
-		seedAnnotations(store, pending, [
+		const { store, bus, documents, pending, collectionCursors } =
+			await fixture();
+		await seedAnnotations(store, pending, [
 			{ id: "d1", docName: "d", text: "doc msg" },
 			{ id: "w1", type: "classify-images" },
 		]);
@@ -437,16 +459,17 @@ describe("maket_workspace — action=ack_messages", () => {
 			NO_EXTRA,
 		);
 		expect(res.isError).toBeUndefined();
-		expect(pending.forDoc("d")).toEqual([]);
-		expect(pending.forWorkspace()).toEqual([]);
+		expect(await pending.forDoc("d")).toEqual([]);
+		expect(await pending.forWorkspace()).toEqual([]);
 		expect(listener).toHaveBeenCalledWith({
 			ids: expect.arrayContaining(["d1", "w1"]),
 		});
-		store.close();
+		await store.close();
 	});
 
 	it("errors when ids is missing", async () => {
-		const { store, bus, documents, pending, collectionCursors } = fixture();
+		const { store, bus, documents, pending, collectionCursors } =
+			await fixture();
 		const tool = createMaketWorkspaceTool({
 			bus,
 			documents,
@@ -455,12 +478,15 @@ describe("maket_workspace — action=ack_messages", () => {
 		});
 		const res = await tool.handler({ action: "ack_messages" }, NO_EXTRA);
 		expect(res.isError).toBe(true);
-		store.close();
+		await store.close();
 	});
 
 	it("reports no-match when every id is unknown", async () => {
-		const { store, bus, documents, pending, collectionCursors } = fixture();
-		seedAnnotations(store, pending, [{ id: "m1", docName: "d", text: "hi" }]);
+		const { store, bus, documents, pending, collectionCursors } =
+			await fixture();
+		await seedAnnotations(store, pending, [
+			{ id: "m1", docName: "d", text: "hi" },
+		]);
 
 		const listener = vi.fn();
 		bus.on("messages:acked", listener);
@@ -477,14 +503,15 @@ describe("maket_workspace — action=ack_messages", () => {
 		);
 		expect(res.isError).toBe(true);
 		expect((res.content[0] as any).text).toMatch(/No matches/);
-		expect(pending.forDoc("d").length).toBe(1);
+		expect((await pending.forDoc("d")).length).toBe(1);
 		expect(listener).not.toHaveBeenCalled();
-		store.close();
+		await store.close();
 	});
 
 	it("reports partial match with unknown ids flagged", async () => {
-		const { store, bus, documents, pending, collectionCursors } = fixture();
-		seedAnnotations(store, pending, [
+		const { store, bus, documents, pending, collectionCursors } =
+			await fixture();
+		await seedAnnotations(store, pending, [
 			{ id: "m1", docName: "d", text: "hi" },
 			{ id: "m2", docName: "d", text: "ho" },
 		]);
@@ -506,7 +533,7 @@ describe("maket_workspace — action=ack_messages", () => {
 		expect(out).toMatch(/Acknowledged 1 of 2/);
 		expect(out).toMatch(/unknown id\(s\) ignored: ghost/);
 		expect(listener).toHaveBeenCalledWith({ ids: ["m1"] });
-		expect(pending.forDoc("d").length).toBe(1);
-		store.close();
+		expect((await pending.forDoc("d")).length).toBe(1);
+		await store.close();
 	});
 });

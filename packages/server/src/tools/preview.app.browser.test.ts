@@ -133,7 +133,7 @@ async function maketHost() {
 		}),
 	});
 	const documents = container.resolve<Documents>("documents");
-	documents.loadAll();
+	await documents.loadAll();
 	container.register({
 		toolRegistry: asValue(
 			new Map([
@@ -363,7 +363,7 @@ describe("the Maket reader in a minimal MCP Apps host", () => {
 			})),
 		});
 		host.documents.all().set(doc.name, doc);
-		host.documents.persist(doc.name);
+		await host.documents.persist(doc.name);
 		const { tab, view } = await openReader(host, {
 			action: "show",
 			doc: doc.name,
@@ -422,7 +422,7 @@ describe("the Maket reader in a minimal MCP Apps host", () => {
 		} finally {
 			await tab.close();
 			await host.client.close();
-			host.store.close();
+			await host.store.close();
 		}
 	}, 60_000);
 
@@ -450,7 +450,7 @@ describe("the Maket reader in a minimal MCP Apps host", () => {
 			],
 		});
 		host.documents.all().set(atlas.name, atlas);
-		host.documents.persist(atlas.name);
+		await host.documents.persist(atlas.name);
 		const drawn = await host.mermaid.handler(
 			{ doc: "Atlas", page: 2, code: "graph TD\n  A[Start]-->B[End]" },
 			{} as never,
@@ -569,7 +569,7 @@ describe("the Maket reader in a minimal MCP Apps host", () => {
 		} finally {
 			await tab.close();
 			await host.client.close();
-			host.store.close();
+			await host.store.close();
 		}
 	}, 120_000);
 
@@ -587,7 +587,7 @@ describe("the Maket reader in a minimal MCP Apps host", () => {
 			],
 		});
 		host.documents.all().set(scroll.name, scroll);
-		host.documents.persist(scroll.name);
+		await host.documents.persist(scroll.name);
 		const { tab, view } = await openReader(host, {
 			action: "show",
 			doc: "Scroll",
@@ -635,7 +635,7 @@ describe("the Maket reader in a minimal MCP Apps host", () => {
 		} finally {
 			await tab.close();
 			await host.client.close();
-			host.store.close();
+			await host.store.close();
 		}
 	}, 90_000);
 
@@ -660,8 +660,8 @@ describe("the Maket reader in a minimal MCP Apps host", () => {
 				},
 			],
 		});
-		host.store.saveDoc(survey);
-		host.store.initializeDocumentState(
+		await host.store.saveDoc(survey);
+		await host.store.initializeDocumentState(
 			survey.id,
 			{
 				type: "object",
@@ -670,9 +670,10 @@ describe("the Maket reader in a minimal MCP Apps host", () => {
 			},
 			{ title: "Draft", done: false },
 		);
-		host.documents.loadAll();
-		const current = () => host.store.loadCurrentDocumentState(survey.id);
-		expect(current()?.revision).toBe(1);
+		await host.documents.loadAll();
+		const current = async () =>
+			await host.store.loadCurrentDocumentState(survey.id);
+		expect((await current())?.revision).toBe(1);
 
 		const { tab, view } = await openReader(host, {
 			action: "show",
@@ -690,11 +691,11 @@ describe("the Maket reader in a minimal MCP Apps host", () => {
 			);
 			await clickIn(tab, view, '[data-id="done"]');
 			await until(
-				async () => current(),
+				async () => await current(),
 				(state) => state?.revision === 2,
 				"revision 2",
 			);
-			expect(current()?.data).toEqual({ title: "Draft", done: true });
+			expect((await current())?.data).toEqual({ title: "Draft", done: true });
 
 			const field = 'input[data-maket-bind][data-maket-type="string"]';
 			await until(
@@ -710,11 +711,11 @@ describe("the Maket reader in a minimal MCP Apps host", () => {
 			await tab.keyboard.type("Signed");
 			await tab.keyboard.press("Enter");
 			await until(
-				async () => current(),
+				async () => await current(),
 				(state) => state?.revision === 3,
 				"revision 3",
 			);
-			expect(current()?.data).toEqual({ title: "Signed", done: true });
+			expect((await current())?.data).toEqual({ title: "Signed", done: true });
 			await until(
 				() =>
 					view.evaluate(
@@ -729,7 +730,7 @@ describe("the Maket reader in a minimal MCP Apps host", () => {
 				path: "/title",
 				value: "Elsewhere",
 			});
-			expect(current()?.revision).toBe(4);
+			expect((await current())?.revision).toBe(4);
 			await clickIn(tab, view, '[data-id="done"]');
 			await until(
 				() =>
@@ -749,12 +750,12 @@ describe("the Maket reader in a minimal MCP Apps host", () => {
 				(text) => text === "Elsewhere",
 				"page reloaded with the current values",
 			);
-			expect(current()?.revision).toBe(4);
+			expect((await current())?.revision).toBe(4);
 
 			const locked = host.documents.resolve("Survey");
 			if (!locked) throw new Error("Survey missing.");
 			locked.meta = { ...locked.meta, locked: true };
-			host.documents.persist("Survey");
+			await host.documents.persist("Survey");
 			await clickIn(tab, view, '[data-id="done"]');
 			await until(
 				() =>
@@ -766,8 +767,11 @@ describe("the Maket reader in a minimal MCP Apps host", () => {
 				(text) => text.includes("locked"),
 				"locked notice",
 			);
-			expect(current()?.revision).toBe(4);
-			expect(current()?.data).toEqual({ title: "Elsewhere", done: true });
+			expect((await current())?.revision).toBe(4);
+			expect((await current())?.data).toEqual({
+				title: "Elsewhere",
+				done: true,
+			});
 			const writes = (await hostState(tab)).answers.filter(
 				(call) => call.action === "write",
 			);
@@ -775,7 +779,7 @@ describe("the Maket reader in a minimal MCP Apps host", () => {
 		} finally {
 			await tab.close();
 			await host.client.close();
-			host.store.close();
+			await host.store.close();
 		}
 	}, 120_000);
 });

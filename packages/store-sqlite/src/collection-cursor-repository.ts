@@ -3,10 +3,11 @@ import type {
 	CollectionCursorRecord,
 	CollectionCursorRepository,
 } from "@maket/store";
+import type { Synchronous } from "./synchronous.js";
 
 export function createCollectionCursorRepository(
 	db: DatabaseSync,
-): CollectionCursorRepository {
+): Synchronous<CollectionCursorRepository> {
 	const loadAll = db.prepare(`
 		SELECT
 			document_id AS documentId,

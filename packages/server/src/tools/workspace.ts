@@ -11,7 +11,7 @@
  * meta:updated, toast), `pending` (queue read + ack).
  */
 
-import type { Page } from "@maket/store";
+import type { Document, Page } from "@maket/store";
 import { asFunction } from "awilix";
 import { z } from "zod";
 import type { ToolHandler } from "../core/container.js";
@@ -99,17 +99,17 @@ export function createMaketWorkspaceTool(deps: WorkspaceDeps): ToolHandler {
 			const args = MaketWorkspaceSchema.parse(rawArgs);
 			switch (args.action) {
 				case "focus":
-					return runFocus(args, documents, bus);
+					return await runFocus(args, documents, bus);
 				case "state":
-					return runState(args, documents, pending, collectionCursors);
+					return await runState(args, documents, pending, collectionCursors);
 				case "lock":
-					return runLock(args, documents, bus);
+					return await runLock(args, documents, bus);
 				case "fit_view":
-					return runFitView(bus);
+					return await runFitView(bus);
 				case "list_messages":
-					return runListMessages(args, pending);
+					return await runListMessages(args, pending);
 				case "ack_messages":
-					return runAckMessages(args, pending);
+					return await runAckMessages(args, pending);
 			}
 		},
 	};
@@ -119,10 +119,10 @@ type Args = z.infer<typeof MaketWorkspaceSchema>;
 
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
 // MCP tool action `runFocus`: edge adapter over services/store/bus, not domain ownership.
-function runFocus(args: Args, documents: Documents, bus: Bus) {
+async function runFocus(args: Args, documents: Documents, bus: Bus) {
 	if (!args.doc) return text("doc is required for action=focus", true);
 	if (args.page == null) return text("page is required for action=focus", true);
-	const d = documents.resolveOrLoad(args.doc);
+	const d = await documents.resolveOrLoad(args.doc);
 	if (!d) return text(`Document "${args.doc}" not found`, true);
 	const pageIdx = args.page - 1;
 	if (pageIdx < 0 || pageIdx >= d.pages.length)
@@ -135,31 +135,42 @@ function runFocus(args: Args, documents: Documents, bus: Bus) {
 	const charteInfo = charteName
 		? `\nCharte: "${charteName}" — use maket_charte view to apply brand styles`
 		: "\n⚠ No charte associated — use maket_doc meta to set one";
-	bus.emit("document:focused", { docName: d.name });
+	await bus.emit("document:focused", { docName: d.name });
 	return text(
 		`Focused "${d.name}" page ${args.page}/${d.pages.length}: "${p.name || "Untitled"}" [${d.category || "general"}] (${dc.format} ${dc.orientation} ${dc.w}x${dc.h}mm, ${pageElementCount(p)} elements)${charteInfo}`,
 	);
 }
 
-function runState(
+async function pageStateLines(
+	d: Document,
+	collectionCursors: CollectionCursors,
+): Promise<string[]> {
+	const pageLines: string[] = [];
+	for (const [i, p] of d.pages.entries()) {
+		const count = p.html?.match(/data-id="[^"]+"/g)?.length ?? 0;
+		const view = p.collection?.name
+			? await collectionCursors.describe(d.name, i)
+			: null;
+		const binding = view ? `  ⛁ ${cursorLine(view)}` : "";
+		pageLines.push(
+			`  ${i + 1}. ${p.name || `Page ${i + 1}`} (${count} el.)${binding}`,
+		);
+	}
+	return pageLines;
+}
+
+async function runState(
 	args: Args,
 	documents: Documents,
 	pending: Annotations,
 	collectionCursors: CollectionCursors,
 ) {
 	if (!args.doc) return text("doc is required for action=state", true);
-	const d = documents.resolveOrLoad(args.doc);
+	const d = await documents.resolveOrLoad(args.doc);
 	if (!d) return text(`Document "${args.doc}" not found`, true);
-	const pendingCount = pending.forDoc(d.name).length;
+	const pendingCount = (await pending.forDoc(d.name)).length;
 	const displayed = d._displayed === true;
-	const pageLines = d.pages.map((p, i) => {
-		const count = p.html?.match(/data-id="[^"]+"/g)?.length ?? 0;
-		const view = p.collection?.name
-			? collectionCursors.describe(d.name, i)
-			: null;
-		const binding = view ? `  ⛁ ${cursorLine(view)}` : "";
-		return `  ${i + 1}. ${p.name || `Page ${i + 1}`} (${count} el.)${binding}`;
-	});
+	const pageLines = await pageStateLines(d, collectionCursors);
 	const lines = [
 		`Document: "${d.name}" [${d.category}]  ${d.canvas.format} ${d.canvas.orientation} ${d.canvas.w}×${d.canvas.h}mm`,
 		displayed
@@ -183,16 +194,16 @@ function cursorLine(view: CollectionCursorView): string {
 	return `${view.cursor.collection} · ${view.cursor.mode} · ${row}`;
 }
 
-function runLock(args: Args, documents: Documents, bus: Bus) {
+async function runLock(args: Args, documents: Documents, bus: Bus) {
 	if (!args.doc) return text("doc is required for action=lock", true);
-	const d = documents.resolveOrLoad(args.doc);
+	const d = await documents.resolveOrLoad(args.doc);
 	if (!d) return text(`Document "${args.doc}" not found`, true);
 	if (!d.meta) d.meta = {};
 	const next = args.locked ?? !(d.meta.locked === true);
 	d.meta.locked = next;
-	documents.persist(d.name);
-	bus.emit("meta:updated", { docName: d.name });
-	bus.emit("toast", {
+	await documents.persist(d.name);
+	await bus.emit("meta:updated", { docName: d.name });
+	await bus.emit("toast", {
 		key: next ? "toast_document_locked" : "toast_document_unlocked",
 		params: { doc: d.name },
 		level: "info",
@@ -204,13 +215,13 @@ function runLock(args: Args, documents: Documents, bus: Bus) {
 	);
 }
 
-function runFitView(bus: Bus) {
-	bus.emit("workspace:fit-view", {});
+async function runFitView(bus: Bus) {
+	await bus.emit("workspace:fit-view", {});
 	return text("Workspace fit-to-view triggered.");
 }
 
-function runListMessages(args: Args, pending: Annotations) {
-	const list = args.doc ? pending.forDoc(args.doc) : pending.all();
+async function runListMessages(args: Args, pending: Annotations) {
+	const list = args.doc ? await pending.forDoc(args.doc) : await pending.all();
 	return json(list, {
 		key: "messages",
 		indent: 2,
@@ -218,10 +229,10 @@ function runListMessages(args: Args, pending: Annotations) {
 	});
 }
 
-function runAckMessages(args: Args, pending: Annotations) {
+async function runAckMessages(args: Args, pending: Annotations) {
 	if (!args.ids?.length)
 		return text("ids is required for action=ack_messages", true);
-	const { matched, unknown } = pending.ack(args.ids);
+	const { matched, unknown } = await pending.ack(args.ids);
 	if (matched.length === 0) {
 		return text(
 			`No matches: ${args.ids.length} id(s) did not correspond to any pending message. Use maket_workspace list_messages to see current ids.`,

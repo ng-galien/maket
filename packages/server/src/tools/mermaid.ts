@@ -250,7 +250,7 @@ interface MermaidToolDeps {
 // MCP Mermaid insertion is an adapter workflow over rendering, HTML parsing, document persistence, and bus notification.
 async function handleMaketMermaidTool(rawArgs: unknown, deps: MermaidToolDeps) {
 	const args = MermaidSchema.parse(rawArgs);
-	const doc = deps.documents.resolveOrLoad(args.doc);
+	const doc = await deps.documents.resolveOrLoad(args.doc);
 	if (!doc) return text(`Document "${args.doc}" not found`, true);
 	const locked = lockGuard(doc);
 	if (locked) return locked;
@@ -268,16 +268,16 @@ async function handleMaketMermaidTool(rawArgs: unknown, deps: MermaidToolDeps) {
 	if (!page.html) page.html = "";
 
 	const spec = createMermaidDiagramSpec(args.code, renderingInput(args));
-	const rendered = await renderMermaid(spec, deps.documents.charte(doc));
+	const rendered = await renderMermaid(spec, await deps.documents.charte(doc));
 	if (typeof rendered !== "string") return rendered;
 	const result = insertMermaidSvg(page.html, args, rendered, spec);
 	page.html = stripActiveHtml(result.html);
 	try {
-		deps.documents.persist(doc.name);
+		await deps.documents.persist(doc.name);
 	} catch (error) {
 		return text(error instanceof Error ? error.message : String(error), true);
 	}
-	deps.bus.emit("element:updated", { docName: doc.name, id: "html" });
+	await deps.bus.emit("element:updated", { docName: doc.name, id: "html" });
 	return diagramAnswer(
 		[
 			`Mermaid diagram injected as "${result.dataId}"`,
@@ -323,7 +323,7 @@ async function diagramAnswer(
 
 /** The diagram drawn by Chromium on the render surface of its page, with
  * the document charte, at up to twice the page scale. */
-function drawnDiagram(
+async function drawnDiagram(
 	browserPool: Pick<BrowserPool, "get">,
 	target: { document: Document; pageIndex: number; dataId: string },
 	documents: Documents,
@@ -336,7 +336,7 @@ function drawnDiagram(
 			html: buildRenderSurfaceHtml({
 				canvas: document.canvas,
 				pageHtmls: [document.pages[target.pageIndex]?.html ?? ""],
-				charteCss: documents.charteCss(document),
+				charteCss: await documents.charteCss(document),
 				surface: { kind: "snapshot" },
 			}),
 		},
@@ -346,7 +346,7 @@ function drawnDiagram(
 
 async function renderMermaid(
 	spec: ReturnType<typeof createMermaidDiagramSpec>,
-	charte: ReturnType<Documents["charte"]>,
+	charte: Awaited<ReturnType<Documents["charte"]>>,
 ) {
 	try {
 		return renderMermaidDiagram(spec, charte);

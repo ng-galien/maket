@@ -36,12 +36,12 @@ type SentPages = Map<string, Map<string, string | undefined>>;
 
 // State broadcasts deliberately assemble one wire snapshot from domain-owned services.
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
-function broadcastDoc(
+async function broadcastDoc(
 	deps: BroadcastDeps,
 	docName: string,
 	addToWorkspace = false,
 	focus = false,
-): void {
+): Promise<void> {
 	const {
 		collections,
 		collectionCursors,
@@ -52,17 +52,17 @@ function broadcastDoc(
 	} = deps;
 	const doc = documents.resolve(docName);
 	if (!doc) return;
-	const rendered = documentRenderer.render(doc);
+	const rendered = await documentRenderer.render(doc);
 	rememberSentPages(deps.sentPages, docName, rendered.pages);
 	wsRegistry.broadcast({
 		type: "state",
 		doc: documents.lightView(rendered, doc.activePage),
-		documentState: documentRenderer.stateView(doc),
-		docList: documents.list(),
-		collections: collections.loadAll(),
-		collectionCursors: collectionCursors.snapshot(),
-		annotations: pending.all(),
-		charteCss: documents.charteCss(doc),
+		documentState: await documentRenderer.stateView(doc),
+		docList: await documents.list(),
+		collections: await collections.loadAll(),
+		collectionCursors: await collectionCursors.snapshot(),
+		annotations: await pending.all(),
+		charteCss: await documents.charteCss(doc),
 		addToWorkspace,
 		focus,
 	});
@@ -70,11 +70,11 @@ function broadcastDoc(
 
 // Rename broadcasts use the same authoritative snapshot plus the old identity.
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
-function broadcastRenamedDoc(
+async function broadcastRenamedDoc(
 	deps: BroadcastDeps,
 	oldName: string,
 	docName: string,
-): void {
+): Promise<void> {
 	const {
 		collections,
 		collectionCursors,
@@ -89,32 +89,38 @@ function broadcastRenamedDoc(
 	wsRegistry.broadcast({
 		type: "doc_renamed",
 		oldName,
-		doc: documents.lightView(documentRenderer.render(doc), doc.activePage),
-		documentState: documentRenderer.stateView(doc),
-		docList: documents.list(),
-		collections: collections.loadAll(),
-		structuredWorkspaces: structuredWorkspaces.listViews(),
-		collectionCursors: collectionCursors.snapshot(),
-		annotations: pending.all(),
-		charteCss: documents.charteCss(doc),
+		doc: documents.lightView(
+			await documentRenderer.render(doc),
+			doc.activePage,
+		),
+		documentState: await documentRenderer.stateView(doc),
+		docList: await documents.list(),
+		collections: await collections.loadAll(),
+		structuredWorkspaces: await structuredWorkspaces.listViews(),
+		collectionCursors: await collectionCursors.snapshot(),
+		annotations: await pending.all(),
+		charteCss: await documents.charteCss(doc),
 	});
 }
 
 /** The pages of a state document a change touched, or the whole document
  * when its rendered page list changed shape. */
-function broadcastStatePages(
+async function broadcastStatePages(
 	deps: BroadcastDeps,
 	docName: string,
 	paths: string[],
-): void {
+): Promise<void> {
 	const { documents, documentRenderer, wsRegistry } = deps;
 	const doc = documents.resolve(docName);
 	if (doc?.dataModel !== "state") return;
-	const documentState = documentRenderer.stateView(doc);
+	const documentState = await documentRenderer.stateView(doc);
 	if (!documentState) return;
-	const { restructured, ...update } = documentRenderer.statePages(doc, paths);
+	const { restructured, ...update } = await documentRenderer.statePages(
+		doc,
+		paths,
+	);
 	if (restructured) {
-		broadcastDoc(deps, docName);
+		await broadcastDoc(deps, docName);
 		return;
 	}
 	wsRegistry.broadcast({
@@ -123,7 +129,7 @@ function broadcastStatePages(
 		documentState,
 		...update,
 		pages: unsentPages(deps.sentPages, docName, update),
-		docList: documents.list(),
+		docList: await documents.list(),
 	});
 }
 
@@ -162,39 +168,47 @@ export function registerServerEvents(deps: ServerEventDeps): void {
 	] as const;
 
 	for (const event of loadEvents) {
-		bus.on(event, ({ docName }) => broadcastDoc(broadcasters, docName, true));
+		bus.on(
+			event,
+			async ({ docName }) => await broadcastDoc(broadcasters, docName, true),
+		);
 	}
 	for (const event of mutationEvents) {
-		bus.on(event, ({ docName }) => broadcastDoc(broadcasters, docName));
+		bus.on(
+			event,
+			async ({ docName }) => await broadcastDoc(broadcasters, docName),
+		);
 	}
-	bus.on("meta:updated", ({ docName }) => {
-		mermaidDiagrams.refreshDocument(docName);
-		broadcastDoc(broadcasters, docName);
+	bus.on("meta:updated", async ({ docName }) => {
+		await mermaidDiagrams.refreshDocument(docName);
+		await broadcastDoc(broadcasters, docName);
 	});
-	bus.on("document:pinned", ({ docName, pinnedAt }) => {
+	bus.on("document:pinned", async ({ docName, pinnedAt }) => {
 		wsRegistry.broadcast({ type: "doc_pinned", name: docName, pinnedAt });
 		if (documents.resolve(docName)?.meta.structuredWorkspace?.role === "item")
 			wsRegistry.broadcast({
 				type: "structured_workspaces_changed",
-				workspaces: structuredWorkspaces.listViews(),
+				workspaces: await structuredWorkspaces.listViews(),
 			});
 	});
-	bus.on("document:renamed", ({ oldName, docName }) =>
-		broadcastRenamedDoc(broadcasters, oldName, docName),
+	bus.on(
+		"document:renamed",
+		async ({ oldName, docName }) =>
+			await broadcastRenamedDoc(broadcasters, oldName, docName),
 	);
-	bus.on("document-state:changed", ({ docName, paths, attached }) => {
+	bus.on("document-state:changed", async ({ docName, paths, attached }) => {
 		if (attached) {
-			broadcastDoc(broadcasters, docName);
+			await broadcastDoc(broadcasters, docName);
 			return;
 		}
-		broadcastStatePages(broadcasters, docName, paths);
+		await broadcastStatePages(broadcasters, docName, paths);
 	});
 	bus.on(
 		"structured-workspace:window-changed",
-		({ workspaceId, collectionId }) => {
+		async ({ workspaceId, collectionId }) => {
 			wsRegistry.broadcast({
 				type: "structured_collection_window",
-				window: itemWindows.current(workspaceId, collectionId),
+				window: await itemWindows.current(workspaceId, collectionId),
 			});
 			const index = [...documents.all().values()].find((document) => {
 				const owner = document.meta.structuredWorkspace;
@@ -204,51 +218,54 @@ export function registerServerEvents(deps: ServerEventDeps): void {
 					owner.collectionId === collectionId
 				);
 			});
-			if (index) broadcastStatePages(broadcasters, index.name, [""]);
+			if (index) await broadcastStatePages(broadcasters, index.name, [""]);
 		},
 	);
-	bus.on("document:flowed", ({ docName }) =>
-		broadcastDoc(broadcasters, docName),
+	bus.on(
+		"document:flowed",
+		async ({ docName }) => await broadcastDoc(broadcasters, docName),
 	);
-	bus.on("document:focused", ({ docName }) =>
-		broadcastDoc(broadcasters, docName, true, true),
+	bus.on(
+		"document:focused",
+		async ({ docName }) =>
+			await broadcastDoc(broadcasters, docName, true, true),
 	);
 
 	bus.on("workspace:fit-view", () =>
 		wsRegistry.broadcast({ type: "fit_view" }),
 	);
-	bus.on("charte:updated", ({ name, css }) => {
-		const refreshed = mermaidDiagrams.refreshCharte(name);
+	bus.on("charte:updated", async ({ name, css }) => {
+		const refreshed = await mermaidDiagrams.refreshCharte(name);
 		for (const docName of refreshed.docNames) {
-			bus.emit("element:updated", { docName, id: "html" });
+			await bus.emit("element:updated", { docName, id: "html" });
 		}
 		wsRegistry.broadcast({ type: "charte_updated", name, css });
 		for (const doc of documents.all().values()) {
 			if (doc.meta.charte === name && hasStateRenderSlot(doc)) {
-				broadcastDoc(broadcasters, doc.name);
+				await broadcastDoc(broadcasters, doc.name);
 			}
 		}
 	});
-	bus.on("charte:removed", ({ name }) => {
-		const refreshed = mermaidDiagrams.refreshCharte(name);
+	bus.on("charte:removed", async ({ name }) => {
+		const refreshed = await mermaidDiagrams.refreshCharte(name);
 		for (const docName of refreshed.docNames) {
-			bus.emit("element:updated", { docName, id: "html" });
+			await bus.emit("element:updated", { docName, id: "html" });
 		}
 		wsRegistry.broadcast({ type: "charte_removed", name });
 	});
 
-	const broadcastCollections = () => {
+	const broadcastCollections = async () => {
 		wsRegistry.broadcast({
 			type: "collections_changed",
-			collections: collections.loadAll(),
+			collections: await collections.loadAll(),
 		});
 	};
 	bus.on("collection:saved", broadcastCollections);
 	bus.on("collection:deleted", broadcastCollections);
-	bus.on("structured-workspace:changed", () => {
+	bus.on("structured-workspace:changed", async () => {
 		wsRegistry.broadcast({
 			type: "structured_workspaces_changed",
-			workspaces: structuredWorkspaces.listViews(),
+			workspaces: await structuredWorkspaces.listViews(),
 		});
 	});
 	bus.on("document-state:retention-changed", ({ docName, pruned }) => {
@@ -260,10 +277,10 @@ export function registerServerEvents(deps: ServerEventDeps): void {
 			duration: 3000,
 		});
 	});
-	bus.on("collection-cursor:changed", () => {
+	bus.on("collection-cursor:changed", async () => {
 		wsRegistry.broadcast({
 			type: "collection_cursors",
-			cursors: collectionCursors.snapshot(),
+			cursors: await collectionCursors.snapshot(),
 		});
 	});
 
@@ -276,21 +293,21 @@ export function registerServerEvents(deps: ServerEventDeps): void {
 			duration: duration ?? 3000,
 		});
 	});
-	bus.on("document:deleted", ({ docName }) => {
+	bus.on("document:deleted", async ({ docName }) => {
 		broadcasters.sentPages.delete(docName);
 		wsRegistry.broadcast({ type: "doc_removed", name: docName });
 		wsRegistry.broadcast({
 			type: "annotations_changed",
-			annotations: pending.all(),
+			annotations: await pending.all(),
 		});
 	});
 	bus.on("messages:acked", ({ ids }) =>
 		wsRegistry.broadcast({ type: "ack_messages", ids }),
 	);
-	bus.on("annotations:changed", () => {
+	bus.on("annotations:changed", async () => {
 		wsRegistry.broadcast({
 			type: "annotations_changed",
-			annotations: pending.all(),
+			annotations: await pending.all(),
 		});
 	});
 	bus.on("assets:changed", ({ categoryUpdates }) =>

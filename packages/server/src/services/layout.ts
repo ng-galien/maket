@@ -141,6 +141,7 @@ async function runHeadlessLayoutCheck(ctx: {
 	const timeout = new Promise<never>((_, reject) => {
 		timer = setTimeout(() => {
 			expired = true;
+			// biome-ignore lint/complexity/noVoid: closePage catches the close failure
 			void closePage();
 			reject(new Error(`Headless layout timed out after ${timeoutMs}ms`));
 		}, timeoutMs);
@@ -157,7 +158,7 @@ async function runHeadlessLayoutCheck(ctx: {
 					throw new Error("Headless layout timed out");
 				}
 				const { w, h, bg } = doc.canvas;
-				const charteCss = documents.charteCss(doc);
+				const charteCss = await documents.charteCss(doc);
 				const html = pageHtml.replaceAll(
 					"/assets/",
 					`${getAssetBaseUrl()}/assets/`,
@@ -213,6 +214,7 @@ body { margin: 0; padding: 0; width: ${w}mm; height: ${doc.canvas.format === "AU
 		return { ok: false, error: errorMessage(error) };
 	} finally {
 		if (timer) clearTimeout(timer);
+		// biome-ignore lint/complexity/noVoid: closePage catches the close failure
 		if (expired || !succeeded) void closePage();
 		else await closePage();
 	}
@@ -271,7 +273,7 @@ export function createLayoutService(
 
 	return {
 		async measure(doc, pageHtml, _pageIdx) {
-			bus.emit("document:saved", { docName: doc.name });
+			await bus.emit("document:saved", { docName: doc.name });
 			return runMeasure(doc, pageHtml);
 		},
 		async check(doc, pageHtml, _pageIdx) {

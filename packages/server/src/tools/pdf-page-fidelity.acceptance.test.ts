@@ -186,12 +186,12 @@ describe("maket_pdf — page fidelity", () => {
 
 	afterAll(async () => {
 		await browserPool.dispose();
-		store.close();
+		await store.close();
 		rmSync(tmp, { recursive: true, force: true });
 	}, 30_000);
 
-	function saveDoc(name: string, pages: Array<[string, string]>) {
-		store.saveDoc(
+	async function saveDoc(name: string, pages: Array<[string, string]>) {
+		await store.saveDoc(
 			createDocument({
 				name,
 				canvas: { ...CANVAS },
@@ -202,7 +202,7 @@ describe("maket_pdf — page fidelity", () => {
 				})),
 			}),
 		);
-		documents.loadAll();
+		await documents.loadAll();
 	}
 
 	async function exportPdf(name: string) {
@@ -251,7 +251,7 @@ describe("maket_pdf — page fidelity", () => {
 			["Phones", PHONES],
 			["Closing", CLOSING],
 		];
-		saveDoc("fidelity-ac1", pages);
+		await saveDoc("fidelity-ac1", pages);
 
 		const { result, report, pages: printed } = await exportPdf("fidelity-ac1");
 
@@ -265,7 +265,7 @@ describe("maket_pdf — page fidelity", () => {
 	}, 60_000);
 
 	it("EXP-010 AC2 a page with phone frames side by side is exported with its frames and their styled content", async () => {
-		saveDoc("fidelity-ac2", [
+		await saveDoc("fidelity-ac2", [
 			["Cover", COVER],
 			["Phones", PHONES],
 		]);
@@ -287,7 +287,7 @@ describe("maket_pdf — page fidelity", () => {
 	}, 60_000);
 
 	it("EXP-010 AC3 the export reports a page whose PDF rendering differs from its preview, with its number and name", async () => {
-		saveDoc("fidelity-ac3", [
+		await saveDoc("fidelity-ac3", [
 			["Cover", COVER],
 			["Shell selector", SHELL_SELECTOR],
 			["Closing", CLOSING],

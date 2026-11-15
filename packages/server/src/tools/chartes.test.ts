@@ -16,8 +16,8 @@ function fixture() {
 		store,
 		bus,
 		assets,
-		cleanup: () => {
-			store.close();
+		cleanup: async () => {
+			await store.close();
 			rmSync(tmp, { recursive: true, force: true });
 		},
 	};
@@ -40,12 +40,12 @@ describe("maket_charte — action=list", () => {
 		const tool = createMaketCharteTool({ store, bus, assets });
 		const res = await tool.handler({ action: "list" }, NO_EXTRA);
 		expect((res.content[0] as any).text).toMatch(/No chartes/);
-		cleanup();
+		await cleanup();
 	});
 
 	it("summarizes stored chartes with a color preview", async () => {
 		const { store, bus, assets, cleanup } = fixture();
-		store.saveCharte({
+		await store.saveCharte({
 			name: "brand",
 			description: "Primary",
 			tokens: { color: { primary: "#ff0", bg: "#fff" } },
@@ -55,7 +55,7 @@ describe("maket_charte — action=list", () => {
 		const text = (res.content[0] as any).text as string;
 		expect(text).toMatch(/brand/);
 		expect(text).toMatch(/primary:#ff0/);
-		cleanup();
+		await cleanup();
 	});
 });
 
@@ -65,7 +65,7 @@ describe("maket_charte — action=view", () => {
 		const tool = createMaketCharteTool({ store, bus, assets });
 		const res = await tool.handler({ action: "view" }, NO_EXTRA);
 		expect(res.isError).toBe(true);
-		cleanup();
+		await cleanup();
 	});
 
 	it("errors when the charte does not exist", async () => {
@@ -73,12 +73,12 @@ describe("maket_charte — action=view", () => {
 		const tool = createMaketCharteTool({ store, bus, assets });
 		const res = await tool.handler({ action: "view", name: "ghost" }, NO_EXTRA);
 		expect(res.isError).toBe(true);
-		cleanup();
+		await cleanup();
 	});
 
 	it("emits all sections (tokens, voice, rules) + context_token", async () => {
 		const { store, bus, assets, cleanup } = fixture();
-		store.saveCharte({
+		await store.saveCharte({
 			name: "full",
 			tokens: { color: { primary: "#123" }, spacing: { md: "8px" } },
 			voice: { personality: ["crisp"], do: ["be clear"] },
@@ -92,7 +92,7 @@ describe("maket_charte — action=view", () => {
 		expect(text).toMatch(/VOICE/);
 		expect(text).toMatch(/RULES/);
 		expect(text).toMatch(/context_token: [a-f0-9]+/);
-		cleanup();
+		await cleanup();
 	});
 });
 
@@ -112,13 +112,15 @@ describe("maket_charte — action=set", () => {
 			NO_EXTRA,
 		);
 		expect(res.isError).toBeUndefined();
-		expect(store.loadCharte("primary")?.tokens.color?.brand).toBe("#112233");
+		expect((await store.loadCharte("primary"))?.tokens.color?.brand).toBe(
+			"#112233",
+		);
 		expect(listener).toHaveBeenCalledWith(
 			expect.objectContaining({ name: "primary" }),
 		);
 		const css = listener.mock.calls[0]?.[0] as any;
 		expect(css.css).toMatch(/--charte-color-brand: #112233/);
-		cleanup();
+		await cleanup();
 	});
 
 	it("errors when name is missing", async () => {
@@ -126,14 +128,14 @@ describe("maket_charte — action=set", () => {
 		const tool = createMaketCharteTool({ store, bus, assets });
 		const res = await tool.handler({ action: "set" }, NO_EXTRA);
 		expect(res.isError).toBe(true);
-		cleanup();
+		await cleanup();
 	});
 });
 
 describe("maket_charte — action=delete", () => {
 	it("deletes an existing charte and emits charte:removed", async () => {
 		const { store, bus, assets, cleanup } = fixture();
-		store.saveCharte({ name: "gone", tokens: {} });
+		await store.saveCharte({ name: "gone", tokens: {} });
 		const listener = vi.fn();
 		bus.on("charte:removed", listener);
 
@@ -143,9 +145,9 @@ describe("maket_charte — action=delete", () => {
 			NO_EXTRA,
 		);
 		expect(res.isError).toBeUndefined();
-		expect(store.loadCharte("gone")).toBeNull();
+		expect(await store.loadCharte("gone")).toBeNull();
 		expect(listener).toHaveBeenCalledWith({ name: "gone" });
-		cleanup();
+		await cleanup();
 	});
 
 	it("errors when the charte does not exist", async () => {
@@ -156,6 +158,6 @@ describe("maket_charte — action=delete", () => {
 			NO_EXTRA,
 		);
 		expect(res.isError).toBe(true);
-		cleanup();
+		await cleanup();
 	});
 });

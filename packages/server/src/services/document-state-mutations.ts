@@ -20,7 +20,7 @@ export interface DocumentStateMutations {
 		docName: string,
 		schema: DocumentStateSchema,
 		data: DocumentStateData,
-	): DocumentStateView;
+	): Promise<DocumentStateView>;
 	update(
 		docName: string,
 		expectedRevision: number,
@@ -41,16 +41,16 @@ export interface DocumentStateMutations {
 		expectedRevision: number,
 		schema: DocumentStateSchema,
 		data?: DocumentStateData,
-	): DocumentStateRevision;
+	): Promise<DocumentStateRevision>;
 	restore(
 		docName: string,
 		revision: number,
 		expectedRevision: number,
-	): DocumentStateRevision;
+	): Promise<DocumentStateRevision>;
 	setRetention(
 		docName: string,
 		retention: number | null,
-	): DocumentStateRetentionChange;
+	): Promise<DocumentStateRetentionChange>;
 }
 
 export interface DocumentStateMutationsDeps {
@@ -77,56 +77,64 @@ export function createDocumentStateMutations(
 	deps: DocumentStateMutationsDeps,
 ): DocumentStateMutations {
 	return {
-		initialize(docName, schema, data) {
-			assertSchemaMutationAllowed(deps, docName);
-			return deps.documentStates.initialize(docName, schema, data);
+		async initialize(docName, schema, data) {
+			await assertSchemaMutationAllowed(deps, docName);
+			return await deps.documentStates.initialize(docName, schema, data);
 		},
 		async update(docName, expectedRevision, data) {
-			assertDataMutationAllowed(deps, docName, data);
-			const item = deps.structuredWorkspaces.itemOfDocument(docName);
+			await assertDataMutationAllowed(deps, docName, data);
+			const item = await deps.structuredWorkspaces.itemOfDocument(docName);
 			if (item)
 				return writeItem(deps, { docName, item, expectedRevision }, () => data);
-			return deps.documentStates.update(docName, expectedRevision, data);
+			return await deps.documentStates.update(docName, expectedRevision, data);
 		},
 		async patch(docName, expectedRevision, operations) {
-			assertPatchedDataAllowed(deps, docName, operations);
-			const item = deps.structuredWorkspaces.itemOfDocument(docName);
+			await assertPatchedDataAllowed(deps, docName, operations);
+			const item = await deps.structuredWorkspaces.itemOfDocument(docName);
 			if (item)
 				return writeItem(deps, { docName, item, expectedRevision }, (data) =>
 					patchedData(data, operations),
 				);
-			return deps.documentStates.patch(docName, expectedRevision, operations);
+			return await deps.documentStates.patch(
+				docName,
+				expectedRevision,
+				operations,
+			);
 		},
 		async patchTerminal(docName, expectedRevision, operation) {
-			assertPatchedDataAllowed(deps, docName, [operation]);
-			const item = deps.structuredWorkspaces.itemOfDocument(docName);
+			await assertPatchedDataAllowed(deps, docName, [operation]);
+			const item = await deps.structuredWorkspaces.itemOfDocument(docName);
 			if (item) {
-				deps.documentStates.checkTerminal(docName, operation);
+				await deps.documentStates.checkTerminal(docName, operation);
 				return writeItem(deps, { docName, item, expectedRevision }, (data) =>
 					patchedData(data, [operation]),
 				);
 			}
-			return deps.documentStates.patchTerminal(
+			return await deps.documentStates.patchTerminal(
 				docName,
 				expectedRevision,
 				operation,
 			);
 		},
-		changeSchema(docName, expectedRevision, schema, data) {
-			assertSchemaMutationAllowed(deps, docName);
-			return deps.documentStates.changeSchema(
+		async changeSchema(docName, expectedRevision, schema, data) {
+			await assertSchemaMutationAllowed(deps, docName);
+			return await deps.documentStates.changeSchema(
 				docName,
 				expectedRevision,
 				schema,
 				data,
 			);
 		},
-		restore(docName, revision, expectedRevision) {
-			assertSchemaMutationAllowed(deps, docName);
-			return deps.documentStates.restore(docName, revision, expectedRevision);
+		async restore(docName, revision, expectedRevision) {
+			await assertSchemaMutationAllowed(deps, docName);
+			return await deps.documentStates.restore(
+				docName,
+				revision,
+				expectedRevision,
+			);
 		},
-		setRetention(docName, retention) {
-			return deps.documentStates.setRetention(docName, retention);
+		async setRetention(docName, retention) {
+			return await deps.documentStates.setRetention(docName, retention);
 		},
 	};
 }
@@ -145,7 +153,7 @@ async function writeItem(
 	next: (data: DocumentStateData) => DocumentStateData,
 ): Promise<DocumentStateRevision> {
 	const { docName, item, expectedRevision } = target;
-	const current = deps.structuredWorkspaces.getItem(
+	const current = await deps.structuredWorkspaces.getItem(
 		item.workspaceId,
 		item.itemId,
 	);
@@ -155,7 +163,7 @@ async function writeItem(
 			"msg_state_invalid",
 		);
 	const data = next(current.data);
-	const schema = deps.documentStates.current(docName)?.schema;
+	const schema = (await deps.documentStates.current(docName))?.schema;
 	if (schema) {
 		const issues = validateDocumentState(schema, data);
 		if (issues.length > 0)
@@ -168,7 +176,7 @@ async function writeItem(
 		expectedRevision,
 		data,
 	);
-	const mirrored = deps.documentStates.current(docName);
+	const mirrored = await deps.documentStates.current(docName);
 	if (!mirrored)
 		throw new MessageError(
 			`Document "${docName}" has no state.`,
@@ -191,13 +199,13 @@ function patchedData(
 	return patched;
 }
 
-function assertPatchedDataAllowed(
+async function assertPatchedDataAllowed(
 	deps: DocumentStateMutationsDeps,
 	docName: string,
 	operations: JsonPatchOperation[],
-): void {
-	assertNotDerivedCollection(deps, docName);
-	const state = deps.documentStates.get(docName);
+): Promise<void> {
+	await assertNotDerivedCollection(deps, docName);
+	const state = await deps.documentStates.get(docName);
 	if (!state) return;
 	const data = applyJsonPatch(state.current.data, operations);
 	if (!isStateData(data)) {
@@ -206,15 +214,15 @@ function assertPatchedDataAllowed(
 			"msg_state_not_object",
 		);
 	}
-	assertDataMutationAllowed(deps, docName, data);
+	await assertDataMutationAllowed(deps, docName, data);
 }
 
-function assertDataMutationAllowed(
+async function assertDataMutationAllowed(
 	deps: DocumentStateMutationsDeps,
 	docName: string,
 	data: DocumentStateData,
-): void {
-	const document = deps.documents.resolveOrLoad(docName);
+): Promise<void> {
+	const document = await deps.documents.resolveOrLoad(docName);
 	const owner = document?.meta.structuredWorkspace;
 	if (!document || !owner) return;
 	if (owner.role === "collection") throwDerivedCollection(document.name);
@@ -224,7 +232,7 @@ function assertDataMutationAllowed(
 			"msg_state_invalid",
 		);
 	}
-	const workspace = deps.store.loadStructuredWorkspace(owner.workspaceId);
+	const workspace = await deps.store.loadStructuredWorkspace(owner.workspaceId);
 	if (workspace?.dataSource?.kind === "http")
 		throw itemSourceError(
 			"read_only",
@@ -232,7 +240,7 @@ function assertDataMutationAllowed(
 		);
 	const item =
 		workspace?.id === owner.workspaceId
-			? deps.store.loadStructuredWorkspaceItem(workspace.id, owner.itemId)
+			? await deps.store.loadStructuredWorkspaceItem(workspace.id, owner.itemId)
 			: null;
 	if (!workspace || item?.documentId !== document.id) {
 		throw new MessageError(
@@ -249,11 +257,11 @@ function assertDataMutationAllowed(
 	}
 }
 
-function assertNotDerivedCollection(
+async function assertNotDerivedCollection(
 	deps: DocumentStateMutationsDeps,
 	docName: string,
-): void {
-	const document = deps.documents.resolveOrLoad(docName);
+): Promise<void> {
+	const document = await deps.documents.resolveOrLoad(docName);
 	if (document?.meta.structuredWorkspace?.role !== "collection") return;
 	throwDerivedCollection(document.name);
 }
@@ -266,11 +274,11 @@ function throwDerivedCollection(documentName: string): never {
 	);
 }
 
-function assertSchemaMutationAllowed(
+async function assertSchemaMutationAllowed(
 	deps: DocumentStateMutationsDeps,
 	docName: string,
-): void {
-	const document = deps.documents.resolveOrLoad(docName);
+): Promise<void> {
+	const document = await deps.documents.resolveOrLoad(docName);
 	if (!document?.meta.structuredWorkspace) return;
 	throw new MessageError(
 		`The schema of "${document.name}" belongs to its Structured Workspace. Change it through maket_structured_workspace.`,

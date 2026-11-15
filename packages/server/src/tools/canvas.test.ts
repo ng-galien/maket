@@ -14,7 +14,7 @@ function compositionFor(
 	return createPageComposition({
 		assets: { exists: () => true },
 		bus,
-		documentRenderer: { render: (doc) => doc },
+		documentRenderer: { render: async (doc) => doc },
 		documents,
 		store,
 	});
@@ -54,8 +54,8 @@ describe("canvasPack — registration", () => {
 describe("maket_canvas (setup)", () => {
 	it("updates canvas format/orientation and emits canvas:changed", async () => {
 		const { store, bus, documents } = fixture();
-		store.saveDoc(makeDoc("d"));
-		documents.loadAll();
+		await store.saveDoc(makeDoc("d"));
+		await documents.loadAll();
 
 		const listener = vi.fn();
 		bus.on("canvas:changed", listener);
@@ -74,7 +74,7 @@ describe("maket_canvas (setup)", () => {
 		expect(d?.canvas.orientation).toBe("landscape");
 		expect(d?.canvas.w).toBe(420);
 		expect(d?.canvas.h).toBe(297);
-		const persisted = store.loadOne("d");
+		const persisted = await store.loadOne("d");
 		expect(persisted?.canvas).toMatchObject({
 			format: "A3",
 			orientation: "landscape",
@@ -82,7 +82,7 @@ describe("maket_canvas (setup)", () => {
 			h: 297,
 		});
 		expect(listener).toHaveBeenCalledWith({ docName: "d" });
-		store.close();
+		await store.close();
 	});
 
 	it("restores memory and storage without emitting when persistence fails", async () => {
@@ -91,8 +91,8 @@ describe("maket_canvas (setup)", () => {
 		const page = doc.pages[0];
 		if (!page) throw new Error("Fixture page missing.");
 		page.html = '<p data-id="title">{{ state.title }}</p>';
-		store.saveDoc(doc);
-		store.initializeDocumentState(
+		await store.saveDoc(doc);
+		await store.initializeDocumentState(
 			doc.id,
 			{
 				type: "object",
@@ -101,7 +101,7 @@ describe("maket_canvas (setup)", () => {
 			},
 			{ title: "Safe" },
 		);
-		documents.loadAll();
+		await documents.loadAll();
 		const cached = documents.resolve(doc.name);
 		if (!cached?.pages[0]) throw new Error("Fixture page missing.");
 		cached.pages[0].html = '<p data-id="bad">{{ page.number }}</p>';
@@ -125,14 +125,14 @@ describe("maket_canvas (setup)", () => {
 			w: 210,
 			h: 297,
 		});
-		expect(store.loadOne(doc.name)?.canvas).toMatchObject({
+		expect((await store.loadOne(doc.name))?.canvas).toMatchObject({
 			format: "A4",
 			orientation: "portrait",
 			w: 210,
 			h: 297,
 		});
 		expect(listener).not.toHaveBeenCalled();
-		store.close();
+		await store.close();
 	});
 
 	it("errors when document missing", async () => {
@@ -143,6 +143,6 @@ describe("maket_canvas (setup)", () => {
 		});
 		const res = await tool.handler({ doc: "ghost", format: "A4" }, NO_EXTRA);
 		expect(res.isError).toBe(true);
-		store.close();
+		await store.close();
 	});
 });

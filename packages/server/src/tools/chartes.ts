@@ -104,13 +104,13 @@ export function createMaketCharteTool(deps: ChartesDeps): ToolHandler {
 			const args = MaketCharteSchema.parse(rawArgs);
 			switch (args.action) {
 				case "list":
-					return runList(store);
+					return await runList(store);
 				case "view":
-					return runView(args, store, assets);
+					return await runView(args, store, assets);
 				case "set":
-					return runSet(args, store, bus);
+					return await runSet(args, store, bus);
 				case "delete":
-					return runDelete(args, store, bus);
+					return await runDelete(args, store, bus);
 			}
 		},
 	};
@@ -118,8 +118,8 @@ export function createMaketCharteTool(deps: ChartesDeps): ToolHandler {
 
 type Args = z.infer<typeof MaketCharteSchema>;
 
-function runList(store: Store) {
-	const chartes = store.loadAllChartes();
+async function runList(store: Store) {
+	const chartes = await store.loadAllChartes();
 	if (!chartes.length)
 		return text(
 			"No chartes. Use maket_charte set to define a brand style guide.",
@@ -137,9 +137,9 @@ function runList(store: Store) {
 
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
 // MCP tool action `runView`: edge adapter over services/store/bus, not domain ownership.
-function runView(args: Args, store: Store, assets: AssetsService) {
+async function runView(args: Args, store: Store, assets: AssetsService) {
 	if (!args.name) return text("name is required for action=view", true);
-	const charte = store.loadCharte(args.name);
+	const charte = await store.loadCharte(args.name);
 	if (!charte) return text(`Charte not found: "${args.name}"`, true);
 
 	const lines: string[] = [
@@ -197,7 +197,7 @@ function runView(args: Args, store: Store, assets: AssetsService) {
 
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
 // MCP tool action `runSet`: edge adapter over services/store/bus, not domain ownership.
-function runSet(args: Args, store: Store, bus: Bus) {
+async function runSet(args: Args, store: Store, bus: Bus) {
 	if (!args.name) return text("name is required for action=set", true);
 	const charte: Charte = {
 		name: args.name,
@@ -208,7 +208,7 @@ function runSet(args: Args, store: Store, bus: Bus) {
 	if (args.rules) {
 		charte.rules = args.rules as unknown as typeof charte.rules;
 	}
-	store.saveCharte(charte);
+	await store.saveCharte(charte);
 
 	const tokenGroups = Object.keys(args.tokens || {});
 	const tokenCount = tokenGroups.reduce(
@@ -225,18 +225,18 @@ function runSet(args: Args, store: Store, bus: Bus) {
 	if (args.voice) parts.push("voice");
 	if (args.rules) parts.push("rules");
 
-	bus.emit("charte:updated", {
+	await bus.emit("charte:updated", {
 		name: args.name,
 		css: composeCharteCss(charte),
 	});
 	return text(`Charte "${args.name}" saved — ${parts.join(", ")}`);
 }
 
-function runDelete(args: Args, store: Store, bus: Bus) {
+async function runDelete(args: Args, store: Store, bus: Bus) {
 	if (!args.name) return text("name is required for action=delete", true);
-	const deleted = store.deleteCharte(args.name);
+	const deleted = await store.deleteCharte(args.name);
 	if (!deleted) return text(`Charte not found: "${args.name}"`, true);
-	bus.emit("charte:removed", { name: args.name });
+	await bus.emit("charte:removed", { name: args.name });
 	return text(`Charte "${args.name}" deleted`);
 }
 

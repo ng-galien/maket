@@ -7,22 +7,22 @@ export interface MermaidDiagramRefresh {
 }
 
 export interface MermaidDiagrams {
-	refreshCharte(name: string): MermaidDiagramRefresh;
-	refreshDocument(docName: string): MermaidDiagramRefresh;
+	refreshCharte(name: string): Promise<MermaidDiagramRefresh>;
+	refreshDocument(docName: string): Promise<MermaidDiagramRefresh>;
 }
 
 export interface MermaidDiagramsDeps {
 	documents: Documents;
 }
 
-function refreshDocument(
+async function refreshDocument(
 	documents: Documents,
 	docName: string,
-): MermaidDiagramRefresh {
+): Promise<MermaidDiagramRefresh> {
 	const doc = documents.resolve(docName);
 	if (!doc) return { docNames: [], errors: [] };
 	const errors: MermaidDiagramRefresh["errors"] = [];
-	const resolvedCharte = documents.charte(doc);
+	const resolvedCharte = await documents.charte(doc);
 	let changed = false;
 	for (const [pageIndex, page] of doc.pages.entries()) {
 		const result = refreshMermaidHtml(page.html ?? "", resolvedCharte);
@@ -36,7 +36,7 @@ function refreshDocument(
 	}
 	if (!changed) return { docNames: [], errors };
 	try {
-		documents.persist(doc.name);
+		await documents.persist(doc.name);
 		return { docNames: [doc.name], errors };
 	} catch (error) {
 		errors.push({
@@ -50,15 +50,15 @@ function refreshDocument(
 
 // Charte-driven rerendering intentionally coordinates document lookup, HTML rendering, and atomic persistence.
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
-function refreshCharteDocuments(
+async function refreshCharteDocuments(
 	documents: Documents,
 	name: string,
-): MermaidDiagramRefresh {
+): Promise<MermaidDiagramRefresh> {
 	const docNames: string[] = [];
 	const errors: MermaidDiagramRefresh["errors"] = [];
 	for (const doc of documents.all().values()) {
 		if (doc.meta.charte !== name) continue;
-		const result = refreshDocument(documents, doc.name);
+		const result = await refreshDocument(documents, doc.name);
 		docNames.push(...result.docNames);
 		errors.push(...result.errors);
 	}
@@ -69,7 +69,9 @@ export function createMermaidDiagrams({
 	documents,
 }: MermaidDiagramsDeps): MermaidDiagrams {
 	return {
-		refreshCharte: (name) => refreshCharteDocuments(documents, name),
-		refreshDocument: (docName) => refreshDocument(documents, docName),
+		refreshCharte: async (name) =>
+			await refreshCharteDocuments(documents, name),
+		refreshDocument: async (docName) =>
+			await refreshDocument(documents, docName),
 	};
 }

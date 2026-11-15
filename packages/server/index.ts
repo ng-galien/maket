@@ -63,5 +63,7 @@ const stop = async (signal: NodeJS.Signals) => {
 		process.exit(1);
 	}
 };
+// biome-ignore lint/complexity/noVoid: stop catches its errors and exits
 process.once("SIGINT", () => void stop("SIGINT"));
+// biome-ignore lint/complexity/noVoid: stop catches its errors and exits
 process.once("SIGTERM", () => void stop("SIGTERM"));

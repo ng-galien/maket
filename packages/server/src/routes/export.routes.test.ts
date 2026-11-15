@@ -155,7 +155,7 @@ describe("export routes — .maket bundle", () => {
 
 	afterEach(async () => {
 		await close();
-		store.close();
+		await store.close();
 		rmSync(testDir, { recursive: true, force: true });
 	});
 
@@ -191,12 +191,12 @@ describe("export routes — .maket bundle", () => {
 	}
 
 	it("GET /api/export-maket?name=... streams a v2 ZIP bundle that re-imports", async () => {
-		store.saveDoc(makeDoc("poster"));
-		store.saveCharte({
+		await store.saveDoc(makeDoc("poster"));
+		await store.saveCharte({
 			name: "brand",
 			tokens: { color: { primary: "#abc" } },
 		});
-		documents.loadAll();
+		await documents.loadAll();
 
 		const res = await fetch(`${baseUrl}/api/export-maket?name=poster`);
 		expect(res.status).toBe(200);
@@ -228,9 +228,9 @@ describe("export routes — .maket bundle", () => {
 		const page = doc.pages[0];
 		if (!page) throw new Error("Expected fixture page");
 		page.html = "<h1>{{ state.title }}</h1>";
-		store.saveDoc(doc);
-		documents.loadAll();
-		documentStates.initialize(
+		await store.saveDoc(doc);
+		await documents.loadAll();
+		await documentStates.initialize(
 			"living-checklist",
 			{
 				type: "object",
@@ -239,7 +239,7 @@ describe("export routes — .maket bundle", () => {
 			},
 			{ title: "Draft" },
 		);
-		documentStates.update("living-checklist", 1, { title: "Current" });
+		await documentStates.update("living-checklist", 1, { title: "Current" });
 
 		const exportRes = await fetch(
 			`${baseUrl}/api/export-maket?name=living-checklist`,
@@ -257,15 +257,17 @@ describe("export routes — .maket bundle", () => {
 				statesImported: 1,
 			}),
 		);
-		const imported = documents.resolveOrLoad("living-checklist (imported)");
+		const imported = await documents.resolveOrLoad(
+			"living-checklist (imported)",
+		);
 		expect(imported?.dataModel).toBe("state");
-		const state = documentStates.get("living-checklist (imported)");
+		const state = await documentStates.get("living-checklist (imported)");
 		expect(state?.current).toEqual(
 			expect.objectContaining({ revision: 1, data: { title: "Current" } }),
 		);
-		expect(documentStates.history("living-checklist (imported)")).toHaveLength(
-			1,
-		);
+		expect(
+			await documentStates.history("living-checklist (imported)"),
+		).toHaveLength(1);
 	});
 
 	it("exports a Structured Workspace item document rendered, without state, as a detached portable document that can be deleted after import", async () => {
@@ -286,9 +288,9 @@ describe("export routes — .maket bundle", () => {
 			templateDocumentId: "template-1",
 			templatePageId: "template-page-1",
 		};
-		store.saveDoc(doc);
-		documents.loadAll();
-		documentStates.initialize(
+		await store.saveDoc(doc);
+		await documents.loadAll();
+		await documentStates.initialize(
 			doc.name,
 			{
 				type: "object",
@@ -316,7 +318,7 @@ describe("export routes — .maket bundle", () => {
 		});
 		expect(importResponse.status).toBe(200);
 		const importedName = "workspace-item (imported)";
-		const imported = documents.resolveOrLoad(importedName);
+		const imported = await documents.resolveOrLoad(importedName);
 		expect(imported).toMatchObject({
 			name: importedName,
 			dataModel: "static",
@@ -324,7 +326,7 @@ describe("export routes — .maket bundle", () => {
 		expect(imported?.meta.structuredWorkspace).toBeUndefined();
 		expect(imported?.pages[0]?.provenance).toBeUndefined();
 		expect(imported?.pages[0]?.html).toContain("Portable");
-		expect(documentStates.get(importedName)).toBeNull();
+		expect(await documentStates.get(importedName)).toBeNull();
 
 		const tool = createMaketDocTool({
 			documents,
@@ -340,8 +342,8 @@ describe("export routes — .maket bundle", () => {
 			NO_EXTRA,
 		);
 		expect(deleted.isError).toBeUndefined();
-		expect(documents.resolveOrLoad(importedName)).toBeNull();
-		expect(store.loadOne(importedName)).toBeNull();
+		expect(await documents.resolveOrLoad(importedName)).toBeNull();
+		expect(await store.loadOne(importedName)).toBeNull();
 	});
 
 	it("round-trips a populated Structured Workspace collection projection through HTTP and MCP", async () => {
@@ -364,11 +366,11 @@ describe("export routes — .maket bundle", () => {
 			compactTemplate,
 			collectionTemplate,
 		]) {
-			store.saveDoc(document);
+			await store.saveDoc(document);
 		}
-		documents.loadAll();
+		await documents.loadAll();
 
-		structuredWorkspaces.create({
+		await structuredWorkspaces.create({
 			name: "Delivery",
 			dataSchema: {
 				$defs: {
@@ -411,7 +413,7 @@ describe("export routes — .maket bundle", () => {
 			documentName: "Ship the release",
 			data: { id: "task-1", kind: "task", title: "Ship the release" },
 		});
-		expect(documents.resolveOrLoad("Ship the release")).toBeNull();
+		expect(await documents.resolveOrLoad("Ship the release")).toBeNull();
 		const collectionName = "Delivery — Backlog";
 
 		const httpResponse = await fetch(
@@ -461,8 +463,8 @@ describe("export routes — .maket bundle", () => {
 		const { exportedAt: _mcpExportedAt, ...mcpPortableContent } = mcpBundle;
 		expect(mcpPortableContent).toEqual(httpPortableContent);
 
-		const collectionDocument = documents.resolveOrLoad(collectionName);
-		const sourceWorkspace = structuredWorkspaces.get("Delivery");
+		const collectionDocument = await documents.resolveOrLoad(collectionName);
+		const sourceWorkspace = await structuredWorkspaces.get("Delivery");
 		if (!collectionDocument || !sourceWorkspace)
 			throw new Error("Expected source collection");
 		collectionDocument.pages.push({
@@ -475,12 +477,12 @@ describe("export routes — .maket bundle", () => {
 				workspaceId: sourceWorkspace.id,
 			},
 		});
-		documents.persist(collectionName);
+		await documents.persist(collectionName);
 		writeFileSync(
 			join(config.ASSETS_DIR, "collection-note.png"),
 			Buffer.from("note-asset"),
 		);
-		store.saveAnnotation({
+		await store.saveAnnotation({
 			id: "collection-note-annotation",
 			docName: collectionName,
 			pageIndex: 1,
@@ -521,7 +523,7 @@ describe("export routes — .maket bundle", () => {
 			"Ship the release",
 		);
 		expect(documents.resolve("Ship the release")).toBeNull();
-		expect(store.loadOne("Ship the release")).toBeNull();
+		expect(await store.loadOne("Ship the release")).toBeNull();
 		const everything = await bundleExportService.build();
 		expect(everything.ok).toBe(true);
 		if (!everything.ok) throw new Error(everything.message);
@@ -529,12 +531,14 @@ describe("export routes — .maket bundle", () => {
 			(await decodeBundle(everything.buffer)).documents.map(({ name }) => name),
 		).toContain("Ship the release");
 		expect(documents.resolve("Ship the release")).toBeNull();
-		expect(store.loadOne("Ship the release")).toBeNull();
-		const restored = bundleImportService.restore(aggregateBundle);
+		expect(await store.loadOne("Ship the release")).toBeNull();
+		const restored = await bundleImportService.restore(aggregateBundle);
 		expect(restored.structuredWorkspacesImported).toEqual([
 			"Delivery (imported)",
 		]);
-		const restoredWorkspace = structuredWorkspaces.get("Delivery (imported)");
+		const restoredWorkspace = await structuredWorkspaces.get(
+			"Delivery (imported)",
+		);
 		expect(restoredWorkspace?.integrity).toEqual({
 			status: "ready",
 			issues: [],
@@ -545,8 +549,10 @@ describe("export routes — .maket bundle", () => {
 			throw new Error("Expected restored collection");
 		expect(restored.documents).toContain(restoredCollectionName);
 		for (const documentName of restored.documents)
-			expect(documents.resolveOrLoad(documentName)).not.toBeNull();
-		const restoredCollection = documents.resolveOrLoad(restoredCollectionName);
+			expect(await documents.resolveOrLoad(documentName)).not.toBeNull();
+		const restoredCollection = await documents.resolveOrLoad(
+			restoredCollectionName,
+		);
 		if (!restoredCollection) throw new Error("Expected restored document");
 		expect(restoredCollection.pages[1]).toMatchObject({
 			name: "User notes",
@@ -556,15 +562,14 @@ describe("export routes — .maket bundle", () => {
 		expect(aggregateBundle.assets.map((asset) => asset.relPath)).toContain(
 			"collection-note.png",
 		);
-		expect(store.loadAnnotations()).toContainEqual(
+		expect(await store.loadAnnotations()).toContainEqual(
 			expect.objectContaining({
 				docName: restoredCollectionName,
 				text: "Keep annotation",
 				pageIndex: 1,
 			}),
 		);
-		const before = store
-			.loadAll()
+		const before = (await store.loadAll())
 			.map((document) => document.name)
 			.sort();
 		const cacheBefore = [...documents.all().keys()].sort();
@@ -576,19 +581,17 @@ describe("export routes — .maket bundle", () => {
 				.collections.backlog;
 		if (!brokenCollection) throw new Error("Expected portable collection");
 		brokenCollection.collectionTemplateDocumentId = "missing-template";
-		expect(() => bundleImportService.restore(brokenBundle)).toThrow(
+		await expect(bundleImportService.restore(brokenBundle)).rejects.toThrow(
 			"was not imported",
 		);
 		expect(
-			store
-				.loadAll()
-				.map((document) => document.name)
-				.sort(),
+			(await store.loadAll()).map((document) => document.name).sort(),
 		).toEqual(before);
 		expect([...documents.all().keys()].sort()).toEqual(cacheBefore);
 		expect(created).not.toHaveBeenCalled();
 		expect(
-			structuredWorkspaces.getItem(restoredWorkspace.id, "task-1")?.data,
+			(await structuredWorkspaces.getItem(restoredWorkspace.id, "task-1"))
+				?.data,
 		).toEqual({
 			id: "task-1",
 			kind: "task",
@@ -622,7 +625,7 @@ describe("export routes — .maket bundle", () => {
 		});
 		const targetBundleExportService = createBundleExportService({
 			documents: targetDocuments,
-			documentRenderer: { render: (document) => document },
+			documentRenderer: { render: async (document) => document },
 			collections: targetCollections,
 			store: targetStore,
 			config: targetConfig,
@@ -647,8 +650,8 @@ describe("export routes — .maket bundle", () => {
 		const targetServer = await startTestApp(targetApp);
 		try {
 			expect([...targetDocuments.all().keys()]).toEqual([]);
-			targetStore.saveDoc(makeDoc("target-anchor"));
-			targetDocuments.loadAll();
+			await targetStore.saveDoc(makeDoc("target-anchor"));
+			await targetDocuments.loadAll();
 			const importResponse = await fetch(
 				`${targetServer.baseUrl}/api/import-maket`,
 				{
@@ -658,7 +661,7 @@ describe("export routes — .maket bundle", () => {
 				},
 			);
 			expect(importResponse.status).toBe(200);
-			const imported = targetDocuments.resolveOrLoad(collectionName);
+			const imported = await targetDocuments.resolveOrLoad(collectionName);
 			expect([...targetDocuments.all().keys()].sort()).toEqual(
 				[collectionName, "target-anchor"].sort(),
 			);
@@ -675,7 +678,7 @@ describe("export routes — .maket bundle", () => {
 			expect(imported?.pages[0]?.html).not.toContain('role="button"');
 			expect(imported?.pages[0]?.html).not.toContain("open-document");
 			expect(imported?.pages[0]?.html).not.toContain("data-maket-document");
-			expect(targetDocumentStates.get(collectionName)).toBeNull();
+			expect(await targetDocumentStates.get(collectionName)).toBeNull();
 
 			const targetTool = createMaketDocTool({
 				documents: targetDocuments,
@@ -695,10 +698,10 @@ describe("export routes — .maket bundle", () => {
 				NO_EXTRA,
 			);
 			expect(deleted.isError).toBeUndefined();
-			expect(targetDocuments.resolveOrLoad(collectionName)).toBeNull();
+			expect(await targetDocuments.resolveOrLoad(collectionName)).toBeNull();
 		} finally {
 			await targetServer.close();
-			targetStore.close();
+			await targetStore.close();
 		}
 	});
 
@@ -712,7 +715,7 @@ describe("export routes — .maket bundle", () => {
 			version: 1 as const,
 			collections: { items: { name: "Items", identity: "/id" } },
 		};
-		const holder = structuredWorkspaces.create({
+		const holder = await structuredWorkspaces.create({
 			name: "Holder",
 			dataSchema,
 			representationSchema,
@@ -729,21 +732,25 @@ describe("export routes — .maket bundle", () => {
 				documentName,
 				data: { id: itemId, title: itemId },
 			});
-		const oth = structuredWorkspaces.create({
+		const oth = await structuredWorkspaces.create({
 			name: "Oth",
 			dataSchema,
 			representationSchema,
 		});
-		const renamed = structuredWorkspaces.rename(oth.id, "Other", oth.revision);
+		const renamed = await structuredWorkspaces.rename(
+			oth.id,
+			"Other",
+			oth.revision,
+		);
 		expect(renamed.collectionDocuments.map((d) => d.documentName)).toEqual([
 			"Other — Items 2",
 		]);
-		const res = structuredWorkspaces.create({
+		const res = await structuredWorkspaces.create({
 			name: "Res",
 			dataSchema,
 			representationSchema,
 		});
-		const updated = structuredWorkspaces.updateDefinition({
+		const updated = await structuredWorkspaces.updateDefinition({
 			workspace: res.id,
 			expectedRevision: res.revision,
 			representationSchema: {
@@ -759,9 +766,9 @@ describe("export routes — .maket bundle", () => {
 
 		const everything = await bundleExportService.build();
 		expect(everything.ok).toBe(true);
-		expect(structuredWorkspaces.check(holder.id).verdict).toBe("ready");
+		expect((await structuredWorkspaces.check(holder.id)).verdict).toBe("ready");
 		for (const name of ["Other — Items", "Res — Other — detail template"]) {
-			const opened = structuredWorkspaces.openItem(holder.id, name);
+			const opened = await structuredWorkspaces.openItem(holder.id, name);
 			expect(opened?.meta.structuredWorkspace).toMatchObject({
 				role: "item",
 				workspaceId: holder.id,
@@ -779,7 +786,7 @@ describe("export routes — .maket bundle", () => {
 			version: 1 as const,
 			collections: { items: { name: "Items", identity: "/id" } },
 		};
-		const workspace = structuredWorkspaces.create({
+		const workspace = await structuredWorkspaces.create({
 			name: "Exp",
 			dataSchema,
 			representationSchema,
@@ -796,16 +803,16 @@ describe("export routes — .maket bundle", () => {
 		const pending = bundleExportService.build({
 			names: ["Exp 1", "Exp 2", "Exp 3"],
 		});
-		const opened = structuredWorkspaces.openItem(workspace.id, "Exp 2");
+		const opened = await structuredWorkspaces.openItem(workspace.id, "Exp 2");
 		expect(opened).not.toBeNull();
-		documents.pin("Exp 2");
+		await documents.pin("Exp 2");
 
 		const result = await pending;
 
 		expect(result.ok).toBe(true);
 		expect(documents.resolve("Exp 2")).toBe(opened);
 		expect(documents.resolve("Exp 2")?.pinnedAt).toBeTruthy();
-		expect(store.loadOne("Exp 2")).not.toBeNull();
+		expect(await store.loadOne("Exp 2")).not.toBeNull();
 		expect(documents.resolve("Exp 1")).toBeNull();
 		expect(documents.resolve("Exp 3")).toBeNull();
 		const mutations = createDocumentStateMutations({
@@ -820,7 +827,9 @@ describe("export routes — .maket bundle", () => {
 		});
 		expect(revision).toMatchObject({ revision: 2, data: { title: "Edited" } });
 		expect(documents.resolve("Exp 2")?.pinnedAt).toBeTruthy();
-		expect(structuredWorkspaces.getItem(workspace.id, "exp-2")?.data).toEqual({
+		expect(
+			(await structuredWorkspaces.getItem(workspace.id, "exp-2"))?.data,
+		).toEqual({
 			id: "exp-2",
 			title: "Edited",
 		});
@@ -840,14 +849,13 @@ describe("export routes — .maket bundle", () => {
 			],
 		);
 		const transaction = store.transaction.bind(store);
-		const failure = vi
-			.spyOn(store, "transaction")
-			.mockImplementation((operation) =>
-				transaction(() => {
-					operation();
+		const failure = vi.spyOn(store, "transaction").mockImplementation(
+			async (operation) =>
+				await transaction(async () => {
+					await operation();
 					throw new Error("Simulated commit failure");
 				}),
-			);
+		);
 		const created = vi.fn();
 		bus.on("document:created", created);
 		const response = await fetch(`${baseUrl}/api/import-maket`, {
@@ -856,8 +864,8 @@ describe("export routes — .maket bundle", () => {
 			body: new Uint8Array(bytes),
 		});
 		expect(response.status).toBe(500);
-		expect(store.loadOne("rollback-document")).toBeNull();
-		expect(documents.resolveOrLoad("rollback-document")).toBeNull();
+		expect(await store.loadOne("rollback-document")).toBeNull();
+		expect(await documents.resolveOrLoad("rollback-document")).toBeNull();
 		expect(existsSync(added)).toBe(false);
 		expect(readFileSync(keep).toString()).toBe("local asset");
 		expect(created).not.toHaveBeenCalled();
@@ -868,13 +876,13 @@ describe("export routes — .maket bundle", () => {
 			body: new Uint8Array(bytes),
 		});
 		expect(retry.status).toBe(200);
-		expect(store.loadOne("rollback-document")).not.toBeNull();
+		expect(await store.loadOne("rollback-document")).not.toBeNull();
 		expect(readFileSync(added).toString()).toBe("new asset");
 		expect(readFileSync(keep).toString()).toBe("local asset");
 	});
 
 	it("roundtrips an incomplete Workspace through HTTP without requiring a collection", async () => {
-		structuredWorkspaces.create({
+		await structuredWorkspaces.create({
 			name: "Draft",
 			allowIncomplete: true,
 			dataSchema: { properties: { id: { type: "string" } }, required: ["id"] },
@@ -888,9 +896,9 @@ describe("export routes — .maket bundle", () => {
 			body: new Uint8Array(await exported.arrayBuffer()),
 		});
 		expect(imported.status).toBe(200);
-		expect(structuredWorkspaces.get("Draft (imported)")?.integrity.status).toBe(
-			"incomplete",
-		);
+		expect(
+			(await structuredWorkspaces.get("Draft (imported)"))?.integrity.status,
+		).toBe("incomplete");
 	});
 
 	it("produces the same complete bundle through HTTP and MCP", async () => {
@@ -907,16 +915,16 @@ describe("export routes — .maket bundle", () => {
 		collectionPage.html = "<h1>{{ client_name }}</h1>";
 
 		const collection = makeCollection();
-		store.saveDoc(living);
-		store.saveDoc(collectionDocument);
-		store.saveCharte({
+		await store.saveDoc(living);
+		await store.saveDoc(collectionDocument);
+		await store.saveCharte({
 			name: "brand",
 			tokens: { color: { primary: "#123456" } },
 		});
-		store.saveCollection(collection);
+		await store.saveCollection(collection);
 		writeFileSync(join(config.ASSETS_DIR, "logo.png"), Buffer.from("logo"));
-		documents.loadAll();
-		documentStates.initialize(
+		await documents.loadAll();
+		await documentStates.initialize(
 			"living-poster",
 			{
 				type: "object",
@@ -1065,7 +1073,7 @@ describe("export routes — .maket bundle", () => {
 				chartesAdded: ["legacy-brand"],
 			}),
 		);
-		expect(documents.resolveOrLoad("legacy-poster")).toEqual(
+		expect(await documents.resolveOrLoad("legacy-poster")).toEqual(
 			expect.objectContaining({ name: "legacy-poster", category: "archive" }),
 		);
 	});
@@ -1128,10 +1136,10 @@ describe("export routes — .maket bundle", () => {
 	});
 
 	it("GET /api/export-maket?names=a,b exports multiple docs", async () => {
-		store.saveDoc(makeDoc("a"));
-		store.saveDoc(makeDoc("b"));
-		store.saveCharte({ name: "brand", tokens: {} });
-		documents.loadAll();
+		await store.saveDoc(makeDoc("a"));
+		await store.saveDoc(makeDoc("b"));
+		await store.saveCharte({ name: "brand", tokens: {} });
+		await documents.loadAll();
 
 		const res = await fetch(`${baseUrl}/api/export-maket?names=a,b`);
 		expect(res.status).toBe(200);
@@ -1167,7 +1175,7 @@ describe("export routes — .maket bundle", () => {
 				documents: documents2,
 				bundleExportService: createBundleExportService({
 					documents: documents2,
-					documentRenderer: { render: (document) => document },
+					documentRenderer: { render: async (document) => document },
 					collections: collections2,
 					store: store2,
 					config: config2,
@@ -1196,12 +1204,12 @@ describe("export routes — .maket bundle", () => {
 		expect(json.documents.sort()).toEqual(["a", "b"]);
 		expect(json.chartesAdded).toEqual(["brand"]);
 		await close2();
-		store2.close();
+		await store2.close();
 	});
 
 	it("rejects browser requests with a non-loopback Referer", async () => {
-		store.saveDoc(makeDoc("poster"));
-		documents.loadAll();
+		await store.saveDoc(makeDoc("poster"));
+		await documents.loadAll();
 
 		const res = await fetch(`${baseUrl}/api/export-maket?name=poster`, {
 			headers: { Referer: "https://evil.example/" },
@@ -1211,8 +1219,8 @@ describe("export routes — .maket bundle", () => {
 	});
 
 	it("GET /print renders HTML with the auto-print script", async () => {
-		store.saveDoc(makeDoc("poster"));
-		documents.loadAll();
+		await store.saveDoc(makeDoc("poster"));
+		await documents.loadAll();
 
 		const res = await fetch(`${baseUrl}/print?name=poster`);
 
@@ -1233,8 +1241,8 @@ describe("export routes — .maket bundle", () => {
 	});
 
 	it("GET /print lets Electron own the native print dialog", async () => {
-		store.saveDoc(makeDoc("poster"));
-		documents.loadAll();
+		await store.saveDoc(makeDoc("poster"));
+		await documents.loadAll();
 
 		const res = await fetch(`${baseUrl}/print?name=poster&auto_print=false`);
 		const html = await res.text();
@@ -1250,9 +1258,9 @@ describe("export routes — .maket bundle", () => {
 		page.collection = { name: "clients" };
 		doc.dataModel = "collection";
 		page.html = '<div data-id="e0">{{ client_name }}</div>';
-		store.saveDoc(doc);
-		store.saveCollection(makeCollection());
-		documents.loadAll();
+		await store.saveDoc(doc);
+		await store.saveCollection(makeCollection());
+		await documents.loadAll();
 		const selection = encodeURIComponent(
 			JSON.stringify({
 				clients: { mode: "rendered", memberId: "member_2" },
@@ -1277,9 +1285,9 @@ describe("export routes — .maket bundle", () => {
 		page.collection = { name: "clients" };
 		doc.dataModel = "collection";
 		page.html = '<div data-id="e0">{{ client_name }}</div>';
-		store.saveDoc(doc);
-		store.saveCollection(makeCollection());
-		documents.loadAll();
+		await store.saveDoc(doc);
+		await store.saveCollection(makeCollection());
+		await documents.loadAll();
 		const selection = encodeURIComponent(
 			JSON.stringify({
 				clients: { mode: "all", memberId: "member_2" },
@@ -1302,9 +1310,9 @@ describe("export routes — .maket bundle", () => {
 		if (!page) throw new Error("Expected fixture page");
 		page.html =
 			'<div data-id="e0">{{ state.title }} — {{ state.status }}</div><input type="text" data-maket-bind="state.title"><select data-maket-bind="state.status"><option value="open">Ouvert</option><option value="complete">Terminé</option></select><label><input type="checkbox" data-maket-bind="state.done"> Done</label>';
-		store.saveDoc(doc);
-		documents.loadAll();
-		documentStates.initialize(
+		await store.saveDoc(doc);
+		await documents.loadAll();
+		await documentStates.initialize(
 			"living-checklist",
 			{
 				type: "object",
@@ -1317,7 +1325,7 @@ describe("export routes — .maket bundle", () => {
 			},
 			{ title: "Site audit", status: "open", done: false },
 		);
-		documentStates.update("living-checklist", 1, {
+		await documentStates.update("living-checklist", 1, {
 			title: "Site audit",
 			status: "complete",
 			done: true,
@@ -1350,9 +1358,9 @@ describe("export routes — .maket bundle", () => {
 		if (!page) throw new Error("Expected fixture page");
 		page.html =
 			'<svg data-id="chart" viewBox="0 0 100 10"><rect data-id="bar" height="10" width="{{ state.value }}"/></svg><div data-id="gauge" style="width: {{ state.value }}%; opacity: {{ state.ratio }}"></div>';
-		store.saveDoc(doc);
-		documents.loadAll();
-		documentStates.initialize(
+		await store.saveDoc(doc);
+		await documents.loadAll();
+		await documentStates.initialize(
 			"living-bars",
 			{
 				type: "object",
@@ -1364,7 +1372,7 @@ describe("export routes — .maket bundle", () => {
 			},
 			{ value: 20, ratio: 0.5 },
 		);
-		documentStates.update("living-bars", 1, { value: 64, ratio: 1 });
+		await documentStates.update("living-bars", 1, { value: 64, ratio: 1 });
 
 		const res = await fetch(`${baseUrl}/print?name=living-bars`);
 
@@ -1376,8 +1384,8 @@ describe("export routes — .maket bundle", () => {
 	});
 
 	it("GET /api/export-pdf streams the rendered PDF with the default quality", async () => {
-		store.saveDoc(makeDoc("poster"));
-		documents.loadAll();
+		await store.saveDoc(makeDoc("poster"));
+		await documents.loadAll();
 
 		const res = await fetch(`${baseUrl}/api/export-pdf?name=poster`);
 
@@ -1394,8 +1402,8 @@ describe("export routes — .maket bundle", () => {
 	});
 
 	it("GET /api/export-pdf returns 500 when rendering fails", async () => {
-		store.saveDoc(makeDoc("poster"));
-		documents.loadAll();
+		await store.saveDoc(makeDoc("poster"));
+		await documents.loadAll();
 		pdfService.render.mockRejectedValueOnce(new Error("pdf failed"));
 
 		const res = await fetch(`${baseUrl}/api/export-pdf?name=poster`);
@@ -1431,7 +1439,7 @@ describe("export routes — .maket bundle", () => {
 		});
 
 		expect(res.status).toBe(200);
-		const saved = documents.resolveOrLoad("unsafe");
+		const saved = await documents.resolveOrLoad("unsafe");
 		expect(saved?.pages[0]?.html).toContain(`data-id="safe">ok</div>`);
 		expect(saved?.pages[0]?.html).not.toContain("<script");
 		expect(saved?.pages[0]?.html).not.toContain("onerror=");
@@ -1460,7 +1468,7 @@ function compositionFor(
 	return createPageComposition({
 		assets: { exists: () => true },
 		bus,
-		documentRenderer: { render: (doc) => doc },
+		documentRenderer: { render: async (doc) => doc },
 		documents,
 		store,
 	});

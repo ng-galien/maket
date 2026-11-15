@@ -14,41 +14,41 @@ import {
 import type { WsHandlerContext } from "./context.js";
 import { log } from "./context.js";
 
-export function handleOpenOnboarding(
+export async function handleOpenOnboarding(
 	ctx: WsHandlerContext,
 	msg: Extract<WorkspaceCommand, { type: "open_onboarding" }>,
 	ws: WebSocket,
-): void {
-	const doc = onboardingDocument(ctx, onboardingLocale(msg.lang));
+): Promise<void> {
+	const doc = await onboardingDocument(ctx, onboardingLocale(msg.lang));
 	const state: WorkspaceStateSignal = {
 		type: "state",
-		doc: ctx.documents.lightView(ctx.documentRenderer.render(doc)),
-		documentState: ctx.documentRenderer.stateView(doc),
-		docList: ctx.documents.list(),
-		collections: ctx.collections.loadAll(),
-		collectionCursors: ctx.collectionCursors.snapshot(),
-		annotations: ctx.pending.all(),
-		charteCss: ctx.documents.charteCss(doc),
+		doc: ctx.documents.lightView(await ctx.documentRenderer.render(doc)),
+		documentState: await ctx.documentRenderer.stateView(doc),
+		docList: await ctx.documents.list(),
+		collections: await ctx.collections.loadAll(),
+		collectionCursors: await ctx.collectionCursors.snapshot(),
+		annotations: await ctx.pending.all(),
+		charteCss: await ctx.documents.charteCss(doc),
 		addToWorkspace: true,
 		focus: true,
 	};
 	ws.send(JSON.stringify(state));
 }
 
-function onboardingDocument(
+async function onboardingDocument(
 	ctx: WsHandlerContext,
 	locale: ReturnType<typeof onboardingLocale>,
-): Document {
+): Promise<Document> {
 	const name = onboardingDocumentName();
-	const existing = ctx.documents.resolveOrLoad(name);
+	const existing = await ctx.documents.resolveOrLoad(name);
 	if (existing) {
 		localizeOnboardingDocument(existing, locale);
-		ctx.documents.persist(existing.name);
+		await ctx.documents.persist(existing.name);
 		return existing;
 	}
 	const doc = createOnboardingDocument(locale);
 	ctx.documents.all().set(doc.name, doc);
-	ctx.documents.persist(doc.name);
+	await ctx.documents.persist(doc.name);
 	return doc;
 }
 
@@ -62,20 +62,20 @@ export function handleWorkspaceUpdate(
 	}
 }
 
-export function handleTextEdit(
+export async function handleTextEdit(
 	ctx: WsHandlerContext,
 	msg: Extract<WorkspaceCommand, { type: "text_edit" }>,
-): void {
+): Promise<void> {
 	if (!msg.docName || !msg.elementId || msg.html == null) {
 		log(
 			`[text_edit] FAIL: missing fields — docName:${msg.docName} elementId:${msg.elementId} html:${msg.html != null}`,
 		);
 		return;
 	}
-	const doc = ctx.documents.resolveOrLoad(msg.docName);
+	const doc = await ctx.documents.resolveOrLoad(msg.docName);
 	const shownIndex =
 		typeof msg.pageIndex === "number" ? msg.pageIndex : (doc?.activePage ?? 0);
-	const result = ctx.pageComposition.editElementHtml(
+	const result = await ctx.pageComposition.editElementHtml(
 		msg.docName,
 		shownIndex,
 		msg.elementId,
@@ -91,5 +91,5 @@ export function handleTextEdit(
 		result.refusal.code !== "not_found" &&
 		result.refusal.code !== "element_not_found"
 	)
-		ctx.broadcastState(doc);
+		await ctx.broadcastState(doc);
 }

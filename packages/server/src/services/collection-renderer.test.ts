@@ -10,7 +10,7 @@ const schema = {
 };
 
 describe("CollectionRenderer", () => {
-	it("renders referenced collection rows without delegating rendering to Collections", () => {
+	it("renders referenced collection rows without delegating rendering to Collections", async () => {
 		const doc = createDocument({
 			name: "letters",
 			canvas: {
@@ -29,7 +29,7 @@ describe("CollectionRenderer", () => {
 				},
 			],
 		});
-		const referencedBy = vi.fn(() => [
+		const referencedBy = vi.fn(async () => [
 			{
 				name: "recipients",
 				schema,
@@ -40,7 +40,7 @@ describe("CollectionRenderer", () => {
 			},
 		]);
 
-		const rendered = createCollectionRenderer({
+		const rendered = await createCollectionRenderer({
 			collections: { referencedBy },
 		}).render(doc);
 

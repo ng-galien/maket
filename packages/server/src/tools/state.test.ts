@@ -27,7 +27,7 @@ function textOf(result: CallToolResult) {
 		.join("\n");
 }
 
-function counterFixture() {
+async function counterFixture() {
 	const store = createSQLiteStore(":memory:");
 	const bus = createBus();
 	const documents = createDocuments({ store });
@@ -43,7 +43,7 @@ function counterFixture() {
 		pages: [{ name: "Page", elements: [], html: "<p>{{ state.count }}</p>" }],
 	});
 	documents.all().set(doc.name, doc);
-	documents.persist(doc.name);
+	await documents.persist(doc.name);
 	const documentStates = createDocumentStates({ store, documents, bus });
 	const documentStateMutations = createDocumentStateMutations({
 		store,
@@ -66,7 +66,9 @@ function counterFixture() {
 	return { store, bus, doc, documentStates, call };
 }
 
-async function initCounter(call: ReturnType<typeof counterFixture>["call"]) {
+async function initCounter(
+	call: Awaited<ReturnType<typeof counterFixture>>["call"],
+) {
 	const result = await call({
 		action: "init",
 		schema: {
@@ -80,7 +82,7 @@ async function initCounter(call: ReturnType<typeof counterFixture>["call"]) {
 }
 
 async function patchCounter(
-	call: ReturnType<typeof counterFixture>["call"],
+	call: Awaited<ReturnType<typeof counterFixture>>["call"],
 	times: number,
 	from: number,
 ) {
@@ -100,7 +102,7 @@ function historyRevisions(text: string): number[] {
 
 describe("maket_state revision retention", () => {
 	it("keeps the configured previous revisions besides the current state", async () => {
-		const { store, call } = counterFixture();
+		const { store, call } = await counterFixture();
 		await initCounter(call);
 		const set = await call({ action: "set_retention", retention: 3 });
 		expect(set.isError).toBeUndefined();
@@ -121,11 +123,11 @@ describe("maket_state revision retention", () => {
 		const kept = JSON.parse(textOf(revision));
 		expect(revision.structuredContent).toEqual(kept);
 		expect(kept.data).toEqual({ count: 2 });
-		store.close();
+		await store.close();
 	});
 
 	it("keeps the full history by default", async () => {
-		const { store, call } = counterFixture();
+		const { store, call } = await counterFixture();
 		await initCounter(call);
 
 		await patchCounter(call, 5, 1);
@@ -135,11 +137,11 @@ describe("maket_state revision retention", () => {
 		expect(JSON.parse(textOf(await call({ action: "get" }))).retention).toBe(
 			null,
 		);
-		store.close();
+		await store.close();
 	});
 
 	it("keeps only the current state with retention 0 and prunes when it is set", async () => {
-		const { store, bus, call } = counterFixture();
+		const { store, bus, call } = await counterFixture();
 		const retentionChanged = vi.fn();
 		bus.on("document-state:retention-changed", retentionChanged);
 		await initCounter(call);
@@ -168,11 +170,11 @@ describe("maket_state revision retention", () => {
 		);
 		const state = JSON.parse(textOf(await call({ action: "get" })));
 		expect(state.current).toMatchObject({ revision: 5, data: { count: 4 } });
-		store.close();
+		await store.close();
 	});
 
 	it("restores unbounded history with null and rejects a missing retention", async () => {
-		const { store, doc, call } = counterFixture();
+		const { store, doc, call } = await counterFixture();
 		await initCounter(call);
 		await call({ action: "set_retention", retention: 0 });
 		const missing = await call({ action: "set_retention" });
@@ -192,7 +194,7 @@ describe("maket_state revision retention", () => {
 		const locked = await call({ action: "set_retention", retention: 1 });
 		expect(locked.isError).toBe(true);
 		expect(textOf(locked)).toContain("is locked");
-		store.close();
+		await store.close();
 	});
 });
 
@@ -223,7 +225,7 @@ describe("maket_state revision retention on Workspace documents", () => {
 			}),
 		]) {
 			documents.all().set(document.name, document);
-			documents.persist(document.name);
+			await documents.persist(document.name);
 		}
 		const documentStates = createDocumentStates({ store, documents, bus });
 		const workspaces = structuredWorkspacesWithSources({
@@ -232,7 +234,7 @@ describe("maket_state revision retention on Workspace documents", () => {
 			documentStates,
 			bus,
 		});
-		workspaces.create({
+		await workspaces.create({
 			name: "Graph",
 			dataSchema: {
 				$defs: {
@@ -268,11 +270,13 @@ describe("maket_state revision retention on Workspace documents", () => {
 			documentName: "Topic one",
 			data: { id: "topic-1", title: "v0" },
 		});
-		const workspaceId = workspaces.get("Graph")?.id;
+		const workspaceId = (await workspaces.get("Graph"))?.id;
 		if (!workspaceId) throw new Error("Workspace missing.");
-		expect(workspaces.openItem(workspaceId, item.documentName)).not.toBeNull();
-		const projection =
-			workspaces.get("Graph")?.collectionDocuments[0]?.documentName;
+		expect(
+			await workspaces.openItem(workspaceId, item.documentName),
+		).not.toBeNull();
+		const projection = (await workspaces.get("Graph"))?.collectionDocuments[0]
+			?.documentName;
 		if (!projection) throw new Error("Collection projection missing.");
 		const tool = createMaketStateTool({
 			documentStates,
@@ -299,16 +303,16 @@ describe("maket_state revision retention on Workspace documents", () => {
 			});
 		}
 
-		const itemHistory = documentStates.history(item.documentName);
+		const itemHistory = await documentStates.history(item.documentName);
 		expect(itemHistory.map(({ revision }) => revision)).toEqual([5]);
 		expect(itemHistory[0]?.data).toEqual({ id: "topic-1", title: "v4" });
 		expect(
-			store.loadStructuredWorkspaceItem(workspaceId, "topic-1"),
+			await store.loadStructuredWorkspaceItem(workspaceId, "topic-1"),
 		).toMatchObject({ revision: 5, data: { title: "v4" } });
-		expect(documentStates.history(projection)).toEqual([
+		expect(await documentStates.history(projection)).toEqual([
 			expect.objectContaining({ revision: 1, data: {} }),
 		]);
-		store.close();
+		await store.close();
 	});
 });
 
@@ -337,7 +341,7 @@ describe("maket_state", () => {
 			},
 		});
 		documents.all().set(doc.name, doc);
-		documents.persist(doc.name);
+		await documents.persist(doc.name);
 		const documentStates = createDocumentStates({ store, documents, bus });
 		const documentStateMutations = createDocumentStateMutations({
 			store,
@@ -422,7 +426,7 @@ describe("maket_state", () => {
 			{} as never,
 		);
 		expect(textOf(schemaChanged)).toContain("revision 4");
-		expect(documentStates.revision("checklist", 4)).toMatchObject({
+		expect(await documentStates.revision("checklist", 4)).toMatchObject({
 			schema: nextSchema,
 			data: { done: false, label: "Open" },
 		});
@@ -436,7 +440,7 @@ describe("maket_state", () => {
 			{} as never,
 		);
 		expect(textOf(restored)).toContain("revision 5");
-		expect(documentStates.get("checklist")?.current).toMatchObject({
+		expect((await documentStates.get("checklist"))?.current).toMatchObject({
 			revision: 5,
 			schema: {
 				type: "object",
@@ -458,7 +462,7 @@ describe("maket_state", () => {
 		);
 		expect(locked.isError).toBe(true);
 		expect(textOf(locked)).toContain("is locked");
-		store.close();
+		await store.close();
 	});
 
 	it("rejects derived collection writes and item data outside the workspace aggregate", async () => {
@@ -489,7 +493,7 @@ describe("maket_state", () => {
 		});
 		for (const document of [detailTemplate, collectionTemplate]) {
 			documents.all().set(document.name, document);
-			documents.persist(document.name);
+			await documents.persist(document.name);
 		}
 		const documentStates = createDocumentStates({ store, documents, bus });
 		const workspaces = structuredWorkspacesWithSources({
@@ -498,7 +502,7 @@ describe("maket_state", () => {
 			documentStates,
 			bus,
 		});
-		workspaces.create({
+		await workspaces.create({
 			name: "Delivery",
 			dataSchema: {
 				type: "object",
@@ -547,12 +551,14 @@ describe("maket_state", () => {
 			documentName: "Ship",
 			data: { id: "task-1", kind: "task", title: "Ship" },
 		});
-		const collectionName =
-			workspaces.get("Delivery")?.collectionDocuments[0]?.documentName;
+		const collectionName = (await workspaces.get("Delivery"))
+			?.collectionDocuments[0]?.documentName;
 		if (!collectionName) throw new Error("Collection document missing.");
-		const workspaceId = workspaces.get("Delivery")?.id;
+		const workspaceId = (await workspaces.get("Delivery"))?.id;
 		if (!workspaceId) throw new Error("Workspace missing.");
-		expect(workspaces.openItem(workspaceId, item.documentName)).not.toBeNull();
+		expect(
+			await workspaces.openItem(workspaceId, item.documentName),
+		).not.toBeNull();
 		const documentStateMutations = createDocumentStateMutations({
 			store,
 			documents,
@@ -576,7 +582,7 @@ describe("maket_state", () => {
 		);
 		expect(collectionWrite.isError).toBe(true);
 		expect(textOf(collectionWrite)).toContain("derived");
-		expect(documentStates.get(collectionName)?.current).toMatchObject({
+		expect((await documentStates.get(collectionName))?.current).toMatchObject({
 			revision: 1,
 			data: {},
 		});
@@ -592,20 +598,22 @@ describe("maket_state", () => {
 		);
 		expect(invalidItemWrite.isError).toBe(true);
 		expect(textOf(invalidItemWrite)).toContain("Invalid item data");
-		expect(documentStates.get(item.documentName)?.current).toMatchObject({
+		expect(
+			(await documentStates.get(item.documentName))?.current,
+		).toMatchObject({
 			revision: 1,
 			data: { kind: "task", title: "Ship" },
 		});
 		expect(
-			store.loadStructuredWorkspaceItem(workspaceId, "task-1"),
+			await store.loadStructuredWorkspaceItem(workspaceId, "task-1"),
 		).toMatchObject({ revision: 1, data: { kind: "task", title: "Ship" } });
-		store.close();
+		await store.close();
 	});
 });
 
 describe("maket_state drawing from state", () => {
 	it("re-renders an SVG bar width on patch and refuses a non-numeric value", async () => {
-		const { store, doc, documentStates, call } = counterFixture();
+		const { store, doc, documentStates, call } = await counterFixture();
 		const page = doc.pages[0];
 		if (!page) throw new Error("Fixture page missing.");
 		page.html =
@@ -621,7 +629,9 @@ describe("maket_state drawing from state", () => {
 			data: { count: 10 },
 		});
 		expect(init.isError).toBeUndefined();
-		expect(stateRenderer.render(doc).pages[0]?.html).toContain('width="10"');
+		expect((await stateRenderer.render(doc)).pages[0]?.html).toContain(
+			'width="10"',
+		);
 
 		const patched = await call({
 			action: "patch",
@@ -629,7 +639,7 @@ describe("maket_state drawing from state", () => {
 			patch: [{ op: "replace", path: "/count", value: 75 }],
 		});
 		expect(patched.isError).toBeUndefined();
-		expect(stateRenderer.renderPages(doc, ["/count"]).pages).toEqual([
+		expect((await stateRenderer.renderPages(doc, ["/count"])).pages).toEqual([
 			{
 				index: 0,
 				html: '<svg viewBox="0 0 100 10"><rect data-id="bar" height="10" width="75"/></svg>',
@@ -645,8 +655,10 @@ describe("maket_state drawing from state", () => {
 		expect(textOf(refused)).toContain(
 			"Document state value in <rect width> must render",
 		);
-		expect(documentStates.get("counter")?.current.data).toEqual({ count: 75 });
-		store.close();
+		expect((await documentStates.get("counter"))?.current.data).toEqual({
+			count: 75,
+		});
+		await store.close();
 	});
 });
 

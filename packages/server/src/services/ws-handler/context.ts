@@ -23,7 +23,7 @@ import type { WsRegistry } from "../ws-registry.js";
 export type WorkspaceCommandHandler = (
 	msg: WorkspaceCommand,
 	ws: WebSocket,
-) => void;
+) => Promise<void>;
 
 export interface WsHandlerDeps {
 	assets: AssetsService;
@@ -52,8 +52,8 @@ export interface WsHandlerContext
 	collections: Collections;
 	collectionCursors: CollectionCursors;
 	pageComposition: PageComposition;
-	broadcastState(d: Document | null): void;
-	wsDoc(msg: { docName?: string }): Document | null;
+	broadcastState(d: Document | null): Promise<void>;
+	wsDoc(msg: { docName?: string }): Promise<Document | null>;
 }
 
 export const log = (...a: unknown[]) =>

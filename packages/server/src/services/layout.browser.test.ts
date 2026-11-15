@@ -76,7 +76,7 @@ describe("LayoutService — Chromium measurement", () => {
 		try {
 			return await layout.check(documentWith(html, margins), html, 0);
 		} finally {
-			store.close();
+			await store.close();
 		}
 	}
 
@@ -88,7 +88,7 @@ describe("LayoutService — Chromium measurement", () => {
 		const bundle = await decodeBundle(
 			await readFile(resolve(import.meta.dirname, "fixtures", filename)),
 		);
-		const imported = createBundleImportService({
+		const imported = await createBundleImportService({
 			documents,
 			documentStates,
 			store,
@@ -100,7 +100,7 @@ describe("LayoutService — Chromium measurement", () => {
 				DOCS_DIR: "/private/tmp/maket-layout-fixture/documents",
 			} as never,
 		}).restore(bundle);
-		const document = documents.resolveOrLoad(imported.documents[0] ?? "");
+		const document = await documents.resolveOrLoad(imported.documents[0] ?? "");
 		if (!document)
 			throw new Error(`Fixture ${filename} did not import a document`);
 		const browserPool = createBrowserPool(
@@ -123,7 +123,7 @@ describe("LayoutService — Chromium measurement", () => {
 				),
 			);
 		} finally {
-			store.close();
+			await store.close();
 		}
 	}
 

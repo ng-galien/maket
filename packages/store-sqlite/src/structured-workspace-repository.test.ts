@@ -5,16 +5,16 @@ import { createSQLiteStore } from "./sqlite-store.js";
 describe("Structured Workspace item rows", () => {
 	let store: Store;
 
-	beforeEach(() => {
+	beforeEach(async () => {
 		store = createSQLiteStore(":memory:");
-		store.createStructuredWorkspace({
+		await store.createStructuredWorkspace({
 			id: "ws",
 			name: "Rows",
 			dataSchema: { type: "object" },
 			representationSchema: { version: 1, collections: {} },
 		});
 		for (const id of ["one", "two"])
-			store.addStructuredWorkspaceItem("ws", {
+			await store.addStructuredWorkspaceItem("ws", {
 				id,
 				collectionId: "items",
 				bindingId: "item",
@@ -24,12 +24,12 @@ describe("Structured Workspace item rows", () => {
 			});
 	});
 
-	afterEach(() => {
-		store.close();
+	afterEach(async () => {
+		await store.close();
 	});
 
-	it("inserts last in the collection at revision 1 and reads one row with its data", () => {
-		expect(store.loadStructuredWorkspaceItem("ws", "two")).toEqual({
+	it("inserts last in the collection at revision 1 and reads one row with its data", async () => {
+		expect(await store.loadStructuredWorkspaceItem("ws", "two")).toEqual({
 			id: "two",
 			sequence: 2,
 			collectionId: "items",
@@ -39,23 +39,23 @@ describe("Structured Workspace item rows", () => {
 			data: { title: "two" },
 			revision: 1,
 		});
-		expect(store.loadStructuredWorkspaceItem("ws", "missing")).toBeNull();
+		expect(await store.loadStructuredWorkspaceItem("ws", "missing")).toBeNull();
 		expect(
-			store.loadStructuredWorkspaceItemByDocumentName("Row one"),
+			await store.loadStructuredWorkspaceItemByDocumentName("Row one"),
 		).toMatchObject({ workspaceId: "ws", item: { id: "one" } });
 		expect(
-			store
-				.loadStructuredWorkspaceItemBatch({
+			(
+				await store.loadStructuredWorkspaceItemBatch({
 					workspaceId: "ws",
 					collectionId: "items",
 					limit: 10,
 				})
-				.rows.map(({ id }) => id),
+			).rows.map(({ id }) => id),
 		).toEqual(["one", "two"]);
 	});
 
-	it("puts at the expected revision, else answers the current row", () => {
-		const written = store.putStructuredWorkspaceItem("ws", "one", 1, {
+	it("puts at the expected revision, else answers the current row", async () => {
+		const written = await store.putStructuredWorkspaceItem("ws", "one", 1, {
 			title: "edited",
 		});
 		expect(written).toMatchObject({
@@ -63,20 +63,22 @@ describe("Structured Workspace item rows", () => {
 			item: { revision: 2, data: { title: "edited" } },
 		});
 		expect(
-			store.putStructuredWorkspaceItem("ws", "one", 1, { title: "late" }),
+			await store.putStructuredWorkspaceItem("ws", "one", 1, { title: "late" }),
 		).toMatchObject({
 			written: false,
 			current: { revision: 2, data: { title: "edited" } },
 		});
-		expect(store.putStructuredWorkspaceItem("ws", "missing", 1, {})).toEqual({
+		expect(
+			await store.putStructuredWorkspaceItem("ws", "missing", 1, {}),
+		).toEqual({
 			written: false,
 			current: null,
 		});
 	});
 
-	it("deletes at the expected revision when given and never gives a sequence twice", () => {
-		const add = (id: string) =>
-			store.addStructuredWorkspaceItem("ws", {
+	it("deletes at the expected revision when given and never gives a sequence twice", async () => {
+		const add = async (id: string) =>
+			await store.addStructuredWorkspaceItem("ws", {
 				id,
 				collectionId: "items",
 				bindingId: "item",
@@ -84,15 +86,21 @@ describe("Structured Workspace item rows", () => {
 				documentName: `Row ${id}`,
 				data: { title: id },
 			});
-		expect(store.deleteStructuredWorkspaceItem("ws", "one", 5)).toBe(false);
-		expect(store.deleteStructuredWorkspaceItem("ws", "one", 1)).toBe(true);
-		expect(store.loadStructuredWorkspaceItem("ws", "two")?.sequence).toBe(2);
-		expect(add("three").sequence).toBe(3);
-		expect(store.deleteStructuredWorkspaceItem("ws", "three")).toBe(true);
-		expect(store.deleteStructuredWorkspaceItem("ws", "two")).toBe(true);
-		expect(store.deleteStructuredWorkspaceItem("ws", "two")).toBe(false);
-		expect(add("four").sequence).toBe(4);
-		expect(store.loadStructuredWorkspace("ws")?.itemCounts).toEqual({
+		expect(await store.deleteStructuredWorkspaceItem("ws", "one", 5)).toBe(
+			false,
+		);
+		expect(await store.deleteStructuredWorkspaceItem("ws", "one", 1)).toBe(
+			true,
+		);
+		expect(
+			(await store.loadStructuredWorkspaceItem("ws", "two"))?.sequence,
+		).toBe(2);
+		expect((await add("three")).sequence).toBe(3);
+		expect(await store.deleteStructuredWorkspaceItem("ws", "three")).toBe(true);
+		expect(await store.deleteStructuredWorkspaceItem("ws", "two")).toBe(true);
+		expect(await store.deleteStructuredWorkspaceItem("ws", "two")).toBe(false);
+		expect((await add("four")).sequence).toBe(4);
+		expect((await store.loadStructuredWorkspace("ws"))?.itemCounts).toEqual({
 			items: 1,
 		});
 	});
