@@ -37,6 +37,7 @@ export function testPool(
 	role: keyof TestDatabase["roles"],
 	applicationName = `maket-${role}`,
 	databaseName?: string,
+	max = 4,
 ): pg.Pool {
 	const database = testDatabase();
 	return new pg.Pool({
@@ -45,7 +46,7 @@ export function testPool(
 		database: databaseName ?? database.database,
 		user: database.roles[role],
 		application_name: applicationName,
-		max: 4,
+		max,
 	});
 }
 

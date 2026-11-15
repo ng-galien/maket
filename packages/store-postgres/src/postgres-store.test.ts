@@ -131,6 +131,98 @@ describe("PostgreSQL limits", () => {
 	});
 });
 
+describe("PostgreSQL transactions on a shared pool", () => {
+	it("keeps the only connection of a pool usable for two tenants after a failed transaction that ran its calls together", async () => {
+		const shared = testPool("application", "maket-shared-pool", undefined, 1);
+		pools.push(shared);
+		const [failing, other] = await Promise.all([
+			createPostgresStore({ pool: shared, tenantId: newTenant() }),
+			createPostgresStore({ pool: shared, tenantId: newTenant() }),
+		]);
+		const doc = (name: string, meta?: unknown) =>
+			createDocument({
+				name,
+				canvas,
+				...(meta ? { meta: meta as never } : {}),
+			});
+		const circular: Record<string, unknown> = {};
+		circular.self = circular;
+		let opened: () => void = () => {};
+		const started = new Promise<void>((resolve) => {
+			opened = resolve;
+		});
+		const crossing = (async () => {
+			await started;
+			return await Promise.all([
+				failing.saveDoc(doc("outside")),
+				other.transaction(async () => {
+					await other.saveDoc(doc("other"));
+					return (await other.loadAll()).map((saved) => saved.name);
+				}),
+			]);
+		})();
+		await expect(
+			failing.transaction(async () => {
+				opened();
+				await Promise.all([
+					failing.saveDoc(doc("a")),
+					failing.saveDoc(doc("broken", circular)),
+					failing.saveDoc(doc("c")),
+					failing.saveDoc(doc("c2")),
+				]);
+			}),
+		).rejects.toThrow();
+		const [, otherNames] = await crossing;
+		expect(otherNames).toEqual(["other"]);
+		expect((await failing.loadAll()).map((saved) => saved.name)).toEqual([
+			"outside",
+		]);
+		expect((await other.loadAll()).map((saved) => saved.name)).toEqual([
+			"other",
+		]);
+		const { rows } = await shared.query<{ state: string }>(
+			"SELECT current_setting('maket.tenant_id', true) AS state",
+		);
+		expect(rows).toEqual([{ state: "" }]);
+		await Promise.all([failing.close(), other.close()]);
+	});
+
+	it("rolls back a failed nested transaction that ran its calls together before its outer transaction goes on", async () => {
+		const shared = testPool("application", "maket-nested-pool", undefined, 1);
+		pools.push(shared);
+		const store = await createPostgresStore({
+			pool: shared,
+			tenantId: newTenant(),
+		});
+		const circular: Record<string, unknown> = {};
+		circular.self = circular;
+		await store.transaction(async () => {
+			await store.saveDoc(createDocument({ name: "outer", canvas }));
+			await expect(
+				store.transaction(async () => {
+					await Promise.all([
+						store.saveDoc(createDocument({ name: "a", canvas })),
+						store.saveDoc(
+							createDocument({
+								name: "broken",
+								canvas,
+								meta: circular as never,
+							}),
+						),
+						store.saveDoc(createDocument({ name: "c", canvas })),
+					]);
+				}),
+			).rejects.toThrow();
+			await store.saveDoc(createDocument({ name: "after", canvas }));
+		});
+		expect((await store.loadAll()).map((saved) => saved.name).sort()).toEqual([
+			"after",
+			"outer",
+		]);
+		await store.close();
+	});
+});
+
 describe("PostgreSQL query index", () => {
 	it("stores the folding and the path resolution these values are fixed to", () => {
 		const failure =

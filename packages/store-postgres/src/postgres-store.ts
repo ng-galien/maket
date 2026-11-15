@@ -90,26 +90,31 @@ function composeStore(
 				options.tenantId,
 			]);
 		} catch (error) {
-			client.release();
+			client.release(await rollback(client));
 			throw error;
 		}
 		return { client, session: createSession(client, options.tenantId) };
 	}
 
-	async function standalone<T>(
-		work: (session: Session) => Promise<T>,
+	async function onConnection<T>(
+		work: (client: PoolClient, session: Session) => Promise<T>,
 	): Promise<T> {
 		const { client, session } = await connect();
+		let discard = false;
 		try {
-			const result = await work(session);
+			const result = await work(client, session);
 			await client.query("COMMIT");
 			return result;
 		} catch (error) {
-			await client.query("ROLLBACK");
+			discard = await rollback(client);
 			throw error;
 		} finally {
-			client.release();
+			client.release(discard);
 		}
+	}
+
+	function standalone<T>(work: (session: Session) => Promise<T>): Promise<T> {
+		return onConnection((_client, session) => work(session));
 	}
 
 	async function savepoint<T>(
@@ -165,10 +170,12 @@ function composeStore(
 			},
 		};
 		try {
-			const result = await transactions.run(context, operation);
-			await queue;
-			return result;
+			return await transactions.run(context, operation);
 		} finally {
+			for (let settled = queue; ; settled = queue) {
+				await settled;
+				if (settled === queue) break;
+			}
 			context.open = false;
 		}
 	}
@@ -198,19 +205,9 @@ function composeStore(
 				),
 			);
 		return track(
-			(async () => {
-				const { client, session } = await connect();
-				try {
-					const result = await runTransaction(client, session, operation);
-					await client.query("COMMIT");
-					return result;
-				} catch (error) {
-					await client.query("ROLLBACK");
-					throw error;
-				} finally {
-					client.release();
-				}
-			})(),
+			onConnection((client, session) =>
+				runTransaction(client, session, operation),
+			),
 		);
 	};
 	store.close = async () => {
@@ -218,6 +215,17 @@ function composeStore(
 		await Promise.allSettled([...inFlight]);
 	};
 	return store;
+}
+
+/** End the transaction of `client`; true when the connection must be
+ * discarded because its state is no longer known. */
+async function rollback(client: PoolClient): Promise<boolean> {
+	try {
+		await client.query("ROLLBACK");
+		return false;
+	} catch {
+		return true;
+	}
 }
 
 function explicitNulError(error: unknown): never {

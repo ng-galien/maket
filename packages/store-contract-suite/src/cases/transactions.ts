@@ -145,6 +145,45 @@ export const transactionCases: ContractCase[] = [
 		},
 	},
 	{
+		name: "rolls back every call of a failed transaction that ran its calls together and keeps the outside calls",
+		covers: ["transaction", "saveDoc"],
+		async run({ store }) {
+			const circular: Record<string, unknown> = {};
+			circular.self = circular;
+			const opened = signal();
+			const outside = (async () => {
+				await opened.fired;
+				await store.saveDoc(makeDoc("outside"));
+			})();
+			const failed = await store
+				.transaction(async () => {
+					opened.fire();
+					await Promise.all([
+						store.saveDoc(makeDoc("a")),
+						store.saveDoc(makeDoc("broken", { meta: circular as never })),
+						store.saveDoc(makeDoc("c")),
+						store.saveDoc(makeDoc("c2")),
+					]);
+				})
+				.then(
+					() => false,
+					() => true,
+				);
+			const after = await Promise.all([
+				store.saveDoc(makeDoc("after")),
+				store.loadAll(),
+				store.loadAll(),
+			]);
+			await outside;
+			expect(failed).toBe(true);
+			expect(after[1].map((doc) => doc.name)).not.toContain("c");
+			expect((await store.loadAll()).map((doc) => doc.name).sort()).toEqual([
+				"after",
+				"outside",
+			]);
+		},
+	},
+	{
 		name: "answers the value of a committed transaction and runs its calls together",
 		covers: ["transaction", "saveDoc"],
 		async run({ store }) {
