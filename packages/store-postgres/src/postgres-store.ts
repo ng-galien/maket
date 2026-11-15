@@ -82,34 +82,39 @@ function composeStore(
 	let closed = false;
 	let savepoints = 0;
 
-	async function connect(): Promise<{ client: PoolClient; session: Session }> {
-		const client = await options.pool.connect();
+	async function connect(): Promise<Borrowed> {
+		const borrowed = borrow(await options.pool.connect());
+		const { client } = borrowed;
 		try {
 			await client.query("BEGIN");
 			await client.query("SELECT set_config('maket.tenant_id', $1, true)", [
 				options.tenantId,
 			]);
 		} catch (error) {
-			client.release(await rollback(client));
+			borrowed.release(await rollback(client));
 			throw error;
 		}
-		return { client, session: createSession(client, options.tenantId) };
+		return borrowed;
 	}
 
 	async function onConnection<T>(
 		work: (client: PoolClient, session: Session) => Promise<T>,
 	): Promise<T> {
-		const { client, session } = await connect();
+		const borrowed = await connect();
+		const { client } = borrowed;
 		let discard = false;
 		try {
-			const result = await work(client, session);
+			const result = await work(
+				client,
+				createSession(client, options.tenantId),
+			);
 			await client.query("COMMIT");
 			return result;
 		} catch (error) {
 			discard = await rollback(client);
 			throw error;
 		} finally {
-			client.release(discard);
+			borrowed.release(discard);
 		}
 	}
 
@@ -215,6 +220,38 @@ function composeStore(
 		await Promise.allSettled([...inFlight]);
 	};
 	return store;
+}
+
+/** A connection taken from the pool, listened to while the Store holds it. */
+interface Borrowed {
+	client: PoolClient;
+	/** Return the connection to the pool, or destroy it when `discard` is true
+	 * or the server cut it while it was held. */
+	release(discard: boolean): void;
+}
+
+/**
+ * Listen to the errors of `client` while it is held: the pool listens only
+ * to its idle connections, and an error event without a listener is raised
+ * in the process. A cut connection keeps its listener until it is destroyed.
+ */
+function borrow(client: PoolClient): Borrowed {
+	let cut = false;
+	const onError = () => {
+		cut = true;
+	};
+	client.on("error", onError);
+	return {
+		client,
+		release(discard) {
+			if (discard || cut) {
+				client.release(true);
+				return;
+			}
+			client.off("error", onError);
+			client.release();
+		},
+	};
 }
 
 /** End the transaction of `client`; true when the connection must be

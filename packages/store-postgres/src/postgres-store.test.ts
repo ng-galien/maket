@@ -223,6 +223,151 @@ describe("PostgreSQL transactions on a shared pool", () => {
 	});
 });
 
+describe("PostgreSQL connections cut by the server", () => {
+	it("rejects the call of a cut connection, raises nothing in the process and answers the next call on a new connection", async () => {
+		const raised: unknown[] = [];
+		const onRaised = (error: unknown) => raised.push(error);
+		process.on("uncaughtException", onRaised);
+		process.on("unhandledRejection", onRaised);
+		try {
+			const tenantId = newTenant();
+			const name = `maket-cut-${tenantId.slice(-8)}`;
+			const cut = testPool("application", name, undefined, 1);
+			const holding = testPool("application", `${name}-holder`, undefined, 1);
+			const observer = pool("bootstrap");
+			pools.push(cut, holding);
+			cut.on("error", () => {});
+			holding.on("error", () => {});
+			const store = await createPostgresStore({ pool: cut, tenantId });
+			const holder = await createPostgresStore({ pool: holding, tenantId });
+			const backends = async (where: string) =>
+				(
+					await observer.query<{ pid: number }>(
+						`SELECT pid FROM pg_stat_activity WHERE application_name = $1 AND ${where}`,
+						[name],
+					)
+				).rows.map((row) => row.pid);
+			const until = async (check: () => Promise<boolean>) => {
+				const deadline = Date.now() + 5000;
+				while (!(await check())) {
+					if (Date.now() > deadline) throw new Error("Not observed in time.");
+					await new Promise((resolve) => setTimeout(resolve, 10));
+				}
+			};
+			const terminate = async (pids: number[]) => {
+				await observer.query(
+					"SELECT pg_terminate_backend(pid) FROM unnest($1::int[]) AS pid",
+					[pids],
+				);
+				await until(async () => (await backends("true")).length === 0);
+			};
+			const cutWhileHeld = async (
+				call: (locked: ReturnType<typeof createDocument>) => Promise<unknown>,
+			) => {
+				const locked = createDocument({
+					name: `locked-${Math.random()}`,
+					canvas,
+				});
+				let release: () => void = () => {};
+				const released = new Promise<void>((resolve) => {
+					release = resolve;
+				});
+				let saved: () => void = () => {};
+				const holds = new Promise<void>((resolve) => {
+					saved = resolve;
+				});
+				const held = holder.transaction(async () => {
+					await holder.saveDoc(locked);
+					saved();
+					await released;
+					throw new Error("holder abandoned");
+				});
+				await holds;
+				const outcome = call(locked).then(
+					() => "fulfilled",
+					(error: Error) => error.message,
+				);
+				let waiting: number[] = [];
+				await until(async () => {
+					waiting = await backends("cardinality(pg_blocking_pids(pid)) > 0");
+					return waiting.length > 0;
+				});
+				await terminate(waiting);
+				release();
+				await expect(held).rejects.toThrow("holder abandoned");
+				return await outcome;
+			};
+
+			const during = await cutWhileHeld((locked) => store.saveDoc(locked));
+			expect(during).toMatch(/terminat|connection/i);
+			await store.saveDoc(createDocument({ name: "after call", canvas }));
+
+			const inTransaction = await cutWhileHeld((locked) =>
+				store.transaction(async () => {
+					await store.saveDoc(
+						createDocument({ name: "in transaction", canvas }),
+					);
+					await store.saveDoc(locked);
+				}),
+			);
+			expect(inTransaction).toMatch(/terminat|connection/i);
+			await store.saveDoc(
+				createDocument({ name: "after transaction", canvas }),
+			);
+
+			let resume: () => void = () => {};
+			const resumed = new Promise<void>((resolve) => {
+				resume = resolve;
+			});
+			let borrowed: () => void = () => {};
+			const isBorrowed = new Promise<void>((resolve) => {
+				borrowed = resolve;
+			});
+			const idle = store
+				.transaction(async () => {
+					await store.saveDoc(createDocument({ name: "borrowed", canvas }));
+					borrowed();
+					await resumed;
+					await store.saveDoc(
+						createDocument({ name: "borrowed late", canvas }),
+					);
+				})
+				.then(
+					() => "fulfilled",
+					(error: Error) => error.message,
+				);
+			await isBorrowed;
+			await terminate(await backends("true"));
+			await new Promise((resolve) => setTimeout(resolve, 50));
+			resume();
+			expect(await idle).toMatch(/terminat|connection/i);
+			await store.saveDoc(createDocument({ name: "after borrowed", canvas }));
+
+			await observer.query(
+				"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = $1",
+				[name],
+			);
+			await expect(
+				store.saveDoc(createDocument({ name: "on begin", canvas })),
+			).rejects.toThrow("terminating connection due to administrator command");
+			await store.saveDoc(createDocument({ name: "after begin", canvas }));
+
+			expect((await store.loadAll()).map((doc) => doc.name).sort()).toEqual([
+				"after begin",
+				"after borrowed",
+				"after call",
+				"after transaction",
+			]);
+			await new Promise((resolve) => setTimeout(resolve, 100));
+			expect(raised).toEqual([]);
+			await Promise.all([store.close(), holder.close()]);
+		} finally {
+			process.off("uncaughtException", onRaised);
+			process.off("unhandledRejection", onRaised);
+		}
+	});
+});
+
 describe("PostgreSQL query index", () => {
 	it("stores the folding and the path resolution these values are fixed to", () => {
 		const failure =
