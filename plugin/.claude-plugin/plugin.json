@@ -1,7 +1,7 @@
 {
   "name": "maket",
   "version": "1.0.0",
-  "description": "Visual design skill for Maket — plans layouts, composes documents, and guides Claude through structured design workflows",
+  "description": "Create visual documents with live preview, annotations and PDF export, from multi-page layouts to data-driven templates and interactive forms.",
   "author": {
     "name": "Alexandre Boyer",
     "email": "alexandre@boyer.dev"

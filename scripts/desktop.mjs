@@ -250,6 +250,7 @@ function renderPlainDmgBackground() {
 
 async function buildClaudeDesktopMcpb(outputPath) {
   const packageJson = JSON.parse(await readFile(join(ROOT, "package.json"), "utf8"));
+  const productManifest = JSON.parse(await readFile(join(ROOT, "manifest.json"), "utf8"));
   const desktopPackageJson = JSON.parse(await readFile(join(DESKTOP_DIR, "package.json"), "utf8"));
   if (desktopPackageJson.version !== packageJson.version) {
     throw new Error(
@@ -286,7 +287,8 @@ async function buildClaudeDesktopMcpb(outputPath) {
           name: "maket-app-bridge",
           display_name: "Maket App",
           version: packageJson.version,
-          description: "Connect Claude Desktop to the server embedded in Maket App.",
+          description: productManifest.description,
+          long_description: `${productManifest.long_description}\n\nRequires Maket App to be installed and running.`,
           icon: "icon.png",
           author: {
             name: "Alexandre Boyer",

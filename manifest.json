@@ -4,8 +4,8 @@
   "name": "maket",
   "display_name": "Maket",
   "version": "2.3.2",
-  "description": "Visual design tool for AI assistants — compose posters, flyers, labels, social posts with PDF export.",
-  "long_description": "Maket turns your AI assistant into a visual designer. Describe what you want — a poster, a flyer, a product label — and the AI composes it with precise typography, brand chartes, and your image library.\n\nA live preview opens automatically in your browser and updates in real time as the AI works. Annotate elements directly in the preview to give feedback. Export to PDF when you're done.",
+  "description": "Create visual documents with live preview, annotations and PDF export, from multi-page layouts to data-driven templates and interactive forms.",
+  "long_description": "Create and edit posters, flyers, brochures, reports, multi-page newsletters, diagrams and catalogs with Claude. Reuse brand guidelines and images from your library, follow the layout in a live preview, and annotate elements to request changes.\n\nGenerate personalized labels, badges or catalog pages from data collections. Build interactive forms and living documents, or organize collections of document-based records in Structured Workspaces.\n\nExport your documents to PDF. Prepare Gmail drafts with Maket, then review and send them yourself.",
   "author": {
     "name": "Alexandre Boyer",
     "url": "https://github.com/alexandreboyer"
