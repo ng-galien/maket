@@ -1,7 +1,8 @@
+import type { Store } from "@maket/store";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import express from "express";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { startTestApp } from "../../tests/helpers.js";
-import { createSQLiteStore, type Store } from "../services/store.js";
 import { createChartesRouter } from "./chartes.routes.js";
 
 describe("chartes routes", () => {

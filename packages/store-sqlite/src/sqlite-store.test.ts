@@ -1,6 +1,6 @@
+import { createDocument } from "@maket/store";
 import { describe, expect, it } from "vitest";
-import { createDocument } from "../types.js";
-import { createSQLiteStore } from "./store.js";
+import { createSQLiteStore } from "./sqlite-store.js";
 
 function makeDoc(name: string) {
 	return createDocument({

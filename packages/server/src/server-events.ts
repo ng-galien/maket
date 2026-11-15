@@ -1,4 +1,5 @@
 import { type StatePageProjection, stateRenderAttribute } from "@maket/shared";
+import type { Document } from "@maket/store";
 import type { Annotations } from "./services/annotations.js";
 import type { Bus } from "./services/bus.js";
 import type { CollectionCursors } from "./services/collection-cursor.js";
@@ -9,7 +10,6 @@ import type { ItemWindows } from "./services/item-windows.js";
 import type { MermaidDiagrams } from "./services/mermaid-diagrams.js";
 import type { StructuredWorkspaces } from "./services/structured-workspaces.js";
 import type { WsRegistry } from "./services/ws-registry.js";
-import type { Document } from "./types.js";
 
 export interface ServerEventDeps {
 	bus: Bus;

@@ -2,6 +2,8 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Collection } from "@maket/shared";
+import { createDocument } from "@maket/store";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderCollectionDocument } from "../lib/collection-render.js";
 import { selectedPages } from "../lib/maket-reader.js";
@@ -11,8 +13,6 @@ import type { CollectionCursors } from "../services/collection-cursor.js";
 import type { Config } from "../services/config.js";
 import type { DocumentRenderer } from "../services/document-renderer.js";
 import { createDocuments } from "../services/documents.js";
-import { createSQLiteStore } from "../services/store.js";
-import { createDocument } from "../types.js";
 import { createMaketPreviewTool, previewPack } from "./preview.js";
 
 const previewMocks = vi.hoisted(() => {
@@ -80,7 +80,7 @@ function fixture() {
 		dispose: vi.fn(async () => {}),
 	} as unknown as BrowserPool;
 	const documentRenderer = {
-		render: (doc: import("../types.js").Document) => doc,
+		render: (doc: import("@maket/store").Document) => doc,
 	} as Pick<DocumentRenderer, "render">;
 	const collectionCursors = {
 		resolve: () => null,
@@ -585,7 +585,7 @@ describe("maket_preview — action=snapshot", () => {
 
 		const documentRenderer = {
 			render: (
-				doc: import("../types.js").Document,
+				doc: import("@maket/store").Document,
 				options?: import("../services/document-renderer.js").DocumentRenderOptions,
 			) =>
 				renderCollectionDocument(

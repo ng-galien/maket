@@ -6,6 +6,7 @@ export default defineConfig({
       "packages/server",
       "packages/client",
       "packages/shared",
+      "packages/store-sqlite",
       "packages/stdio-bridge",
       "packages/runtime",
       "packages/agent-setup",

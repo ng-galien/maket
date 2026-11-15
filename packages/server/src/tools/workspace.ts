@@ -11,6 +11,7 @@
  * meta:updated, toast), `pending` (queue read + ack).
  */
 
+import type { Page } from "@maket/store";
 import { asFunction } from "awilix";
 import { z } from "zod";
 import type { ToolHandler } from "../core/container.js";
@@ -22,7 +23,6 @@ import type {
 	CollectionCursorView,
 } from "../services/collection-cursor.js";
 import type { Documents } from "../services/documents.js";
-import type { Page } from "../types.js";
 import { json, text } from "./_helpers.js";
 
 export interface WorkspaceDeps {

@@ -9,6 +9,9 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Collection } from "@maket/shared";
+import type { Store } from "@maket/store";
+import { createDocument } from "@maket/store";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import express from "express";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startTestApp } from "../../tests/helpers.js";
@@ -50,14 +53,12 @@ import { createItemWindows } from "../services/item-windows.js";
 import { createPageComposition } from "../services/page-composition.js";
 import type { PdfService } from "../services/pdf.js";
 import { createStateRenderer } from "../services/state-renderer.js";
-import { createSQLiteStore, type Store } from "../services/store.js";
 import {
 	createStructuredWorkspaces,
 	type StructuredWorkspaces,
 	type StructuredWorkspacesDeps,
 } from "../services/structured-workspaces.js";
 import { createMaketDocTool } from "../tools/documents.js";
-import { createDocument } from "../types.js";
 import { createExportRouter } from "./export.routes.js";
 
 const NO_EXTRA = {} as any;

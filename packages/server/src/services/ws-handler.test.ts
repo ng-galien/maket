@@ -12,10 +12,11 @@ import {
 	DEFAULT_SETTINGS,
 	type Settings,
 } from "@maket/shared";
+import { createDocument, type Document } from "@maket/store";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import { describe, expect, it, vi } from "vitest";
 import { onboardingDocumentName } from "../lib/onboarding-document.js";
 import { registerServerEvents } from "../server-events.js";
-import { createDocument, type Document } from "../types.js";
 import { createAnnotations } from "./annotations.js";
 import { createAssetsService } from "./assets.js";
 import { createBus } from "./bus.js";
@@ -28,7 +29,6 @@ import { createDocuments } from "./documents.js";
 import { createItemSources } from "./item-sources/item-sources.js";
 import { createItemWindows, type ItemWindows } from "./item-windows.js";
 import type { SettingsService } from "./settings.js";
-import { createSQLiteStore } from "./store.js";
 import {
 	createStructuredWorkspaces,
 	type StructuredWorkspaces,

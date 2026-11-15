@@ -1,4 +1,6 @@
 import type { DocumentStateData } from "@maket/shared";
+import { createDocument } from "@maket/store";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import puppeteer, { type Browser } from "puppeteer";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -16,8 +18,6 @@ import { createDocumentStates } from "../services/document-states.js";
 import { createDocuments } from "../services/documents.js";
 import { createLayoutService } from "../services/layout.js";
 import { createStateRenderer } from "../services/state-renderer.js";
-import { createSQLiteStore } from "../services/store.js";
-import { createDocument } from "../types.js";
 import { createMaketHtmlTool } from "./html.js";
 
 const ITEMS_SCHEMA = {

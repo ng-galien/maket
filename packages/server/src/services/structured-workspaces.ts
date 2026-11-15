@@ -23,6 +23,7 @@ import {
 	generatedStructuredWorkspaceIndex,
 	generateStructuredWorkspaceTemplates,
 	hasJsonFormSlot,
+	MessageError,
 	renderDocumentStatePage,
 	renderJsonFormsTemplate,
 	structuredWorkspaceBindingSchema,
@@ -40,11 +41,14 @@ import {
 	validateDocumentStateTemplateBindings,
 	validateStructuredWorkspaceDefinition,
 } from "@maket/shared";
+import type {
+	StoredItemQueryRow,
+	StructuredWorkspaceRepository,
+} from "@maket/store";
+import { createDocument, type Document, type Page } from "@maket/store";
 import { parseHTML } from "linkedom";
-import { MessageError } from "../lib/message-error.js";
 import { scopeCssToElement } from "../lib/scoped-css.js";
 import { assertStateMermaidSources } from "../lib/state-mermaid.js";
-import { createDocument, type Document, type Page } from "../types.js";
 import type { Bus } from "./bus.js";
 import type { DocumentStates } from "./document-states.js";
 import type { Documents } from "./documents.js";
@@ -72,8 +76,6 @@ import {
 	type PageFlow,
 	remapPageLinkNumbers,
 } from "./page-flow.js";
-import type { StoredItemQueryRow } from "./sqlite-store/structured-workspace-item-query.js";
-import type { StructuredWorkspaceRepository } from "./sqlite-store/structured-workspace-repository.js";
 
 /** One binding as an agent writes it: template documents by name or id, or
  * the templates themselves inline; Maket creates the documents it lacks. */

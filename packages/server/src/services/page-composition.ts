@@ -28,22 +28,22 @@ import {
 	styleWithPlacedBox,
 	validateDocumentStatePageTemplate,
 } from "@maket/shared";
-import { parseHTML } from "linkedom";
-import { stripActiveHtml } from "../lib/strip-active-html.js";
+import type { Store } from "@maket/store";
 import {
 	type Canvas,
 	createDocument,
 	type DocMeta,
 	type Document,
 	type Page,
-} from "../types.js";
+} from "@maket/store";
+import { parseHTML } from "linkedom";
+import { stripActiveHtml } from "../lib/strip-active-html.js";
 import type { AssetsService } from "./assets.js";
 import type { Bus } from "./bus.js";
 import type { DocumentRenderer } from "./document-renderer.js";
 import { validateStateTemplateUpdate } from "./document-states.js";
 import type { Documents } from "./documents.js";
 import { flowSourcePageId, isFlowContinuation } from "./page-flow.js";
-import type { Store } from "./store.js";
 import {
 	lockedDocumentMessage,
 	templateControlledPageMessage,

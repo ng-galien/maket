@@ -1,6 +1,8 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createDocument } from "@maket/store";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import { parseHTML } from "linkedom";
 import { describe, expect, it, vi } from "vitest";
 import { createAssetsService } from "../services/assets.js";
@@ -13,8 +15,6 @@ import { createDocumentStates } from "../services/document-states.js";
 import { createDocuments } from "../services/documents.js";
 import type { LayoutResult, LayoutService } from "../services/layout.js";
 import { createStateRenderer } from "../services/state-renderer.js";
-import { createSQLiteStore } from "../services/store.js";
-import { createDocument } from "../types.js";
 import {
 	createMaketHtmlTool as createMaketHtmlToolFactory,
 	type HtmlDeps,

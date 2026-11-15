@@ -1,10 +1,11 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { type Charte, createDocument, type Document } from "@maket/store";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import { parseHTML } from "linkedom";
 import { describe, expect, it, vi } from "vitest";
 import { decodeBundle } from "../lib/maket-format.js";
-import { type Charte, createDocument, type Document } from "../types.js";
 import { createAssetsService } from "./assets.js";
 import { createBundleExportService } from "./bundle-export.js";
 import { createBus } from "./bus.js";
@@ -16,7 +17,6 @@ import { createDocuments } from "./documents.js";
 import { createPdfService } from "./pdf.js";
 import { createStateRenderSlots } from "./state-render-slots.js";
 import { createStateRenderer } from "./state-renderer.js";
-import { createSQLiteStore } from "./store.js";
 import { createThumbnailService } from "./thumbnail.js";
 
 const doc = { name: "plan", meta: { charte: "brand" } } as unknown as Document;

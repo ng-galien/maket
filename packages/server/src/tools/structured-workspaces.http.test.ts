@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { StructuredWorkspaceHttpSource } from "@maket/shared";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type WebSocket from "ws";
 import { createAnnotations } from "../services/annotations.js";
@@ -13,7 +14,6 @@ import { createDocuments } from "../services/documents.js";
 import { createItemSources } from "../services/item-sources/item-sources.js";
 import { createItemWindows } from "../services/item-windows.js";
 import { createStateRenderer } from "../services/state-renderer.js";
-import { createSQLiteStore } from "../services/store.js";
 import { createStructuredWorkspaces } from "../services/structured-workspaces.js";
 import { createWsHandler } from "../services/ws-handler/index.js";
 import { createWsRegistry } from "../services/ws-registry.js";

@@ -15,6 +15,7 @@
  * overrides (puppeteer launcher) live on `opts`.
  */
 
+import type { Document } from "@maket/store";
 import { measureAutoPageHeights } from "../lib/auto-page-height.js";
 import {
 	type CollectionRenderMode,
@@ -29,7 +30,6 @@ import {
 } from "../lib/page-render-fingerprint.js";
 import { waitForPageStable } from "../lib/page-stable-wait.js";
 import { buildRenderSurfaceHtml } from "../lib/render-surface-html.js";
-import type { Document } from "../types.js";
 import type { AssetsService } from "./assets.js";
 import type { BrowserPool, RenderBrowser, RenderPage } from "./browser-pool.js";
 import type { CollectionCursors } from "./collection-cursor.js";

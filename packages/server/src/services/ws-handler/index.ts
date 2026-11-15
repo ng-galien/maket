@@ -11,8 +11,8 @@
  */
 
 import type { ConnectionCheckedSignal, WorkspaceCommand } from "@maket/shared";
+import { localizedOf } from "@maket/shared";
 import type WebSocket from "ws";
-import { localizedOf } from "../../lib/message-error.js";
 import { createCollectionCursors } from "../collection-cursor.js";
 import { createCollections } from "../collections.js";
 import { createPageComposition } from "../page-composition.js";

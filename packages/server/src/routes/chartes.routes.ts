@@ -7,9 +7,9 @@ import type {
 	ChartesListResponse,
 	HttpErrorResponse,
 } from "@maket/shared";
+import type { Store } from "@maket/store";
 import type { Response } from "express";
 import { Router as createRouter, type Router } from "express";
-import type { Store } from "../services/store.js";
 
 export interface ChartesRouterDeps {
 	store: Store;

@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
+import { createDocument } from "@maket/store";
 import { describe, expect, it } from "vitest";
-import { createDocument } from "../../types.js";
 import { createDocumentRepository } from "./document-repository.js";
 import { createDocumentStateRepository } from "./document-state-repository.js";
 import { initializeSQLiteSchema } from "./schema.js";

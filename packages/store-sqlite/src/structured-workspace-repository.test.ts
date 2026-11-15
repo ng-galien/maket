@@ -1,5 +1,6 @@
+import type { Store } from "@maket/store";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createSQLiteStore, type Store } from "../store.js";
+import { createSQLiteStore } from "./sqlite-store.js";
 
 describe("Structured Workspace item rows", () => {
 	let store: Store;

@@ -1,12 +1,12 @@
+import { createDocument } from "@maket/store";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import { describe, expect, it, vi } from "vitest";
-import { createDocument } from "../types.js";
 import { createBus } from "./bus.js";
 import { createCollections } from "./collections.js";
 import { createDocumentStates } from "./document-states.js";
 import { createDocuments } from "./documents.js";
 import { createStateRenderSlots } from "./state-render-slots.js";
 import { createStateRenderer } from "./state-renderer.js";
-import { createSQLiteStore } from "./store.js";
 
 const schema = {
 	type: "object",

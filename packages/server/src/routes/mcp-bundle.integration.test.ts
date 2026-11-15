@@ -2,6 +2,9 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Store } from "@maket/store";
+import { createDocument } from "@maket/store";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import {
 	Client,
 	StreamableHTTPClientTransport,
@@ -14,9 +17,7 @@ import { createAppContainer } from "../bootstrap.js";
 import { registerToolPacks } from "../core/tool-pack-registry.js";
 import { type Config, createConfig, ensureDirs } from "../services/config.js";
 import type { Documents } from "../services/documents.js";
-import { createSQLiteStore, type Store } from "../services/store.js";
 import { documentsPack } from "../tools/documents.js";
-import { createDocument } from "../types.js";
 
 const HISTORICAL_V1_BUNDLE = Buffer.from(
 	readFileSync(

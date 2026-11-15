@@ -1,12 +1,12 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createDocument } from "@maket/store";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import { describe, expect, it, vi } from "vitest";
 import type { Config } from "../services/config.js";
 import { createDocuments } from "../services/documents.js";
 import type { PdfService } from "../services/pdf.js";
-import { createSQLiteStore } from "../services/store.js";
-import { createDocument } from "../types.js";
 import { createMaketPdfTool, pdfPack } from "./pdf.js";
 
 function fixture() {

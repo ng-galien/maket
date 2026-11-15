@@ -3,10 +3,10 @@
  * The browser mirrors this state; it never replaces it on connection.
  */
 
-import { MessageError } from "../lib/message-error.js";
+import { MessageError } from "@maket/shared";
+import type { Store } from "@maket/store";
 import type { PendingMessage } from "../types.js";
 import type { Bus } from "./bus.js";
-import type { Store } from "./store.js";
 
 export interface Annotations {
 	create(annotation: PendingMessage): void;

@@ -11,6 +11,7 @@
  */
 
 import { writeFileSync } from "node:fs";
+import type { Document } from "@maket/store";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { asFunction } from "awilix";
 import { z } from "zod";
@@ -51,7 +52,6 @@ import {
 	type SettlingDocumentRenderer,
 } from "../services/document-renderer.js";
 import type { Documents } from "../services/documents.js";
-import type { Document } from "../types.js";
 import { text } from "./_helpers.js";
 
 export interface PreviewDeps {

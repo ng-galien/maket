@@ -17,6 +17,8 @@ components = [
   "snapshot@preview",
   "cursor@collections",
   "desktop",
+  "store",
+  "store-sqlite",
 ]
 
 [exclude]
@@ -56,6 +58,10 @@ maket_application_call_ref = """
   (kind = 'calls' OR kind = 'method_call')
   AND target ~ '**/dir:packages/**'
 """
+server_composition_source = "source ~ '**/dir:packages/dir:server/dir:src/module:bootstrap'"
+store_sqlite_target = "target.segment('external_pkg') = '@maket/store-sqlite'"
+store_source = "source ~ '**/dir:packages/dir:store/dir:src/**'"
+node_sqlite_target = "target ~ '**/path:node:sqlite/**'"
 tools_at_mcp_source = "source ~ '**/dir:packages/dir:server/dir:src/dir:tools/**'"
 routes_at_http_target = "target ~ '**/dir:packages/dir:server/dir:src/dir:routes/**'"
 store_at_client_source = "source ~ '**/dir:packages/dir:client/dir:src/dir:store/**'"
@@ -102,6 +108,20 @@ expr      = """
   => NOT (($client_source AND $server_target) OR ($server_source AND $client_target))
 """
 message   = "Client/server compile-time crossings must go through `packages/shared`."
+
+[[refs.where]]
+id        = "server-store-sqlite-dependency-stays-in-composition"
+severity  = "error"
+rationale = "Server code depends on the Store contract from `@maket/store`. Only the composition root creates the SQLite implementation, so another implementation can replace it without touching services, tools, or routes."
+expr      = "$server_source AND $dependency_import_ref AND NOT $server_composition_source => NOT $store_sqlite_target"
+message   = "`packages/server/src` must import `@maket/store-sqlite` only from `bootstrap.ts`; depend on the `Store` contract from `@maket/store`."
+
+[[refs.where]]
+id        = "store-dependency-stays-driver-free"
+severity  = "error"
+rationale = "The Store contract is implemented by several storage adapters; a database driver import ties it to one of them."
+expr      = "$store_source AND $dependency_import_ref => NOT $node_sqlite_target"
+message   = "`packages/store` must not import `node:sqlite`; the SQLite driver belongs to `@maket/store-sqlite`."
 
 [[refs.where]]
 id        = "tools@mcp-routes@http-dependency-does-not-import-routes"

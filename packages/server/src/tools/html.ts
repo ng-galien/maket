@@ -22,6 +22,7 @@ import {
 	hasJsonFormSlot,
 	validateDocumentStatePageTemplate,
 } from "@maket/shared";
+import type { Charte, Document, Page, Store } from "@maket/store";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { asFunction } from "awilix";
 import { parseHTML } from "linkedom";
@@ -44,8 +45,6 @@ import { validateStateTemplateUpdate } from "../services/document-states.js";
 import type { Documents } from "../services/documents.js";
 import type { LayoutResult, LayoutService } from "../services/layout.js";
 import { flowSourcePageId } from "../services/page-flow.js";
-import type { Store } from "../services/store.js";
-import type { Charte, Document, Page } from "../types.js";
 import { lockGuard, templatePageGuard, text } from "./_helpers.js";
 
 export interface HtmlDeps {

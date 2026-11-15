@@ -1,9 +1,9 @@
+import { createDocument } from "@maket/store";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import { describe, expect, it, vi } from "vitest";
-import { createDocument } from "../types.js";
 import { createBus } from "./bus.js";
 import { createCollections } from "./collections.js";
 import { createDocuments } from "./documents.js";
-import { createSQLiteStore } from "./store.js";
 
 function makeStoreDeps() {
 	const store = createSQLiteStore(":memory:");

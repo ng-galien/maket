@@ -1,6 +1,6 @@
 import type { DocumentStateSlotRenderer } from "@maket/shared";
+import type { Charte, Document } from "@maket/store";
 import { renderStateMermaid } from "../lib/state-mermaid.js";
-import type { Charte, Document } from "../types.js";
 import type { Documents } from "./documents.js";
 
 const DEFAULT_CACHE_SIZE = 256;

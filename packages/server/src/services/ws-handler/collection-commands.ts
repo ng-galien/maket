@@ -5,9 +5,9 @@
 import {
 	type Collection,
 	isCollectionCursorMode,
+	localizedOf,
 	type WorkspaceCommand,
 } from "@maket/shared";
-import { localizedOf } from "../../lib/message-error.js";
 import type { WsHandlerContext } from "./context.js";
 import { isPlainObject } from "./context.js";
 

@@ -1,5 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import type { Document } from "@maket/store";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import puppeteer, { type Browser } from "puppeteer";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -7,14 +9,12 @@ import {
 	shouldDisableSandbox,
 } from "../lib/chromium-sandbox.js";
 import { decodeBundle } from "../lib/maket-format.js";
-import type { Document } from "../types.js";
 import { createBrowserPool } from "./browser-pool.js";
 import { createBundleImportService } from "./bundle-import.js";
 import { createBus } from "./bus.js";
 import { createDocumentStates } from "./document-states.js";
 import { createDocuments } from "./documents.js";
 import { createLayoutService } from "./layout.js";
-import { createSQLiteStore } from "./store.js";
 
 function documentWith(
 	html: string,

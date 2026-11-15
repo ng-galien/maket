@@ -6,6 +6,8 @@
  * container by destructured parameter name.
  */
 
+import type { Store } from "@maket/store";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import type { AwilixContainer } from "awilix";
 import { asFunction, asValue, createContainer } from "awilix";
 import { createAppRouter } from "./routes/app.routes.js";
@@ -46,7 +48,6 @@ import { createPdfService } from "./services/pdf.js";
 import { createSettings } from "./services/settings.js";
 import { createStateRenderSlots } from "./services/state-render-slots.js";
 import { createStateRenderer } from "./services/state-renderer.js";
-import { createSQLiteStore, type Store } from "./services/store.js";
 import { createStructuredWorkspaces } from "./services/structured-workspaces.js";
 import { createThumbnailService } from "./services/thumbnail.js";
 import { createWsHandler } from "./services/ws-handler/index.js";

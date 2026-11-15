@@ -2,6 +2,8 @@ import crypto from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Store } from "@maket/store";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAppContainer } from "../bootstrap.js";
@@ -13,7 +15,6 @@ import { createMaketStructuredWorkspaceTool } from "../tools/structured-workspac
 import { createConfig } from "./config.js";
 import type { Documents } from "./documents.js";
 import type { ItemWindows } from "./item-windows.js";
-import { createSQLiteStore, type Store } from "./store.js";
 import {
 	isStructuredWorkspaceRefusal,
 	type StructuredWorkspaces,

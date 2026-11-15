@@ -1,10 +1,11 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Store } from "@maket/store";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAssetsService } from "../services/assets.js";
 import { createBus } from "../services/bus.js";
-import { createSQLiteStore, type Store } from "../services/store.js";
 import { assetsPack, createMaketImageTool } from "./assets.js";
 
 /** 1x1 transparent PNG. */

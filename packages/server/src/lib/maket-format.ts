@@ -32,8 +32,8 @@ import {
 	MAKET_BUNDLE_KIND as SHARED_BUNDLE_KIND,
 	validateBundleManifest,
 } from "@maket/shared";
+import type { Charte, Document } from "@maket/store";
 import JSZip from "jszip";
-import type { Charte, Document } from "../types.js";
 
 export const MAKET_BUNDLE_KIND = SHARED_BUNDLE_KIND;
 export const MAKET_BUNDLE_EXT = SHARED_BUNDLE_EXT;

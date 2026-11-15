@@ -1,4 +1,4 @@
-import type { Charte } from "../types.js";
+import type { Charte } from "@maket/store";
 
 export const MERMAID_COLOR_ROLES = [
 	"bg",

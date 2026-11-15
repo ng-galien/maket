@@ -5,7 +5,7 @@ import {
 	resolveCollectionText,
 	validateCollectionTemplate,
 } from "@maket/shared";
-import type { Document, Page } from "../types.js";
+import type { Document, Page } from "@maket/store";
 
 export type CollectionRenderMode = "template" | "rendered" | "all";
 

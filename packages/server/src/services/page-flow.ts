@@ -18,10 +18,10 @@
 
 import { createHash } from "node:crypto";
 import type { DocumentStateFlowRange } from "@maket/shared";
+import type { Document, Page } from "@maket/store";
 import { escapeCssValue, stripStyleClose } from "../lib/css-escape.js";
 import { installNetworkGuard } from "../lib/page-network-guard.js";
 import { waitForPageStable } from "../lib/page-stable-wait.js";
-import type { Document, Page } from "../types.js";
 import type { BrowserPool, RenderPage } from "./browser-pool.js";
 import type { Bus } from "./bus.js";
 import type { Documents } from "./documents.js";

@@ -19,16 +19,14 @@ import {
 	structuredWorkspaceSchemaDeclaresPath,
 	structuredWorkspaceTemplateFields,
 } from "@maket/shared";
-import type { Bus } from "../bus.js";
-import type { Documents } from "../documents.js";
 import type {
 	StoredItemKey,
 	StoredItemQueryRow,
-} from "../sqlite-store/structured-workspace-item-query.js";
-import type {
 	StoredStructuredWorkspaceItem,
 	StructuredWorkspaceRepository,
-} from "../sqlite-store/structured-workspace-repository.js";
+} from "@maket/store";
+import type { Bus } from "../bus.js";
+import type { Documents } from "../documents.js";
 import type {
 	ItemCreation,
 	ItemPage,

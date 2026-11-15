@@ -11,6 +11,7 @@
  */
 
 import { basename, extname } from "node:path";
+import type { AssetRow, Store } from "@maket/store";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { asFunction } from "awilix";
 import { z } from "zod";
@@ -19,7 +20,6 @@ import type { ToolPack } from "../core/tool-pack.js";
 import type { AssetsService } from "../services/assets.js";
 import { validateAssetToken } from "../services/assets.js";
 import type { Bus } from "../services/bus.js";
-import type { AssetRow, Store } from "../services/store.js";
 import { text } from "./_helpers.js";
 
 export interface AssetsDeps {

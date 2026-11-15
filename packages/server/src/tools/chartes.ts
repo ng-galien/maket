@@ -9,6 +9,7 @@
  * Deps: `store` (charte CRUD), `bus` (charte:updated), `assets` (charteToken).
  */
 
+import type { Charte, Store } from "@maket/store";
 import { asFunction } from "awilix";
 import { z } from "zod";
 import type { ToolHandler } from "../core/container.js";
@@ -16,8 +17,6 @@ import type { ToolPack } from "../core/tool-pack.js";
 import { composeCharteCss } from "../lib/charte-css.js";
 import type { AssetsService } from "../services/assets.js";
 import type { Bus } from "../services/bus.js";
-import type { Store } from "../services/store.js";
-import type { Charte } from "../types.js";
 import { text } from "./_helpers.js";
 
 export interface ChartesDeps {

@@ -10,6 +10,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { Charte, Document } from "@maket/store";
 import { POSTER_WAVES } from "../packages/client/src/demo/illustrations.js";
 import {
   type DemoScenario,
@@ -23,7 +24,6 @@ import { socialSeriesScenario } from "../packages/client/src/demo/scenario-socia
 import { livingChecklistScenario } from "../packages/client/src/demo/scenario-state.js";
 import { appWireframeScenario } from "../packages/client/src/demo/scenario-wireframe.js";
 import { type BundleAsset, encodeBundleV2 } from "../packages/server/src/lib/maket-format.js";
-import type { Charte, Document } from "../packages/server/src/types.js";
 
 const OUT_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "starters");
 const STARTER_EXPORTED_AT = "2000-01-01T00:00:00.000Z";

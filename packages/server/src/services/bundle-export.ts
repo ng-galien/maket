@@ -9,6 +9,7 @@ import {
 	renderDocumentStatePage,
 	type StructuredWorkspaceDefinition,
 } from "@maket/shared";
+import type { Charte, Document, Store } from "@maket/store";
 import {
 	collectAssetFilenames,
 	loadAssetsFromDir,
@@ -19,7 +20,6 @@ import {
 	encodeBundleV2,
 } from "../lib/maket-format.js";
 import { stripDocumentNavigationHtml } from "../lib/strip-active-html.js";
-import type { Charte, Document } from "../types.js";
 import type { Collections } from "./collections.js";
 import type { Config } from "./config.js";
 import {
@@ -28,7 +28,6 @@ import {
 } from "./document-renderer.js";
 import type { Documents } from "./documents.js";
 import type { StateRenderSlots } from "./state-render-slots.js";
-import type { Store } from "./store.js";
 import type {
 	ItemLeftOut,
 	StructuredWorkspaces,

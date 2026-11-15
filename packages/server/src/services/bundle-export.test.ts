@@ -1,8 +1,9 @@
 import { renderDocumentStatePage } from "@maket/shared";
+import { createDocument, type Document } from "@maket/store";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import { parseHTML } from "linkedom";
 import { describe, expect, it, vi } from "vitest";
 import { decodeBundle } from "../lib/maket-format.js";
-import { createDocument, type Document } from "../types.js";
 import { createBundleExportService } from "./bundle-export.js";
 import { createBus } from "./bus.js";
 import { createCollections } from "./collections.js";
@@ -10,7 +11,6 @@ import type { Config } from "./config.js";
 import { createDocumentStates } from "./document-states.js";
 import { createDocuments } from "./documents.js";
 import { createStateRenderSlots } from "./state-render-slots.js";
-import { createSQLiteStore } from "./store.js";
 
 describe("bundle export — Workspace collection copies", () => {
 	it("exports a flowed collection page as authored pages after its flow is measured", async () => {

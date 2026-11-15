@@ -6,8 +6,8 @@
  * JavaScript, so the event loop stays free.
  */
 
+import type { Document } from "@maket/store";
 import type { BrowserPool, RenderPage } from "../services/browser-pool.js";
-import type { Document } from "../types.js";
 import { measureAutoPageHeights } from "./auto-page-height.js";
 import {
 	fitsInline,

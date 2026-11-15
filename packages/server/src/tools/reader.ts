@@ -16,6 +16,8 @@
  */
 
 import type { DocumentStateClientView } from "@maket/shared";
+import { localizedOf } from "@maket/shared";
+import type { Document } from "@maket/store";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { asFunction } from "awilix";
 import { z } from "zod";
@@ -29,7 +31,6 @@ import {
 	readerImage,
 	referencedAssets,
 } from "../lib/maket-reader.js";
-import { localizedOf } from "../lib/message-error.js";
 import { documentReadingPath } from "../lib/reading-link.js";
 import { stripActiveHtml } from "../lib/strip-active-html.js";
 import type { CollectionCursors } from "../services/collection-cursor.js";
@@ -38,7 +39,6 @@ import type { DocumentRenderer } from "../services/document-renderer.js";
 import { renderDocumentSettled } from "../services/document-renderer.js";
 import type { DocumentStateMutations } from "../services/document-state-mutations.js";
 import type { Documents } from "../services/documents.js";
-import type { Document } from "../types.js";
 import { json, text } from "./_helpers.js";
 
 export interface ReaderDeps {

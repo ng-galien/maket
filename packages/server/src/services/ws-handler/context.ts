@@ -3,8 +3,8 @@
  */
 
 import type { WorkspaceCommand } from "@maket/shared";
+import type { Document, Store } from "@maket/store";
 import type WebSocket from "ws";
-import type { Document } from "../../types.js";
 import type { Annotations } from "../annotations.js";
 import type { AssetsService } from "../assets.js";
 import type { Bus } from "../bus.js";
@@ -17,7 +17,6 @@ import type { Documents } from "../documents.js";
 import type { ItemWindows } from "../item-windows.js";
 import type { PageComposition } from "../page-composition.js";
 import type { SettingsService } from "../settings.js";
-import type { Store } from "../store.js";
 import type { StructuredWorkspaces } from "../structured-workspaces.js";
 import type { WsRegistry } from "../ws-registry.js";
 

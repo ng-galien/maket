@@ -5,7 +5,7 @@
  * they produce so any client can open the result in Maket.
  */
 
-import type { Document } from "../types.js";
+import type { Document } from "@maket/store";
 
 export function documentReadingPath(
 	document: Pick<Document, "id" | "meta">,

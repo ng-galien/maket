@@ -9,9 +9,9 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join } from "node:path";
+import type { Canvas, Document } from "@maket/store";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { Canvas, Document } from "../types.js";
 
 export const MAKET_PAGE_VIEW_URI = "ui://maket/page";
 export const MCP_APP_MIME_TYPE = "text/html;profile=mcp-app";

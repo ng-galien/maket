@@ -1,7 +1,11 @@
 import crypto from "node:crypto";
 import type { DatabaseSync, StatementSync } from "node:sqlite";
-import type { Document, Page } from "../../types.js";
-import { createDocument } from "../../types.js";
+import {
+	createDocument,
+	type Document,
+	type DocumentRepository,
+	type Page,
+} from "@maket/store";
 import {
 	DOCUMENT_NOW_SQL,
 	NEXT_DOCUMENT_UPDATED_AT_SQL,
@@ -35,22 +39,6 @@ const PAGE_UPSERT_SQL = `
     collection = excluded.collection,
 		provenance = excluded.provenance
 `;
-
-export interface DocumentRepository {
-	saveDoc(d: Document): void;
-	saveDocs(docs: Document[]): void;
-	/** Every document, or every document but the Structured Workspace item
-	 * documents, which are loaded on demand. */
-	loadAll(options?: { withoutItemDocuments?: boolean }): Document[];
-	loadOne(name: string): Document | null;
-	loadById(id: string): Document | null;
-	renameDoc(name: string, newName: string): void;
-	/** Write only the pin timestamp; the document revision is unchanged. */
-	setDocumentPin(name: string, pinnedAt: string | null): void;
-	deleteDoc(name: string): void;
-	isEmpty(): boolean;
-	listTimestamps(): Map<string, string>;
-}
 
 export function createDocumentRepository(db: DatabaseSync): DocumentRepository {
 	const statements = prepareDocumentStatements(db);

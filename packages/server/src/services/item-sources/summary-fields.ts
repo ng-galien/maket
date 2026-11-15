@@ -10,7 +10,7 @@ import {
 	type StructuredWorkspaceDataSchema,
 	structuredWorkspaceTemplateFields,
 } from "@maket/shared";
-import type { Page } from "../../types.js";
+import type { Page } from "@maket/store";
 
 export interface SummaryFieldRule {
 	whole: boolean;

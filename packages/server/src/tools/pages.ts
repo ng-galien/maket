@@ -14,6 +14,7 @@ import {
 	validateDocumentStatePageTemplate,
 	validateJsonFormsTemplate,
 } from "@maket/shared";
+import type { Document, Page } from "@maket/store";
 import { asFunction } from "awilix";
 import { z } from "zod";
 import type { ToolHandler } from "../core/container.js";
@@ -23,7 +24,6 @@ import { stripActiveHtml } from "../lib/strip-active-html.js";
 import type { Bus } from "../services/bus.js";
 import type { Documents } from "../services/documents.js";
 import type { PageComposition } from "../services/page-composition.js";
-import type { Document, Page } from "../types.js";
 import { json, lockGuard, templatePageGuard, text } from "./_helpers.js";
 import { normalizeImageSrc } from "./html.js";
 

@@ -1,8 +1,8 @@
+import { createDocument } from "@maket/store";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import { describe, expect, it, vi } from "vitest";
-import { createDocument } from "../types.js";
 import { createAnnotations } from "./annotations.js";
 import { createBus } from "./bus.js";
-import { createSQLiteStore } from "./store.js";
 
 describe("annotations persistence boundary", () => {
 	it("survives service recreation and preserves document scope", () => {

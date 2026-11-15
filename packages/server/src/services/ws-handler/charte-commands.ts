@@ -3,8 +3,8 @@
  */
 
 import type { WorkspaceCommand } from "@maket/shared";
+import type { Charte } from "@maket/store";
 import { composeCharteCss } from "../../lib/charte-css.js";
-import type { Charte } from "../../types.js";
 import type { WsHandlerContext } from "./context.js";
 import { isPlainObject, isStringArray } from "./context.js";
 

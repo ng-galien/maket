@@ -1,9 +1,9 @@
+import { createDocument } from "@maket/store";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import { describe, expect, it, vi } from "vitest";
 import { createBus } from "../services/bus.js";
 import { createDocuments } from "../services/documents.js";
 import { createPageComposition } from "../services/page-composition.js";
-import { createSQLiteStore } from "../services/store.js";
-import { createDocument } from "../types.js";
 import { canvasPack, createMaketCanvasTool } from "./canvas.js";
 
 function compositionFor(

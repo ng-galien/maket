@@ -7,9 +7,9 @@
  * the browser short-circuits repeat requests until the doc changes.
  */
 
+import type { Store } from "@maket/store";
 import { Router as createRouter, type Router } from "express";
 import type { Documents } from "../services/documents.js";
-import type { Store } from "../services/store.js";
 import type { ThumbnailService } from "../services/thumbnail.js";
 
 export interface ThumbnailRouterDeps {

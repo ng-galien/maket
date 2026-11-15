@@ -1,9 +1,10 @@
 import type { DatabaseSync, StatementSync } from "node:sqlite";
+import type { Collection } from "@maket/shared";
 import {
 	formatCollectionTemplateIssues,
 	validateCollection,
 } from "@maket/shared";
-import type { Collection } from "../../types.js";
+import type { CollectionRepository } from "@maket/store";
 
 const COLLECTION_UPSERT_SQL = `
   INSERT INTO collections (name, description, schema, created_at, updated_at)
@@ -18,13 +19,6 @@ const COLLECTION_ROW_INSERT_SQL = `
   INSERT INTO collection_rows (collection_name, id, position, data, created_at, updated_at)
   VALUES ($collection_name, $id, $position, $data, datetime('now'), datetime('now'))
 `;
-
-export interface CollectionRepository {
-	saveCollection(c: Collection): void;
-	loadAllCollections(): Collection[];
-	loadCollection(name: string): Collection | null;
-	deleteCollection(name: string): boolean;
-}
 
 export function createCollectionRepository(
 	db: DatabaseSync,

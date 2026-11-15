@@ -1,14 +1,14 @@
 import { DatabaseSync } from "node:sqlite";
+import { createDocument } from "@maket/store";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import { parseHTML } from "linkedom";
 import { describe, expect, it, vi } from "vitest";
-import { createDocument } from "../types.js";
 import { createBus } from "./bus.js";
 import { createDocumentStateMutations } from "./document-state-mutations.js";
 import { createDocumentStates } from "./document-states.js";
 import { createDocuments } from "./documents.js";
 import { createItemSources } from "./item-sources/item-sources.js";
 import { createItemWindows, type ItemWindows } from "./item-windows.js";
-import { createSQLiteStore } from "./store.js";
 import {
 	createStructuredWorkspaces,
 	isStructuredWorkspaceRefusal,

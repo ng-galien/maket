@@ -1,13 +1,13 @@
+import { createDocument } from "@maket/store";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import { describe, expect, it } from "vitest";
 import {
 	createMermaidDiagramSpec,
 	mermaidSpecAttribute,
 	renderMermaidDiagram,
 } from "../lib/mermaid-document.js";
-import { createDocument } from "../types.js";
 import { createDocuments } from "./documents.js";
 import { createMermaidDiagrams } from "./mermaid-diagrams.js";
-import { createSQLiteStore } from "./store.js";
 
 describe("MermaidDiagrams", () => {
 	it("refreshes and persists every diagram attached to an updated charte", () => {

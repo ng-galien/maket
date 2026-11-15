@@ -1,4 +1,5 @@
 import type { DatabaseSync, StatementSync } from "node:sqlite";
+import type { AssetInput, AssetRepository, AssetRow } from "@maket/store";
 
 const ASSET_UPSERT_SQL = `
   INSERT INTO assets (filename, title, description, category, tags, credit, width, height, orientation, created_at)
@@ -13,39 +14,6 @@ const ASSET_UPSERT_SQL = `
     height = coalesce(excluded.height, assets.height),
     orientation = coalesce(excluded.orientation, assets.orientation)
 `;
-
-export interface AssetInput {
-	filename: string;
-	title?: string;
-	description?: string;
-	category?: string;
-	tags?: string[];
-	credit?: string;
-	width?: number;
-	height?: number;
-	orientation?: string;
-}
-
-export interface AssetRow {
-	filename: string;
-	title: string | null;
-	description: string | null;
-	category: string | null;
-	tags: string[];
-	credit: string | null;
-	width: number | null;
-	height: number | null;
-	orientation: string | null;
-	created_at: string;
-}
-
-export interface AssetRepository {
-	saveAsset(a: AssetInput): void;
-	saveAssets(assets: AssetInput[]): void;
-	loadAllAssets(): AssetRow[];
-	loadAsset(filename: string): AssetRow | null;
-	deleteAsset(filename: string): boolean;
-}
 
 export function createAssetRepository(db: DatabaseSync): AssetRepository {
 	const statements = prepareAssetStatements(db);

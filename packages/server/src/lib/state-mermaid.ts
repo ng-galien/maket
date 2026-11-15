@@ -2,17 +2,17 @@ import {
 	type DocumentStateData,
 	type DocumentStateSchema,
 	documentStateFormatValues,
+	MessageError,
 	mermaidStateFormat,
 	readJsonPointer,
 	stripActiveIn,
 } from "@maket/shared";
+import type { Charte } from "@maket/store";
 import { parseHTML } from "linkedom";
-import type { Charte } from "../types.js";
 import {
 	createMermaidDiagramSpec,
 	renderMermaidDiagram,
 } from "./mermaid-document.js";
-import { MessageError } from "./message-error.js";
 
 /** The SVG of a Mermaid source held by the state, drawn with the charte,
  * stripped of active content like any rendered output, and written back with

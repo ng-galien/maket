@@ -1,4 +1,4 @@
-import type { Document, Page } from "../types.js";
+import type { Document, Page } from "@maket/store";
 
 /** Projections inherit presentation from their template; only this one
  * document-level option may be updated directly on an owned template. */

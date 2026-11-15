@@ -1,6 +1,6 @@
+import type { Charte } from "@maket/store";
+import { createDocument } from "@maket/store";
 import { describe, expect, it } from "vitest";
-import type { Charte } from "../types.js";
-import { createDocument } from "../types.js";
 import type { BundleAsset } from "./maket-format.js";
 import {
 	bundleFilename,

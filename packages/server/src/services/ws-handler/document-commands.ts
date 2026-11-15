@@ -7,8 +7,8 @@ import {
 	type WorkspaceCommand,
 	type WorkspaceStateSignal,
 } from "@maket/shared";
+import { createDocument, type Document } from "@maket/store";
 import type WebSocket from "ws";
-import { createDocument, type Document } from "../../types.js";
 import {
 	canUpdateDocumentMetadata,
 	documentDuplicationBlockMessage,

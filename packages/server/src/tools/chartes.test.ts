@@ -1,10 +1,10 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import { describe, expect, it, vi } from "vitest";
 import { createAssetsService } from "../services/assets.js";
 import { createBus } from "../services/bus.js";
-import { createSQLiteStore } from "../services/store.js";
 import { chartesPack, createMaketCharteTool } from "./chartes.js";
 
 function fixture() {

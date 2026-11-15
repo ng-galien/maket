@@ -9,12 +9,12 @@
  * uniform across the tool surface.
  */
 
+import type { Document, Page } from "@maket/store";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import {
 	lockedDocumentMessage,
 	templateControlledPageMessage,
 } from "../services/structured-workspace-policy.js";
-import type { Document, Page } from "../types.js";
 
 export interface TextOpts {
 	/** Tag the result as an error (MCP `isError: true`). */

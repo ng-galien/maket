@@ -21,11 +21,10 @@ import type {
 	CollectionCursorMode,
 	PageCollectionCursor,
 } from "@maket/shared";
-import { MessageError } from "../lib/message-error.js";
+import { MessageError } from "@maket/shared";
+import type { CollectionCursorRecord, Store } from "@maket/store";
 import type { Bus } from "./bus.js";
 import type { Documents } from "./documents.js";
-import type { CollectionCursorRecord } from "./sqlite-store/collection-cursor-repository.js";
-import type { Store } from "./store.js";
 
 type StoredCollectionCursor = CollectionCursorRecord;
 

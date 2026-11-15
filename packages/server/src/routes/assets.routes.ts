@@ -15,6 +15,7 @@ import {
 // read at runtime — removed.
 import { extname, join, resolve, sep } from "node:path";
 import type { AssetsListResponse, UploadResponse } from "@maket/shared";
+import type { Store } from "@maket/store";
 import type { Request, Response } from "express";
 import express, { Router as createRouter, type Router } from "express";
 import { BodyTooLargeError, readBoundedBody } from "../lib/bounded-body.js";
@@ -25,7 +26,6 @@ import {
 } from "../services/assets.js";
 import type { Bus } from "../services/bus.js";
 import type { Config } from "../services/config.js";
-import type { Store } from "../services/store.js";
 
 // Single image cap. ~32 MB lets a high-res photo through; well below "fill
 // the disk" or "fill the heap" territory.

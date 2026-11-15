@@ -2,14 +2,14 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import type { Store } from "@maket/store";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createAppContainer } from "../../bootstrap.js";
-import type { Annotations } from "../annotations.js";
-import { createConfig } from "../config.js";
-import type { Documents } from "../documents.js";
-import { createSQLiteStore, type Store } from "../store.js";
-import type { StructuredWorkspaces } from "../structured-workspaces.js";
-import { initializeSQLiteSchema } from "./schema.js";
+import { createAppContainer } from "../bootstrap.js";
+import type { Annotations } from "./annotations.js";
+import { createConfig } from "./config.js";
+import type { Documents } from "./documents.js";
+import type { StructuredWorkspaces } from "./structured-workspaces.js";
 
 const browserPool = {
 	async get(): Promise<never> {
@@ -285,7 +285,7 @@ describe("schema v22: declared identity and insertion sequence", () => {
 				rows(raw, "SELECT * FROM structured_workspace_items ORDER BY id"),
 			]);
 		const settled = snapshot();
-		initializeSQLiteSchema(raw);
+		createSQLiteStore(path).close();
 		expect(snapshot()).toBe(settled);
 		after.close();
 		raw.close();

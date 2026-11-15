@@ -1,10 +1,11 @@
+import type { Store } from "@maket/store";
+import { createDocument } from "@maket/store";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import express from "express";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startTestApp } from "../../tests/helpers.js";
 import { createDocuments } from "../services/documents.js";
-import { createSQLiteStore, type Store } from "../services/store.js";
 import type { ThumbnailService } from "../services/thumbnail.js";
-import { createDocument } from "../types.js";
 import { createThumbnailRouter } from "./thumbnail.routes.js";
 
 describe("thumbnail routes", () => {

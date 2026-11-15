@@ -1,10 +1,10 @@
+import { createSQLiteStore } from "@maket/store-sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createBus } from "./bus.js";
 import { createDocumentStates } from "./document-states.js";
 import { createDocuments } from "./documents.js";
 import { createItemSources } from "./item-sources/item-sources.js";
 import { createItemWindows, type ItemWindows } from "./item-windows.js";
-import { createSQLiteStore } from "./store.js";
 import {
 	createStructuredWorkspaces,
 	type StructuredWorkspaces,

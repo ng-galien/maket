@@ -1,5 +1,5 @@
 import type { DatabaseSync, StatementSync } from "node:sqlite";
-import type { Charte } from "../../types.js";
+import type { CharteRepository } from "@maket/store";
 
 const CHARTE_UPSERT_SQL = `
   INSERT INTO chartes (name, data, created_at, updated_at)
@@ -8,13 +8,6 @@ const CHARTE_UPSERT_SQL = `
     data       = excluded.data,
     updated_at = datetime('now')
 `;
-
-export interface CharteRepository {
-	saveCharte(c: Charte): void;
-	loadAllChartes(): Charte[];
-	loadCharte(name: string): Charte | null;
-	deleteCharte(name: string): boolean;
-}
 
 export function createCharteRepository(db: DatabaseSync): CharteRepository {
 	const statements = prepareCharteStatements(db);

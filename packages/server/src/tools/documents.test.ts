@@ -2,6 +2,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Collection } from "@maket/shared";
+import { createDocument } from "@maket/store";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import { describe, expect, it, vi } from "vitest";
 import { decodeBundle, encodeBundleV1 } from "../lib/maket-format.js";
 import { createAnnotations } from "../services/annotations.js";
@@ -17,8 +19,6 @@ import type { Config } from "../services/config.js";
 import { createDocumentStates } from "../services/document-states.js";
 import { createDocuments } from "../services/documents.js";
 import { createPageComposition } from "../services/page-composition.js";
-import { createSQLiteStore } from "../services/store.js";
-import { createDocument } from "../types.js";
 import {
 	createMaketDocTool as createMaketDocToolFactory,
 	type DocumentsDeps,

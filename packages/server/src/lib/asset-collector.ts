@@ -9,7 +9,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import type { Document } from "../types.js";
+import type { Document } from "@maket/store";
 import type { BundleAsset } from "./maket-format.js";
 
 // Matches `/assets/<filename>` in any attribute or url() — the single form

@@ -15,11 +15,11 @@ import {
 	structuredWorkspaceDefaultIndexPageSize,
 	structuredWorkspaceMaxBatch,
 } from "@maket/shared";
+import type { StructuredWorkspaceRepository } from "@maket/store";
 import type { Bus } from "./bus.js";
 import type { ItemQuery, ItemSummary } from "./item-sources/item-source.js";
 import { itemSourceError } from "./item-sources/item-source-error.js";
 import type { ItemSources } from "./item-sources/item-sources.js";
-import type { StructuredWorkspaceRepository } from "./sqlite-store/structured-workspace-repository.js";
 
 export interface ItemWindowRequest extends StructuredCollectionQuery {
 	/** The `next` of the current window: extend it instead of replacing it. */

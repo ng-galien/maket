@@ -80,7 +80,9 @@ function pack(dev: boolean): void {
     log("Installing production dependencies...");
     const rootPkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf-8"));
     const serverPkg = JSON.parse(readFileSync(join(ROOT, "packages/server/package.json"), "utf-8"));
-    const { "@maket/shared": _shared, ...serverDeps } = serverPkg.dependencies ?? {};
+    const serverDeps = Object.fromEntries(
+      Object.entries(serverPkg.dependencies ?? {}).filter(([name]) => !name.startsWith("@maket/")),
+    );
     const stagingPkg = {
       name: "maket",
       version: rootPkg.version,

@@ -4,16 +4,15 @@ import {
 	type DocumentStateRevision,
 	type DocumentStateSchema,
 	type JsonPatchOperation,
+	MessageError,
 	validateDocumentState,
 	validateStructuredWorkspaceItemData,
 } from "@maket/shared";
-import { MessageError } from "../lib/message-error.js";
+import type { DocumentStateRetentionChange, Store } from "@maket/store";
 import { assertStateMermaidSources } from "../lib/state-mermaid.js";
 import type { DocumentStates, DocumentStateView } from "./document-states.js";
 import type { Documents } from "./documents.js";
 import { itemSourceError } from "./item-sources/item-source-error.js";
-import type { DocumentStateRetentionChange } from "./sqlite-store/document-state-repository.js";
-import type { Store } from "./store.js";
 import type { StructuredWorkspaces } from "./structured-workspaces.js";
 
 export interface DocumentStateMutations {

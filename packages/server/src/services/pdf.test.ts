@@ -1,8 +1,9 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Document } from "@maket/store";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import { describe, expect, it, vi } from "vitest";
-import type { Document } from "../types.js";
 import { createAssetsService } from "./assets.js";
 import type { Config } from "./config.js";
 import { createDocumentRenderer } from "./document-renderer.js";
@@ -10,7 +11,6 @@ import { createDocuments } from "./documents.js";
 import { buildPrintHtml, createPdfService } from "./pdf.js";
 import { createStateRenderSlots } from "./state-render-slots.js";
 import { createStateRenderer } from "./state-renderer.js";
-import { createSQLiteStore } from "./store.js";
 
 function fixture() {
 	const tmp = mkdtempSync(join(tmpdir(), "maket-pdf-"));

@@ -1,10 +1,10 @@
+import { createDocument } from "@maket/store";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import { describe, expect, it } from "vitest";
 import { createBus } from "../services/bus.js";
 import { createCollectionCursors } from "../services/collection-cursor.js";
 import { createCollections } from "../services/collections.js";
 import { createDocuments } from "../services/documents.js";
-import { createSQLiteStore } from "../services/store.js";
-import { createDocument } from "../types.js";
 import { collectionsPack, createMaketCollectionTool } from "./collections.js";
 
 const NO_EXTRA = {} as any;

@@ -13,12 +13,12 @@
  * (puppeteer access). `opts` exists for test overrides only.
  */
 
+import type { Document } from "@maket/store";
 import { measureAutoPageHeights } from "../lib/auto-page-height.js";
 import { inlineImages } from "../lib/image-inline.js";
 import { installNetworkGuard } from "../lib/page-network-guard.js";
 import { waitForPageStable } from "../lib/page-stable-wait.js";
 import { buildRenderSurfaceHtml } from "../lib/render-surface-html.js";
-import type { Document } from "../types.js";
 import type { AssetsService } from "./assets.js";
 import type { BrowserPool } from "./browser-pool.js";
 import type { Config } from "./config.js";

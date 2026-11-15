@@ -4,7 +4,7 @@ import {
 	renderDocumentStatePage,
 	type StatePageProjection,
 } from "@maket/shared";
-import type { Document, Page } from "../types.js";
+import type { Document, Page } from "@maket/store";
 import type { DocumentStates, DocumentStateView } from "./document-states.js";
 import {
 	type FlowRanges,

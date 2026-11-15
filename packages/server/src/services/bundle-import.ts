@@ -1,16 +1,15 @@
 import crypto from "node:crypto";
 import { rmSync } from "node:fs";
 import type { BundleAnnotationSnapshot } from "@maket/shared";
+import type { Document, Store } from "@maket/store";
+import { createDocument } from "@maket/store";
 import { writeBundleAssets } from "../lib/asset-writer.js";
 import { type DecodedBundle, uniqueName } from "../lib/maket-format.js";
 import { stripActiveHtml } from "../lib/strip-active-html.js";
-import type { Document } from "../types.js";
-import { createDocument } from "../types.js";
 import type { Bus } from "./bus.js";
 import type { Config } from "./config.js";
 import type { DocumentStates } from "./document-states.js";
 import type { Documents } from "./documents.js";
-import type { Store } from "./store.js";
 import type { StructuredWorkspaces } from "./structured-workspaces.js";
 
 export interface BundleImportResult {

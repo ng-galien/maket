@@ -1,5 +1,5 @@
+import { createDocument } from "@maket/store";
 import { describe, expect, it, vi } from "vitest";
-import { createDocument } from "../types.js";
 import { createCollectionRenderer } from "./collection-renderer.js";
 
 const schema = {

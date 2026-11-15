@@ -2,8 +2,8 @@ import type {
 	DocumentStateClientView,
 	StatePageProjection,
 } from "@maket/shared";
+import type { Document } from "@maket/store";
 import type { CollectionRenderOptions } from "../lib/collection-render.js";
-import type { Document } from "../types.js";
 import type { CollectionRenderer } from "./collection-renderer.js";
 import type { PageFlow } from "./page-flow.js";
 import type { StateRenderer } from "./state-renderer.js";

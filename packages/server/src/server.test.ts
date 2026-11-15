@@ -5,12 +5,12 @@ import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { createDocument } from "@maket/store";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { startMaketServer } from "./server.js";
 import { createConfig } from "./services/config.js";
-import { createSQLiteStore } from "./services/store.js";
-import { createDocument } from "./types.js";
 
 const directories: string[] = [];
 const browserPool = {

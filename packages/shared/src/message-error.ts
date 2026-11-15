@@ -3,7 +3,7 @@
  * `message` stays the English sentence the AI agent reads in MCP tool output.
  */
 
-import type { LocalizedMessage, MessageKey } from "@maket/shared";
+import type { LocalizedMessage, MessageKey } from "./messages.js";
 
 export class MessageError extends Error {
 	readonly localized: LocalizedMessage;

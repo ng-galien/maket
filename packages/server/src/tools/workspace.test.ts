@@ -1,3 +1,6 @@
+import type { Store } from "@maket/store";
+import { createDocument } from "@maket/store";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import { describe, expect, it, vi } from "vitest";
 import {
 	type Annotations,
@@ -6,8 +9,6 @@ import {
 import { createBus } from "../services/bus.js";
 import { createCollectionCursors } from "../services/collection-cursor.js";
 import { createDocuments } from "../services/documents.js";
-import { createSQLiteStore, type Store } from "../services/store.js";
-import { createDocument } from "../types.js";
 import { createMaketWorkspaceTool, workspacePack } from "./workspace.js";
 
 function fixture() {

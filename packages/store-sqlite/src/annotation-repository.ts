@@ -1,15 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { PendingMessage } from "@maket/shared";
-import { MessageError } from "../../lib/message-error.js";
-
-export interface AnnotationRepository {
-	/** Save an annotation; answers the id of its document, null for a
-	 * workspace-wide note. */
-	saveAnnotation(annotation: PendingMessage): string | null;
-	loadAnnotations(): PendingMessage[];
-	deleteAnnotations(ids: string[]): string[];
-	updateAnnotationText(id: string, text: string, editedAt: number): boolean;
-}
+import { MessageError } from "@maket/shared";
+import type { AnnotationRepository } from "@maket/store";
 
 export function createAnnotationRepository(
 	db: DatabaseSync,

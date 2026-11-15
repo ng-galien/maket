@@ -2,8 +2,8 @@
 // CHARTE COMPLIANCE — Validate HTML against charte design tokens
 // ============================================================
 
+import type { Charte } from "@maket/store";
 import { parseHTML } from "linkedom";
-import type { Charte } from "../types.js";
 
 export interface CharteViolation {
 	elementId: string;

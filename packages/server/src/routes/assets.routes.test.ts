@@ -8,13 +8,14 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
+import type { Store } from "@maket/store";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import express from "express";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startTestApp } from "../../tests/helpers.js";
 import { type AssetsService, createAssetsService } from "../services/assets.js";
 import { createBus } from "../services/bus.js";
 import type { Config } from "../services/config.js";
-import { createSQLiteStore, type Store } from "../services/store.js";
 import { createAssetsRouter } from "./assets.routes.js";
 
 describe("assets routes", () => {

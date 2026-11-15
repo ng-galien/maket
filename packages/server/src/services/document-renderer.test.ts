@@ -1,5 +1,5 @@
+import { createDocument } from "@maket/store";
 import { describe, expect, it, vi } from "vitest";
-import { createDocument } from "../types.js";
 import { createDocumentRenderer } from "./document-renderer.js";
 
 function doc(dataModel: "static" | "collection" | "state") {

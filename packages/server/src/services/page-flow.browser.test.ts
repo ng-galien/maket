@@ -1,3 +1,5 @@
+import { createDocument } from "@maket/store";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import { parseHTML } from "linkedom";
 import puppeteer, { type Browser } from "puppeteer";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -6,7 +8,6 @@ import {
 	shouldDisableSandbox,
 } from "../lib/chromium-sandbox.js";
 import { createMaketHtmlTool } from "../tools/html.js";
-import { createDocument } from "../types.js";
 import { createAssetsService } from "./assets.js";
 import { createBrowserPool } from "./browser-pool.js";
 import { createBus } from "./bus.js";
@@ -21,7 +22,6 @@ import { createItemWindows } from "./item-windows.js";
 import { createLayoutService } from "./layout.js";
 import { createPageFlow } from "./page-flow.js";
 import { createStateRenderer } from "./state-renderer.js";
-import { createSQLiteStore } from "./store.js";
 import {
 	createStructuredWorkspaces,
 	type StructuredWorkspaces,

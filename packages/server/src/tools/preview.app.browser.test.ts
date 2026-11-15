@@ -8,6 +8,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { createDocument } from "@maket/store";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import { Client } from "@modelcontextprotocol/client";
 import {
 	type CallToolResult,
@@ -29,8 +31,6 @@ import { createConfig } from "../services/config.js";
 import type { DocumentStateMutations } from "../services/document-state-mutations.js";
 import type { Documents } from "../services/documents.js";
 import type { McpAppViews } from "../services/mcp-app-views.js";
-import { createSQLiteStore } from "../services/store.js";
-import { createDocument } from "../types.js";
 import { createMaketMermaidTool } from "./mermaid.js";
 import { createMaketPreviewTool } from "./preview.js";
 import { createMaketReaderTool } from "./reader.js";

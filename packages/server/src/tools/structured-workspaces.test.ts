@@ -1,3 +1,6 @@
+import type { Store } from "@maket/store";
+import { createDocument } from "@maket/store";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { asValue } from "awilix";
 import { describe, expect, it } from "vitest";
@@ -17,13 +20,11 @@ import {
 	type ItemWindows,
 } from "../services/item-windows.js";
 import { createPageComposition } from "../services/page-composition.js";
-import { createSQLiteStore, type Store } from "../services/store.js";
 import {
 	createStructuredWorkspaces,
 	type StructuredWorkspaces,
 	type StructuredWorkspacesDeps,
 } from "../services/structured-workspaces.js";
-import { createDocument } from "../types.js";
 import { text } from "./_helpers.js";
 import { createMaketDocTool, type DocumentsDeps } from "./documents.js";
 import {

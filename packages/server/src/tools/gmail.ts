@@ -15,6 +15,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { platform } from "node:os";
 import { extname, join, resolve, sep } from "node:path";
+import type { Store } from "@maket/store";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { asFunction } from "awilix";
 import { z } from "zod";
@@ -27,7 +28,6 @@ import type { Config } from "../services/config.js";
 import type { Documents } from "../services/documents.js";
 import type { GmailClient } from "../services/gmail-client.js";
 import type { PdfService } from "../services/pdf.js";
-import type { Store } from "../services/store.js";
 import { text } from "./_helpers.js";
 
 export interface GmailDeps {

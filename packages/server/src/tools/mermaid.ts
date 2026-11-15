@@ -6,6 +6,7 @@
  * Deps: `documents` (resolve + persist), `bus` (emit element:updated).
  */
 
+import type { Document } from "@maket/store";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { asFunction } from "awilix";
 import { parseHTML } from "linkedom";
@@ -31,7 +32,6 @@ import type { BrowserPool } from "../services/browser-pool.js";
 import type { Bus } from "../services/bus.js";
 import type { Config } from "../services/config.js";
 import type { Documents } from "../services/documents.js";
-import type { Document } from "../types.js";
 import { lockGuard, templatePageGuard, text } from "./_helpers.js";
 
 export interface MermaidDeps {

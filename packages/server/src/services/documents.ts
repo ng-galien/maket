@@ -11,11 +11,11 @@
  * rather than each inlining their own copy.
  */
 
+import type { Charte, Document, Store } from "@maket/store";
 import { charteFontImport, charteToCSS } from "../lib/charte-css.js";
-import type { Charte, DocSummary, Document } from "../types.js";
+import type { DocSummary } from "../types.js";
 import { normalizeCanvas, normalizeDocumentDataModel } from "../types.js";
 import { validateStateTemplateUpdate } from "./document-states.js";
-import type { Store } from "./store.js";
 
 export interface Documents {
 	/** Populate the in-memory registry from the store (idempotent), without

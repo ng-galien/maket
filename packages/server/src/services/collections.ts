@@ -6,14 +6,13 @@ import {
 	type CollectionSummary,
 	type CollectionTemplateIssue,
 	listCollectionFields,
+	MessageError,
 	summarizeCollection,
 	validateCollection,
 } from "@maket/shared";
-import { MessageError } from "../lib/message-error.js";
-import type { Document } from "../types.js";
+import type { Document, Store } from "@maket/store";
 import type { Bus } from "./bus.js";
 import type { Documents } from "./documents.js";
-import type { Store } from "./store.js";
 
 export interface Collections {
 	list(): CollectionSummary[];

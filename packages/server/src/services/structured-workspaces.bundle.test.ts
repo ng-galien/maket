@@ -1,17 +1,18 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Store } from "@maket/store";
+import { createDocument } from "@maket/store";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createAppContainer } from "../bootstrap.js";
 import { decodeBundle } from "../lib/maket-format.js";
-import { createDocument } from "../types.js";
 import type { Annotations } from "./annotations.js";
 import type { BundleExportService } from "./bundle-export.js";
 import type { BundleImportService } from "./bundle-import.js";
 import { createConfig } from "./config.js";
 import type { DocumentStates } from "./document-states.js";
 import type { Documents } from "./documents.js";
-import { createSQLiteStore, type Store } from "./store.js";
 import type { StructuredWorkspaces } from "./structured-workspaces.js";
 
 const browserPool = {

@@ -1,9 +1,10 @@
 import crypto from "node:crypto";
 import { readFileSync } from "node:fs";
+import type { Document } from "@maket/store";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMaketStructuredWorkspaceTool } from "../tools/structured-workspaces.js";
-import type { Document } from "../types.js";
 import { createBus } from "./bus.js";
 import { createDocumentStates } from "./document-states.js";
 import { createDocuments } from "./documents.js";
@@ -11,7 +12,6 @@ import { isItemSourceError } from "./item-sources/item-source-error.js";
 import { createItemSources } from "./item-sources/item-sources.js";
 import { createItemWindows, type ItemWindows } from "./item-windows.js";
 import type { PageFlow, PageFlowRequest } from "./page-flow.js";
-import { createSQLiteStore } from "./store.js";
 import {
 	createStructuredWorkspaces,
 	type StructuredWorkspaces,

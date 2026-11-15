@@ -5,22 +5,23 @@ import {
 	type DocumentStateSchema,
 	isTerminalJsonValue,
 	type JsonPatchOperation,
+	MessageError,
 	parseJsonPointer,
 	readJsonPointer,
 	renderDocumentStatePage,
 	validateDocumentState,
 	validateDocumentStatePageTemplate,
 } from "@maket/shared";
-import { MessageError } from "../lib/message-error.js";
-import { assertStateMermaidSources } from "../lib/state-mermaid.js";
-import type { Document, Page } from "../types.js";
-import type { Bus } from "./bus.js";
-import type { Documents } from "./documents.js";
 import type {
+	Document,
 	DocumentStateRepository,
 	DocumentStateRetentionChange,
+	Page,
 	StoredDocumentState,
-} from "./sqlite-store/document-state-repository.js";
+} from "@maket/store";
+import { assertStateMermaidSources } from "../lib/state-mermaid.js";
+import type { Bus } from "./bus.js";
+import type { Documents } from "./documents.js";
 
 export interface DocumentStateView {
 	definition: StoredDocumentState;

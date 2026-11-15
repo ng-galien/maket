@@ -37,7 +37,7 @@
     "start:isolated": "node scripts/dev.mjs start:isolated",
     "lint": "biome check packages/",
     "lint:fix": "biome check --write packages/",
-    "typecheck": "tsc -b packages/shared packages/runtime packages/agent-setup packages/server packages/stdio-bridge packages/client packages/desktop",
+    "typecheck": "tsc -b packages/shared packages/store packages/store-sqlite packages/runtime packages/agent-setup packages/server packages/stdio-bridge packages/client packages/desktop",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",

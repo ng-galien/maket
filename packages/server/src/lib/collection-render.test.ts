@@ -1,6 +1,6 @@
 import type { Collection } from "@maket/shared";
+import { createDocument } from "@maket/store";
 import { describe, expect, it } from "vitest";
-import { createDocument } from "../types.js";
 import {
 	cursorRenderOptions,
 	renderCollectionDocument,

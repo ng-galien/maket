@@ -18,6 +18,7 @@
  */
 
 import { fitBoundTextareaHeight } from "@maket/shared";
+import type { Document } from "@maket/store";
 import { parseHTML } from "linkedom";
 import type { Browser } from "puppeteer";
 import { parseStyle } from "../lib/charte-check.js";
@@ -27,7 +28,6 @@ import {
 	PAGE_BLOCK_SELECTOR,
 	waitForPageStable,
 } from "../lib/page-stable-wait.js";
-import type { Document } from "../types.js";
 import type { BrowserPool, RenderBrowser, RenderPage } from "./browser-pool.js";
 import type { Bus } from "./bus.js";
 import type { Documents } from "./documents.js";

@@ -20,6 +20,7 @@ export * from "./http.js";
 export * from "./json-forms.js";
 export * from "./json-patch.js";
 export * from "./maket-bundle.js";
+export * from "./message-error.js";
 export * from "./messages.js";
 export * from "./page-links.js";
 export * from "./placed-element.js";

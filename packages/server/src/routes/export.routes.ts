@@ -22,6 +22,7 @@ const MAX_BUNDLE_BYTES = 256 * 1024 * 1024;
 const PRINT_AUTOSTART_SCRIPT =
 	"window.onafterprint=()=>window.close();window.addEventListener('load',async()=>{await window.maketAutoPagesReady;setTimeout(()=>window.print(),400)});";
 
+import type { Document } from "@maket/store";
 import type { BundleExportService } from "../services/bundle-export.js";
 import type { BundleImportService } from "../services/bundle-import.js";
 import type { CollectionCursors } from "../services/collection-cursor.js";
@@ -32,7 +33,6 @@ import {
 } from "../services/document-renderer.js";
 import type { Documents } from "../services/documents.js";
 import { buildPrintHtml, type PdfService } from "../services/pdf.js";
-import type { Document } from "../types.js";
 
 export interface ExportRouterDeps {
 	config: Pick<Config, "TRUSTED_ORIGINS">;

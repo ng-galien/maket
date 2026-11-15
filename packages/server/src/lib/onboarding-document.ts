@@ -1,4 +1,4 @@
-import { createDocument, type Document } from "../types.js";
+import { createDocument, type Document } from "@maket/store";
 
 export type OnboardingLocale = "en" | "fr";
 

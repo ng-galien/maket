@@ -1,6 +1,6 @@
+import type { Charte } from "@maket/store";
 import { renderMermaidSVG, THEMES } from "beautiful-mermaid";
 import { parseHTML } from "linkedom";
-import type { Charte } from "../types.js";
 import {
 	buildMermaidRenderOptions,
 	MERMAID_DENSITY_ROLES,

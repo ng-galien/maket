@@ -1,3 +1,5 @@
+import { createDocument } from "@maket/store";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { describe, expect, it, vi } from "vitest";
 import { resolveActivity } from "../core/activity-contract.js";
@@ -8,13 +10,11 @@ import { createDocuments } from "../services/documents.js";
 import { createItemSources } from "../services/item-sources/item-sources.js";
 import { createItemWindows } from "../services/item-windows.js";
 import { createStateRenderer } from "../services/state-renderer.js";
-import { createSQLiteStore } from "../services/store.js";
 import {
 	createStructuredWorkspaces,
 	type StructuredWorkspaces,
 	type StructuredWorkspacesDeps,
 } from "../services/structured-workspaces.js";
-import { createDocument } from "../types.js";
 import { createMaketStateTool, statePack } from "./state.js";
 
 function textOf(result: CallToolResult) {

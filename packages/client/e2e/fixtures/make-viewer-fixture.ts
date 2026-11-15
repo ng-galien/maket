@@ -9,11 +9,11 @@
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createDocument } from "@maket/store";
 import {
 	type BundleAsset,
 	encodeBundleV2,
 } from "../../../server/src/lib/maket-format.js";
-import { createDocument } from "../../../server/src/types.js";
 
 // 1×1 red PNG
 const RED_PIXEL_PNG = Buffer.from(

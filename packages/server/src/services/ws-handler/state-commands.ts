@@ -3,8 +3,8 @@ import type {
 	WorkspaceCommand,
 	WorkspaceSignal,
 } from "@maket/shared";
+import { localizedOf } from "@maket/shared";
 import type WebSocket from "ws";
-import { localizedOf } from "../../lib/message-error.js";
 import type { WsHandlerContext } from "./context.js";
 
 export function handleStatePatch(

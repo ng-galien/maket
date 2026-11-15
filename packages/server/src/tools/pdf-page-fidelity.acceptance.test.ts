@@ -2,6 +2,9 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inflateSync } from "node:zlib";
+import type { Store } from "@maket/store";
+import { createDocument } from "@maket/store";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildRenderSurfaceHtml } from "../lib/render-surface-html.js";
 import { createAssetsService } from "../services/assets.js";
@@ -12,8 +15,6 @@ import {
 import type { Config } from "../services/config.js";
 import { createDocuments, type Documents } from "../services/documents.js";
 import { createPdfService } from "../services/pdf.js";
-import { createSQLiteStore, type Store } from "../services/store.js";
-import { createDocument } from "../types.js";
 import { createMaketPdfTool } from "./pdf.js";
 
 const CANVAS = {

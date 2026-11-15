@@ -2,11 +2,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { structuredWorkspaceMaxBatch } from "@maket/shared";
+import type { Store } from "@maket/store";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAppContainer } from "../bootstrap.js";
 import { createConfig } from "./config.js";
 import type { Documents } from "./documents.js";
-import { createSQLiteStore, type Store } from "./store.js";
 import {
 	isStructuredWorkspaceRefusal,
 	type StructuredWorkspaces,

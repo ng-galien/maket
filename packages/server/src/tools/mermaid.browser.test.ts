@@ -1,3 +1,5 @@
+import { createDocument } from "@maket/store";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import puppeteer, { type Browser } from "puppeteer";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -7,8 +9,6 @@ import {
 import { createBrowserPool } from "../services/browser-pool.js";
 import { createBus } from "../services/bus.js";
 import { createDocuments } from "../services/documents.js";
-import { createSQLiteStore } from "../services/store.js";
-import { createDocument } from "../types.js";
 import { createMaketMermaidTool } from "./mermaid.js";
 
 let browser: Browser | undefined;

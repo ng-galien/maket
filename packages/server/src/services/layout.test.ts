@@ -1,5 +1,6 @@
+import type { Document } from "@maket/store";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import { describe, expect, it, vi } from "vitest";
-import type { Document } from "../types.js";
 import { createBus } from "./bus.js";
 import { createDocuments } from "./documents.js";
 import {
@@ -7,7 +8,6 @@ import {
 	formatLayoutReport,
 	serverLayoutCheck,
 } from "./layout.js";
-import { createSQLiteStore } from "./store.js";
 
 function fixture() {
 	const store = createSQLiteStore(":memory:");

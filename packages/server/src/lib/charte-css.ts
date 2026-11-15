@@ -2,7 +2,7 @@
 // CHARTE CSS — Generate CSS variables from design tokens
 // ============================================================
 
-import type { Charte } from "../types.js";
+import type { Charte } from "@maket/store";
 
 /** Quote font names with spaces for CSS font-family */
 function quoteFontValue(group: string, value: string): string {

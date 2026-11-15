@@ -3,6 +3,7 @@
  */
 
 import type { WorkspaceCommand, WorkspaceStateSignal } from "@maket/shared";
+import type { Document } from "@maket/store";
 import type WebSocket from "ws";
 import {
 	createOnboardingDocument,
@@ -10,7 +11,6 @@ import {
 	onboardingDocumentName,
 	onboardingLocale,
 } from "../../lib/onboarding-document.js";
-import type { Document } from "../../types.js";
 import type { WsHandlerContext } from "./context.js";
 import { log } from "./context.js";
 

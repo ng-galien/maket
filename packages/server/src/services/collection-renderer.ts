@@ -1,6 +1,6 @@
+import type { Document } from "@maket/store";
 import type { CollectionRenderOptions } from "../lib/collection-render.js";
 import { renderCollectionDocument } from "../lib/collection-render.js";
-import type { Document } from "../types.js";
 import type { Collections } from "./collections.js";
 
 export interface CollectionRenderer {
