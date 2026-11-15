@@ -686,7 +686,7 @@ const AGENT_CONTENT: Record<LearnTopic, LearnDocument> = {
 			"Start every session",
 			[
 				"1. Read the Learn topics relevant to the request.",
-				"2. Inspect the workspace, then focus an existing document or create one.",
+				"2. Inspect the workspace, then focus an existing document or create one. Immediately pin each new document with `maket_doc action=pin doc=<name>` so the user can find it. Workspace indexes and templates cannot be pinned.",
 				"3. Read current document state before a large edit.",
 				"4. Compose or patch one coherent page, validate it, and inspect the preview.",
 				"5. Handle pending human feedback before export.",
@@ -719,7 +719,7 @@ const AGENT_CONTENT: Record<LearnTopic, LearnDocument> = {
 			"Preferred loop",
 			[
 				"1. Call `maket_workspace action=state doc=<doc>` before a large edit.",
-				"2. Focus or create the document, then set canvas and metadata.",
+				"2. Focus or create the document, then set canvas and metadata. Immediately after creating a new document, call `maket_doc action=pin doc=<name>`. Workspace indexes and templates cannot be pinned.",
 				"For a continuous document, use `maket_doc action=new format=AUTO width=<mm>` or `maket_canvas format=AUTO width=<mm>`. Width stays fixed; each page height follows normal-flow HTML. Do not impose a fixed-height wrapper. AUTO state lists stay on the same continuous page; snapshots, thumbnails, print and PDF follow content height.",
 				"3. Attach and read the charte when the work is branded.",
 				"4. Write one complete page before scattering partial fragments.",
@@ -784,7 +784,7 @@ const AGENT_CONTENT: Record<LearnTopic, LearnDocument> = {
 				"- Use `maket_html action=check` for structure and `maket_preview action=snapshot` for visual evidence; neither replaces the other.",
 				'- `maket_preview action=show doc=<name>` opens the Maket reader in the conversation on hosts that render MCP Apps: `pages` ("all", 3, "3-5" or [1,4]), `layout` (scroll | page), `start`, `zoom` (fit-width | actual). The user pages through it, and fills its forms and state-bound controls; each value they save is a state revision, as from the Maket form. It returns no image: use snapshot for your own visual check. Hosts without MCP Apps get the reading path.',
 				"- Gmail is draft-only. `maket_gmail` never sends messages; the human reviews and sends in Gmail.",
-				"- `maket_doc action=pin doc=<name>` keeps a document the user consults daily at the top of the desktop document list, the Reader navigation, and `maket_doc list`, most recently pinned first; `action=unpin` returns it to its category.",
+				"- Immediately after creating a new document, call `maket_doc action=pin doc=<name>` so the user can find it in the pinned documents. Pins appear in the desktop library, Reader navigation, and `maket_doc list`, most recently pinned first; Workspace item pins appear under their collection. Workspace indexes and templates cannot be pinned. Use `action=unpin` when the user asks to remove a pin.",
 			].join("\n"),
 		),
 		section(
