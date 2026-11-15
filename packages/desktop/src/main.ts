@@ -560,6 +560,12 @@ async function createWindow(url: string): Promise<void> {
   window.once("ready-to-show", () => {
     if (!window.isDestroyed()) window.show();
   });
+  window.on("close", (event) => {
+    if (process.platform === "darwin" && !quitting) {
+      event.preventDefault();
+      window.hide();
+    }
+  });
   window.on("closed", () => {
     if (mainWindow === window) {
       mainWindow = null;

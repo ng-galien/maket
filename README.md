@@ -183,6 +183,10 @@ first launch it offers to wire the AI clients it finds on your machine (Claude
 Code, Codex, Gemini) to its embedded server, and it can install the bundled
 connector for Claude Desktop. The embedded server listens on `127.0.0.1:24843`.
 
+On macOS, closing the window (red button or ⌘W) keeps Maket and its MCP server
+running in the background. Click Maket in the Dock to reopen the same window.
+Use **Maket → Quit** or **⌘Q** to stop the application and its server.
+
 If a Maket server is already running from a previous npm install, the
 application says so and offers to stop it and take over — nothing is killed
 without your confirmation.

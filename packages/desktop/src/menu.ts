@@ -93,7 +93,15 @@ export function buildApplicationMenuTemplate(
         { role: "togglefullscreen" },
       ],
     },
-    { label: t("menu_window"), submenu: [{ role: "minimize" }, { role: "zoom" }, { role: "front" }] },
+    {
+      label: t("menu_window"),
+      submenu: [
+        ...(process.platform === "darwin" ? [{ role: "close" as const }] : []),
+        { role: "minimize" },
+        { role: "zoom" },
+        { role: "front" },
+      ],
+    },
     {
       label: t("menu_help"),
       submenu: [command(t("menu_help_maket"), "open-help")],
