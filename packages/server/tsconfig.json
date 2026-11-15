@@ -17,6 +17,10 @@
 		"noFallthroughCasesInSwitch": true,
 		"noUncheckedIndexedAccess": true
 	},
-	"references": [{ "path": "../shared" }],
+	"references": [
+		{ "path": "../shared" },
+		{ "path": "../store" },
+		{ "path": "../store-sqlite" }
+	],
 	"include": ["index.ts", "src/**/*.ts"]
 }

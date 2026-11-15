@@ -59,7 +59,10 @@ maket_application_call_ref = """
   AND target ~ '**/dir:packages/**'
 """
 server_composition_source = "source ~ '**/dir:packages/dir:server/dir:src/module:bootstrap'"
-store_sqlite_target = "target.segment('external_pkg') = '@maket/store-sqlite'"
+store_sqlite_target = """
+  target.segment('external_pkg') = '@maket/store-sqlite'
+  OR target ~ '**/dir:packages/dir:store-sqlite/**'
+"""
 store_source = "source ~ '**/dir:packages/dir:store/dir:src/**'"
 node_sqlite_target = "target ~ '**/path:node:sqlite/**'"
 tools_at_mcp_source = "source ~ '**/dir:packages/dir:server/dir:src/dir:tools/**'"
@@ -119,9 +122,9 @@ message   = "`packages/server/src` must import `@maket/store-sqlite` only from `
 [[refs.where]]
 id        = "store-dependency-stays-driver-free"
 severity  = "error"
-rationale = "The Store contract is implemented by several storage adapters; a database driver import ties it to one of them."
-expr      = "$store_source AND $dependency_import_ref => NOT $node_sqlite_target"
-message   = "`packages/store` must not import `node:sqlite`; the SQLite driver belongs to `@maket/store-sqlite`."
+rationale = "The Store contract is implemented by several storage adapters; importing a database driver or an adapter ties it to one of them."
+expr      = "$store_source AND $dependency_import_ref => NOT ($node_sqlite_target OR $store_sqlite_target)"
+message   = "`packages/store` must not import `node:sqlite` or `@maket/store-sqlite`; the SQLite driver and implementation belong to `@maket/store-sqlite`."
 
 [[refs.where]]
 id        = "tools@mcp-routes@http-dependency-does-not-import-routes"
