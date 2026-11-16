@@ -1,8 +1,11 @@
 import crypto from "node:crypto";
 import {
 	createDocument,
+	createDocumentSummary,
 	type Document,
 	type DocumentRepository,
+	type DocumentSummary,
+	ownedByStructuredWorkspace,
 	type Page,
 } from "@maket/store";
 import type { Implementation } from "./implementation.js";
@@ -35,6 +38,29 @@ interface PageRow {
 	canvas: Page["canvas"] | null;
 	collection: string | null;
 	provenance: Page["provenance"] | null;
+}
+
+interface SummaryRow {
+	id: string;
+	name: string;
+	category: string;
+	data_model: Document["dataModel"];
+	format: unknown;
+	orientation: unknown;
+	rating: unknown;
+	charte: unknown;
+	locked: unknown;
+	email_draft_url: unknown;
+	email_draft_role: unknown;
+	workspace_type: string | null;
+	pinned_at: string | null;
+	updated_at: string;
+}
+
+interface PageGroupRow {
+	doc_name: string;
+	collection: string | null;
+	count: string;
 }
 
 const DOCUMENT_COLUMNS =
@@ -124,8 +150,49 @@ export function createDocumentRepository(
 			);
 			return new Map(rows.map((row) => [row.name, row.updated_at]));
 		},
+		async listDocumentSummaries(db, options) {
+			const groups = new Map<
+				string,
+				Array<{ collection: string | null; count: number }>
+			>();
+			for (const row of await db.rows<PageGroupRow>(sql.summaryPages)) {
+				const list = groups.get(row.doc_name) ?? [];
+				list.push({ collection: row.collection, count: Number(row.count) });
+				groups.set(row.doc_name, list);
+			}
+			const summaries: DocumentSummary[] = [];
+			for (const row of await db.rows<SummaryRow>(sql.summaryDocuments)) {
+				if (
+					options?.withStructuredWorkspaceDocuments !== true &&
+					ownedByStructuredWorkspace(row.workspace_type)
+				)
+					continue;
+				summaries.push(
+					createDocumentSummary({
+						id: row.id,
+						name: row.name,
+						category: row.category,
+						dataModel: row.data_model,
+						format: row.format,
+						orientation: row.orientation,
+						rating: row.rating,
+						charte: row.charte,
+						locked: row.locked,
+						emailDraftUrl: row.email_draft_url,
+						emailDraftRole: row.email_draft_role,
+						pinnedAt: row.pinned_at,
+						updatedAt: row.updated_at,
+						pages: groups.get(row.name) ?? [],
+					}),
+				);
+			}
+			return summaries;
+		},
 	};
 }
+
+const NOT_ITEM =
+	"(documents.meta #>> '{structuredWorkspace,role}') IS DISTINCT FROM 'item'";
 
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
 // The statement catalog of the PostgreSQL document repository.
@@ -169,6 +236,28 @@ function documentStatements(scope: TenantScope) {
 		count: `SELECT count(*) AS count FROM maket.documents WHERE ${scope.is()}`,
 		timestamps: `SELECT name, ${milliseconds("updated_at")} AS updated_at
       FROM maket.documents WHERE ${scope.is()}`,
+		summaryDocuments: `
+      SELECT documents.id, documents.name, documents.category, documents.data_model,
+        documents.canvas -> 'format' AS format,
+        documents.canvas -> 'orientation' AS orientation,
+        documents.meta -> 'rating' AS rating,
+        documents.meta -> 'charte' AS charte,
+        documents.meta -> 'locked' AS locked,
+        documents.meta -> 'emailDraftUrl' AS email_draft_url,
+        documents.meta -> 'emailDraftRole' AS email_draft_role,
+        json_typeof(documents.meta -> 'structuredWorkspace') AS workspace_type,
+        documents.pinned_at,
+        ${milliseconds("documents.updated_at")} AS updated_at
+      FROM maket.documents AS documents
+      WHERE ${scope.is("documents")} AND ${NOT_ITEM}
+      ORDER BY documents.updated_at ASC, documents.name ASC`,
+		summaryPages: `
+      SELECT pages.doc_name, pages.collection, count(*) AS count
+      FROM maket.pages AS pages
+      JOIN maket.documents AS documents
+        ON documents.tenant_id = pages.tenant_id AND documents.name = pages.doc_name
+      WHERE ${scope.is("pages")} AND ${NOT_ITEM}
+      GROUP BY pages.doc_name, pages.collection`,
 	};
 }
 

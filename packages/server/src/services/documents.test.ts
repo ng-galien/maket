@@ -1,4 +1,4 @@
-import { createDocument } from "@maket/store";
+import { createDocument, type Document, type Store } from "@maket/store";
 import { createSQLiteStore } from "@maket/store-sqlite";
 import { describe, expect, it, vi } from "vitest";
 import { createDocuments } from "./documents.js";
@@ -275,5 +275,207 @@ describe("documents service", () => {
 		expect(docs.resolve("child")?.category).toBe("Products/Heroes/Portraits");
 		expect((await store.loadOne("root"))?.category).toBe("Products/Heroes");
 		await store.close();
+	});
+
+	describe("document list", () => {
+		/** The list as the service built it by walking every full document. */
+		async function listFromFullDocuments(
+			store: Store,
+			documents: Document[],
+		): Promise<Record<string, unknown>[]> {
+			const timestamps = await store.listTimestamps();
+			const list: Record<string, unknown>[] = [];
+			for (const document of documents) {
+				const pageCounts = new Map<string, number>();
+				for (const page of document.pages) {
+					const name = page.collection?.name;
+					if (name) pageCounts.set(name, (pageCounts.get(name) ?? 0) + 1);
+				}
+				const colors = document.meta?.charte
+					? (await store.loadCharte(document.meta.charte))?.tokens?.color
+					: undefined;
+				list.push({
+					id: document.id,
+					name: document.name,
+					category: document.category || "general",
+					dataModel: document.dataModel,
+					format: document.canvas?.format,
+					orientation: document.canvas?.orientation || "portrait",
+					rating: document.meta?.rating || 0,
+					pageCount: document.pages.length,
+					charte: document.meta?.charte,
+					collectionBindings: [...pageCounts]
+						.map(([name, pageCount]) => ({ name, pageCount }))
+						.sort((a, b) => a.name.localeCompare(b.name)),
+					locked: document.meta?.locked === true,
+					updatedAt: timestamps.get(document.name),
+					charteColor:
+						colors?.primary ?? (colors ? Object.values(colors)[0] : undefined),
+					emailDraftUrl: document.meta?.emailDraftUrl,
+					emailDraftRole: document.meta?.emailDraftRole,
+					...(document.pinnedAt ? { pinnedAt: document.pinnedAt } : {}),
+				});
+			}
+			return list;
+		}
+
+		function workspaceDoc(
+			name: string,
+			structuredWorkspace: Document["meta"]["structuredWorkspace"],
+		): Document {
+			const doc = makeDoc(name, "Structured Workspaces/W");
+			doc.meta.structuredWorkspace = structuredWorkspace;
+			return doc;
+		}
+
+		async function variedStore() {
+			const store = createSQLiteStore(":memory:");
+			await store.saveCharte({
+				name: "brand",
+				tokens: { color: { accent: "#123456", primary: "#0055aa" } },
+			} as never);
+			const multi = makeDoc("multi", "reports/2026");
+			multi.pages = [
+				{
+					id: "a",
+					name: "A",
+					elements: [],
+					html: '<p data-id="x">marker-html</p>',
+				},
+				{
+					id: "b",
+					name: "B",
+					elements: [],
+					html: "<p>marker-html</p>",
+					collection: { name: "clients" },
+				},
+				{ id: "c", name: "C", elements: [], html: "<p>marker-html</p>" },
+			];
+			multi.dataModel = "collection";
+			multi.meta = {
+				charte: "brand",
+				rating: 3,
+				locked: true,
+				emailDraftUrl: "https://mail.example/draft",
+				emailDraftRole: "body",
+			};
+			const pinned = makeDoc("pinned");
+			pinned.pinnedAt = "2026-11-16T08:00:00.000Z";
+			const blank = makeDoc("blank");
+			blank.pages = [];
+			const items = {
+				workspaceId: "w",
+				collectionId: "items",
+				bindingId: "item",
+			};
+			const loadedItem = workspaceDoc("Item loaded", {
+				role: "item",
+				itemId: "one",
+				...items,
+			});
+			const otherItem = workspaceDoc("Item stored", {
+				role: "item",
+				itemId: "two",
+				...items,
+			});
+			await store.saveDocs([
+				multi,
+				pinned,
+				blank,
+				workspaceDoc("Template", {
+					role: "template",
+					workspaceId: "w",
+					templateRoles: [],
+				}),
+				workspaceDoc("Index", {
+					role: "collection",
+					workspaceId: "w",
+					collectionId: "items",
+				}),
+				loadedItem,
+				otherItem,
+			]);
+			await store.saveDoc(makeDoc("later"));
+			const docs = createDocuments({ store });
+			await docs.loadAll();
+			await docs.resolveOrLoad("Item loaded");
+			return { store, docs };
+		}
+
+		const bySaveThenName = (store: Store) => async (documents: Document[]) => {
+			const timestamps = await store.listTimestamps();
+			return [...documents].sort((a, b) => {
+				const [left, right] = [
+					timestamps.get(a.name) ?? "",
+					timestamps.get(b.name) ?? "",
+				];
+				if (left !== right) return left < right ? -1 : 1;
+				return a.name < b.name ? -1 : 1;
+			});
+		};
+
+		it("gives the list the full documents gave, with the page count in place of the element count", async () => {
+			const { store, docs } = await variedStore();
+			const full = (await store.loadAll({ withoutItemDocuments: true })).concat(
+				docs.resolve("Item loaded") ?? [],
+			);
+			const sorted = await bySaveThenName(store)(full);
+			const library = await docs.list();
+			expect(JSON.parse(JSON.stringify(library))).toEqual(
+				JSON.parse(
+					JSON.stringify(
+						await listFromFullDocuments(
+							store,
+							sorted.filter((doc) => !doc.meta.structuredWorkspace),
+						),
+					),
+				),
+			);
+			const reader = await docs.list({ includeWorkspaceDocuments: true });
+			expect(JSON.parse(JSON.stringify(reader))).toEqual(
+				JSON.parse(JSON.stringify(await listFromFullDocuments(store, sorted))),
+			);
+			expect(reader.map((entry) => entry.name)).toContain("Item loaded");
+			expect(reader.map((entry) => entry.name)).not.toContain("Item stored");
+			const multi = library.find((entry) => entry.name === "multi");
+			expect(multi).toMatchObject({
+				pageCount: 3,
+				charteColor: "#0055aa",
+				collectionBindings: [{ name: "clients", pageCount: 1 }],
+			});
+			expect(multi).not.toHaveProperty("count");
+			expect(library.find((entry) => entry.name === "blank")?.pageCount).toBe(
+				1,
+			);
+			await store.close();
+		});
+
+		it("reads no full document and carries no page content", async () => {
+			const { store, docs } = await variedStore();
+			const loadAll = vi.spyOn(store, "loadAll");
+			const loadOne = vi.spyOn(store, "loadOne");
+			const loadById = vi.spyOn(store, "loadById");
+			const library = await docs.list();
+			const reader = await docs.list({ includeWorkspaceDocuments: true });
+			expect(loadAll).not.toHaveBeenCalled();
+			expect(loadOne).not.toHaveBeenCalled();
+			expect(loadById).not.toHaveBeenCalled();
+			expect(JSON.stringify([library, reader])).not.toContain("marker-html");
+			await store.close();
+		});
+
+		it("lists a stored document the memory does not hold, and does not depend on the memory", async () => {
+			const { store, docs } = await variedStore();
+			const before = await docs.list();
+			await store.saveDoc(makeDoc("outside"));
+			expect(docs.resolve("outside")).toBeNull();
+			expect((await docs.list()).map((entry) => entry.name)).toContain(
+				"outside",
+			);
+			await store.deleteDoc("outside");
+			docs.all().clear();
+			expect(await docs.list()).toEqual(before);
+			await store.close();
+		});
 	});
 });

@@ -2,8 +2,11 @@ import crypto from "node:crypto";
 import type { DatabaseSync, StatementSync } from "node:sqlite";
 import {
 	createDocument,
+	createDocumentSummary,
 	type Document,
 	type DocumentRepository,
+	type DocumentSummary,
+	ownedByStructuredWorkspace,
 	type Page,
 } from "@maket/store";
 import {
@@ -45,6 +48,7 @@ export function createDocumentRepository(
 	db: DatabaseSync,
 ): Synchronous<DocumentRepository> {
 	const statements = prepareDocumentStatements(db);
+	const listDocumentSummaries = createDocumentSummaryReader(db);
 
 	function saveDocInner(d: Document): void {
 		statements.docUpsert.run({
@@ -153,8 +157,122 @@ export function createDocumentRepository(
 			for (const row of rows) map.set(row.name, row.updated_at);
 			return map;
 		},
+		listDocumentSummaries,
 	};
 }
+
+interface SummaryRow {
+	id: string;
+	name: string;
+	category: string;
+	data_model: Document["dataModel"];
+	format: string | null;
+	orientation: string | null;
+	rating: string | null;
+	charte: string | null;
+	locked: string | null;
+	email_draft_url: string | null;
+	email_draft_role: string | null;
+	workspace_type: string | null;
+	pinned_at: string | null;
+	updated_at: string;
+}
+
+interface PageGroupRow {
+	doc_name: string;
+	collection: string | null;
+	count: number;
+}
+
+/**
+ * The summary read of the document repository, on statements of its own that
+ * name no page column but `doc_name` and `collection`.
+ */
+export function createDocumentSummaryReader(
+	db: DatabaseSync,
+): Synchronous<DocumentRepository>["listDocumentSummaries"] {
+	const statements = {
+		summaryDocuments: db.prepare(SUMMARY_DOCUMENTS_SQL),
+		summaryPages: db.prepare(SUMMARY_PAGES_SQL),
+	};
+	return (options) =>
+		documentSummaries(
+			statements,
+			options?.withStructuredWorkspaceDocuments === true,
+		);
+}
+
+function documentSummaries(
+	statements: { summaryDocuments: StatementSync; summaryPages: StatementSync },
+	withStructuredWorkspaceDocuments: boolean,
+): DocumentSummary[] {
+	const groups = new Map<
+		string,
+		Array<{ collection: string | null; count: number }>
+	>();
+	for (const row of statements.summaryPages.all() as unknown as PageGroupRow[]) {
+		const list = groups.get(row.doc_name) ?? [];
+		list.push({ collection: row.collection, count: Number(row.count) });
+		groups.set(row.doc_name, list);
+	}
+	const summaries: DocumentSummary[] = [];
+	for (const row of statements.summaryDocuments.all() as unknown as SummaryRow[]) {
+		if (
+			!withStructuredWorkspaceDocuments &&
+			ownedByStructuredWorkspace(row.workspace_type)
+		)
+			continue;
+		summaries.push(
+			createDocumentSummary({
+				id: row.id,
+				name: row.name,
+				category: row.category,
+				dataModel: row.data_model,
+				format: jsonValue(row.format),
+				orientation: jsonValue(row.orientation),
+				rating: jsonValue(row.rating),
+				charte: jsonValue(row.charte),
+				locked: jsonValue(row.locked),
+				emailDraftUrl: jsonValue(row.email_draft_url),
+				emailDraftRole: jsonValue(row.email_draft_role),
+				pinnedAt: row.pinned_at,
+				updatedAt: row.updated_at,
+				pages: groups.get(row.name) ?? [],
+			}),
+		);
+	}
+	return summaries;
+}
+
+function jsonValue(text: string | null): unknown {
+	return text === null ? undefined : JSON.parse(text);
+}
+
+const NOT_ITEM_SQL =
+	"json_extract(documents.meta, '$.structuredWorkspace.role') IS NOT 'item'";
+
+const SUMMARY_DOCUMENTS_SQL = `
+  SELECT id, name, category, data_model,
+    canvas -> '$.format' AS format,
+    canvas -> '$.orientation' AS orientation,
+    meta -> '$.rating' AS rating,
+    meta -> '$.charte' AS charte,
+    meta -> '$.locked' AS locked,
+    meta -> '$.emailDraftUrl' AS email_draft_url,
+    meta -> '$.emailDraftRole' AS email_draft_role,
+    json_type(meta, '$.structuredWorkspace') AS workspace_type,
+    pinned_at, updated_at
+  FROM documents
+  WHERE ${NOT_ITEM_SQL}
+  ORDER BY updated_at ASC, name ASC
+`;
+
+const SUMMARY_PAGES_SQL = `
+  SELECT pages.doc_name AS doc_name, pages.collection AS collection, count(*) AS count
+  FROM pages JOIN documents ON documents.name = pages.doc_name
+  WHERE ${NOT_ITEM_SQL}
+  GROUP BY pages.doc_name, pages.collection
+`;
 
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
 // SQLite repository setup owns the prepared-statement catalog for this persistence adapter.
@@ -173,9 +291,11 @@ function prepareDocumentStatements(db: DatabaseSync): {
 } {
 	return {
 		docUpsert: db.prepare(DOC_UPSERT_SQL),
-		docSelectAll: db.prepare("SELECT * FROM documents ORDER BY updated_at ASC"),
+		docSelectAll: db.prepare(
+			"SELECT * FROM documents ORDER BY updated_at ASC, name ASC",
+		),
 		docSelectAllButItems: db.prepare(
-			"SELECT * FROM documents WHERE json_extract(meta, '$.structuredWorkspace.role') IS NOT 'item' ORDER BY updated_at ASC",
+			"SELECT * FROM documents WHERE json_extract(meta, '$.structuredWorkspace.role') IS NOT 'item' ORDER BY updated_at ASC, name ASC",
 		),
 		docSelectOne: db.prepare("SELECT * FROM documents WHERE name = $name"),
 		docDelete: db.prepare("DELETE FROM documents WHERE name = $name"),

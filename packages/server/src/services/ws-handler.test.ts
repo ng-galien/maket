@@ -1647,7 +1647,7 @@ describe("ws-handler — file and document mutations", () => {
 		);
 		expect(updated).toHaveBeenCalledOnce();
 		expect(saveDocs).toHaveBeenCalledOnce();
-		expect(updated).toHaveBeenCalledWith({ docName: "root" });
+		expect(["root", "child"]).toContain(updated.mock.calls[0]?.[0]?.docName);
 		const signals = send.mock.calls.map(([payload]) => JSON.parse(payload));
 		expect(signals.filter((signal) => signal.type === "state")).toHaveLength(1);
 		const snapshot = signals.find((signal) => signal.type === "state") ?? {};

@@ -145,6 +145,17 @@ function exercises(marker: string): Exercise[] {
 					"Shared",
 				]),
 		],
+		[
+			"listDocumentSummaries",
+			async (s) =>
+				expect(
+					(
+						await s.listDocumentSummaries({
+							withStructuredWorkspaceDocuments: true,
+						})
+					).map((entry) => entry.name),
+				).toEqual(["Shared"]),
+		],
 		["loadAllChartes", async (s) => own(await s.loadAllChartes())],
 		[
 			"loadCharte",

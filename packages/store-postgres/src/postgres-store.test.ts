@@ -1,6 +1,8 @@
+import crypto from "node:crypto";
 import { createDocument, searchText, sortText } from "@maket/store";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createDocumentRepository } from "./document-repository.js";
 import { createPostgresStore } from "./postgres-store.js";
 import { indexedValue, queryIndex, SORT_LOCALE } from "./query-index.js";
 import {
@@ -8,6 +10,7 @@ import {
 	POSTGRES_SCHEMA_VERSION,
 	TENANT_TABLES,
 } from "./schema.js";
+import { createSession, type Session, tenantScope } from "./session.js";
 import {
 	migratedSchema,
 	newTenant,
@@ -86,6 +89,71 @@ describe("PostgreSQL Store creation", () => {
 				forced: true,
 				policies: "1",
 			});
+	});
+});
+
+describe("PostgreSQL document summaries", () => {
+	it("read neither the html nor the elements of any page", async () => {
+		const tenantId = newTenant();
+		const store = await createPostgresStore({
+			pool: pool("application"),
+			tenantId,
+		});
+		await store.saveDoc(
+			createDocument({
+				name: "poster",
+				canvas,
+				pages: [
+					{ id: "p1", elements: [{ id: "e" }], html: "<p>one</p>" },
+					{
+						id: "p2",
+						elements: [],
+						html: "<p>two</p>",
+						collection: { name: "clients" },
+					},
+				],
+			}),
+		);
+		await store.close();
+		const role = `maket_summary_${crypto.randomUUID().slice(0, 8)}`;
+		const admin = pool("bootstrap");
+		await admin.query(`CREATE ROLE ${role} NOLOGIN`);
+		const client = await admin.connect();
+		try {
+			await admin.query(`GRANT USAGE ON SCHEMA maket TO ${role}`);
+			await admin.query(`GRANT SELECT ON maket.documents TO ${role}`);
+			await admin.query(
+				`GRANT SELECT (tenant_id, doc_name, idx, id, name, json_forms, canvas, collection, provenance) ON maket.pages TO ${role}`,
+			);
+			const asRestrictedRole = async <T>(
+				work: (session: Session) => Promise<T>,
+			): Promise<T> => {
+				await client.query("BEGIN");
+				try {
+					await client.query("SELECT set_config('maket.tenant_id', $1, true)", [
+						tenantId,
+					]);
+					await client.query(`SET LOCAL ROLE ${role}`);
+					return await work(createSession(client, tenantId));
+				} finally {
+					await client.query("ROLLBACK");
+				}
+			};
+			const repository = createDocumentRepository(tenantScope(tenantId));
+			const summaries = await asRestrictedRole((session) =>
+				repository.listDocumentSummaries(session),
+			);
+			expect(summaries.map((entry) => [entry.name, entry.pageCount])).toEqual([
+				["poster", 2],
+			]);
+			await expect(
+				asRestrictedRole((session) => repository.loadOne(session, "poster")),
+			).rejects.toThrow("permission denied for table pages");
+		} finally {
+			client.release();
+			await admin.query(`DROP OWNED BY ${role}`);
+			await admin.query(`DROP ROLE ${role}`);
+		}
 	});
 });
 

@@ -361,7 +361,7 @@ function pinnedDocuments(list: ListedDocument[]): ListedDocument[] {
 function documentLine(document: ListedDocument): string {
 	const stars = document.rating ? ` ${"★".repeat(document.rating)}` : "";
 	const charte = document.charte ? ` [${document.charte}]` : "";
-	return `${document.name} (${document.format} ${document.orientation}, ${document.count} el.)${stars}${charte}`;
+	return `${document.name} (${document.format} ${document.orientation}, ${document.pageCount} p.)${stars}${charte}`;
 }
 
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]

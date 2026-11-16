@@ -12,6 +12,7 @@ export * from "./collection-repository.js";
 export * from "./document.js";
 export * from "./document-repository.js";
 export * from "./document-state-repository.js";
+export * from "./document-summary.js";
 export * from "./store.js";
 export * from "./structured-workspace-item-query.js";
 export * from "./structured-workspace-repository.js";

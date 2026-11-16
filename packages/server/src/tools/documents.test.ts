@@ -686,6 +686,7 @@ describe("maket_doc — action=pin/unpin", () => {
 			workspaceId: "delivery",
 			templateRoles: [{ role: "collection", collectionId: "backlog" }],
 		};
+		await store.saveDocs([item, index, template]);
 		expect(
 			(await call({ action: "pin", doc: "item" })).isError,
 		).toBeUndefined();
@@ -716,14 +717,14 @@ describe("maket_doc — action=pin/unpin", () => {
 		const listed = (await call({ action: "list" })).body.split("\n");
 		expect(listed.slice(0, 3)).toEqual([
 			"pinned (2)",
-			"  - 📌 board (A4 portrait, 1 el.) · reports",
-			"  - 📌 synthesis (A4 portrait, 1 el.) · reports",
+			"  - 📌 board (A4 portrait, 1 p.) · reports",
+			"  - 📌 synthesis (A4 portrait, 1 p.) · reports",
 		]);
 		expect(listed.slice(3)).toEqual([
 			"archive (1)",
-			"  - notes (A4 portrait, 1 el.)",
+			"  - notes (A4 portrait, 1 p.)",
 			"reports (1)",
-			"  - dossier (A4 portrait, 1 el.)",
+			"  - dossier (A4 portrait, 1 p.)",
 		]);
 		expect(events).toEqual([
 			{ docName: "synthesis", pinnedAt: expect.any(String) },
@@ -759,9 +760,9 @@ describe("maket_doc — action=pin/unpin", () => {
 		await call({ action: "unpin", doc: "board" });
 		expect((await call({ action: "list" })).body.split("\n")).toEqual([
 			"pinned (1)",
-			"  - 📌 synthesis (A4 portrait, 1 el.) · reports",
+			"  - 📌 synthesis (A4 portrait, 1 p.) · reports",
 			"reports (1)",
-			"  - board (A4 portrait, 1 el.)",
+			"  - board (A4 portrait, 1 p.)",
 		]);
 		expect(events).toEqual([{ docName: "board", pinnedAt: null }]);
 		expect((await store.loadOne("board"))?.pinnedAt).toBeNull();

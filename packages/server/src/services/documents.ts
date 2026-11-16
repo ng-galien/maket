@@ -11,7 +11,13 @@
  * rather than each inlining their own copy.
  */
 
-import type { Charte, Document, Store } from "@maket/store";
+import {
+	type Charte,
+	type Document,
+	type DocumentSummary,
+	type Store,
+	summarizeDocument,
+} from "@maket/store";
 import { charteFontImport, charteToCSS } from "../lib/charte-css.js";
 import type { DocSummary } from "../types.js";
 import { normalizeCanvas, normalizeDocumentDataModel } from "../types.js";
@@ -58,8 +64,10 @@ export interface Documents {
 		lockedDocName?: string;
 		ownedDocName?: string;
 	}>;
-	/** Summaries of every cached document; Structured Workspace documents,
-	 * item documents included, only when asked (the linked reader). */
+	/** Summaries of every stored document but the Structured Workspace item
+	 * documents, read without the content of any page. When asked (the
+	 * linked reader), also the Structured Workspace documents, with the item
+	 * documents held in memory. */
 	list(options?: {
 		includeWorkspaceDocuments?: boolean;
 	}): Promise<DocSummary[]>;
@@ -89,19 +97,6 @@ function lightweightElements(elements: unknown[]): unknown[] {
 			return { ...e, children: lightweightElements(e.children) };
 		return el;
 	});
-}
-
-function collectionBindings(
-	pages: Document["pages"],
-): Array<{ name: string; pageCount: number }> {
-	const pageCounts = new Map<string, number>();
-	for (const page of pages) {
-		const name = page.collection?.name;
-		if (name) pageCounts.set(name, (pageCounts.get(name) ?? 0) + 1);
-	}
-	return [...pageCounts]
-		.map(([name, pageCount]) => ({ name, pageCount }))
-		.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 async function moveDocumentCategory(
@@ -161,53 +156,77 @@ async function listDocumentSummaries(
 	store: Store,
 	includeWorkspaceDocuments = false,
 ): Promise<DocSummary[]> {
-	const timestamps = await store.listTimestamps();
-	const charteCache = new Map<string, string | undefined>();
-	const resolveCharteColor = async (name: string | undefined) => {
-		if (!name) return undefined;
-		if (charteCache.has(name)) return charteCache.get(name);
-		try {
-			const charte = await store.loadCharte(name);
-			const colors = charte?.tokens?.color;
-			const color =
-				colors?.primary ??
-				(colors ? Object.values(colors)[0] : undefined) ??
-				undefined;
-			charteCache.set(name, color);
-			return color;
-		} catch {
-			charteCache.set(name, undefined);
-			return undefined;
+	const summaries = await store.listDocumentSummaries({
+		withStructuredWorkspaceDocuments: includeWorkspaceDocuments,
+	});
+	if (includeWorkspaceDocuments) {
+		const items = [...cache.values()].filter(
+			(document) => document.meta.structuredWorkspace?.role === "item",
+		);
+		if (items.length > 0) {
+			const timestamps = await store.listTimestamps();
+			summaries.push(
+				...items.map((document) =>
+					summarizeDocument(document, timestamps.get(document.name)),
+				),
+			);
+			summaries.sort(bySaveThenName);
 		}
+	}
+	const charteColors = new Map<string, Promise<string | undefined>>();
+	const charteColor = (name: string | undefined) => {
+		if (!name) return undefined;
+		let color = charteColors.get(name);
+		if (!color) {
+			color = primaryCharteColor(store, name);
+			charteColors.set(name, color);
+		}
+		return color;
 	};
-	const summaries: DocSummary[] = [];
-	for (const document of [...cache.values()]) {
-		if (!includeWorkspaceDocuments && isStructuredWorkspaceOwned(document))
-			continue;
-		summaries.push({
-			id: document.id,
-			name: document.name,
-			category: document.category || "general",
-			dataModel: document.dataModel,
-			format: document.canvas?.format,
-			orientation: document.canvas?.orientation || "portrait",
-			rating: document.meta?.rating || 0,
-			count: document.pages.reduce(
-				(total, page) =>
-					total + (page.html?.match(/data-id="[^"]+"/g)?.length ?? 0),
-				0,
-			),
-			charte: document.meta?.charte,
-			collectionBindings: collectionBindings(document.pages),
-			locked: document.meta?.locked === true,
-			updatedAt: timestamps.get(document.name),
-			charteColor: await resolveCharteColor(document.meta?.charte),
-			emailDraftUrl: document.meta?.emailDraftUrl,
-			emailDraftRole: document.meta?.emailDraftRole,
-			...(document.pinnedAt ? { pinnedAt: document.pinnedAt } : {}),
+	const list: DocSummary[] = [];
+	for (const summary of summaries) {
+		list.push({
+			id: summary.id,
+			name: summary.name,
+			category: summary.category || "general",
+			dataModel: summary.dataModel,
+			format: summary.format as string,
+			orientation: summary.orientation || "portrait",
+			rating: summary.rating || 0,
+			pageCount: summary.pageCount,
+			charte: summary.charte,
+			collectionBindings: summary.collectionBindings,
+			locked: summary.locked,
+			updatedAt: summary.updatedAt,
+			charteColor: await charteColor(summary.charte),
+			emailDraftUrl: summary.emailDraftUrl,
+			emailDraftRole: summary.emailDraftRole,
+			...(summary.pinnedAt ? { pinnedAt: summary.pinnedAt } : {}),
 		});
 	}
-	return summaries;
+	return list;
+}
+
+function bySaveThenName(a: DocumentSummary, b: DocumentSummary): number {
+	const [left, right] = [a.updatedAt ?? "", b.updatedAt ?? ""];
+	if (left !== right) return left < right ? -1 : 1;
+	return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
+}
+
+async function primaryCharteColor(
+	store: Store,
+	name: string,
+): Promise<string | undefined> {
+	try {
+		const colors = (await store.loadCharte(name))?.tokens?.color;
+		return (
+			colors?.primary ??
+			(colors ? Object.values(colors)[0] : undefined) ??
+			undefined
+		);
+	} catch {
+		return undefined;
+	}
 }
 
 function nextPinTimestamp(cache: Map<string, Document>): string {

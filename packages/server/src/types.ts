@@ -56,7 +56,7 @@ export interface DocSummary {
 	format: string;
 	orientation: string;
 	rating: number;
-	count: number;
+	pageCount: number;
 	charte?: string;
 	collectionBindings: Array<{ name: string; pageCount: number }>;
 	locked?: boolean;

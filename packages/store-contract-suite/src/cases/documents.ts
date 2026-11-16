@@ -199,4 +199,146 @@ export const documentCases: ContractCase[] = [
 			expect(await store.isEmpty()).toBe(true);
 		},
 	},
+	{
+		name: "lists the summary of a document without the content of its pages",
+		covers: ["listDocumentSummaries"],
+		async run({ store }) {
+			const html = '<p data-id="summary-marker">summary-marker-html</p>';
+			await store.saveDoc(
+				makeDoc("summarized", {
+					id: "doc-summarized",
+					category: "reports/2026",
+					dataModel: "collection",
+					canvas: {
+						format: "A5",
+						orientation: "landscape",
+						w: 210,
+						h: 148,
+						bg: "#fff",
+					},
+					meta: {
+						rating: 4,
+						charte: "brand",
+						locked: true,
+						emailDraftUrl: "https://mail.example/draft",
+						emailDraftRole: "attachment",
+						designNotes: "summary-marker-notes",
+					},
+					pinnedAt: "2026-11-16T09:00:00.000Z",
+					pages: [
+						{
+							id: "p1",
+							elements: [{ id: "summary-marker-element" }],
+							html,
+							collection: { name: "clients" },
+						},
+						{ id: "p2", elements: [], html, collection: { name: "agents" } },
+						{ id: "p3", elements: [], html, collection: { name: "clients" } },
+						{ id: "p4", elements: [], html },
+					],
+				}),
+			);
+			await store.saveDoc(makeDoc("blank", { pages: [] }));
+			const timestamps = await store.listTimestamps();
+			const summaries = await store.listDocumentSummaries();
+			expect(JSON.stringify(summaries)).not.toContain("summary-marker");
+			expect(summaries.find((entry) => entry.name === "summarized")).toEqual({
+				id: "doc-summarized",
+				name: "summarized",
+				category: "reports/2026",
+				dataModel: "collection",
+				format: "A5",
+				orientation: "landscape",
+				rating: 4,
+				charte: "brand",
+				locked: true,
+				emailDraftUrl: "https://mail.example/draft",
+				emailDraftRole: "attachment",
+				pinnedAt: "2026-11-16T09:00:00.000Z",
+				updatedAt: timestamps.get("summarized"),
+				pageCount: 4,
+				collectionBindings: [
+					{ name: "agents", pageCount: 1 },
+					{ name: "clients", pageCount: 2 },
+				],
+			});
+			expect(summaries.find((entry) => entry.name === "blank")).toMatchObject({
+				category: "general",
+				dataModel: "static",
+				locked: false,
+				pinnedAt: null,
+				pageCount: 1,
+				collectionBindings: [],
+			});
+			expect((await store.loadOne("blank"))?.pages).toHaveLength(1);
+		},
+	},
+	{
+		name: "lists document summaries by last save, then name",
+		covers: ["listDocumentSummaries", "saveDocs"],
+		async run({ store }) {
+			const [first, second, third] = [
+				makeDoc("c-first"),
+				makeDoc("b-second"),
+				makeDoc("a-third"),
+			];
+			await store.saveDocs([first, second, third]);
+			await store.saveDoc(second);
+			const names = (await store.listDocumentSummaries()).map(
+				(entry) => entry.name,
+			);
+			expect(names).toEqual(
+				(await store.loadAll()).map((document) => document.name),
+			);
+			expect(names.at(-1)).toBe("b-second");
+		},
+	},
+	{
+		name: "lists Structured Workspace documents only when asked, never item documents",
+		covers: ["listDocumentSummaries"],
+		async run({ store }) {
+			await store.saveDocs([
+				makeDoc("plain"),
+				makeDoc("template", {
+					meta: {
+						structuredWorkspace: {
+							role: "template",
+							workspaceId: "ws",
+							templateRoles: [],
+						},
+					},
+				}),
+				makeDoc("index", {
+					meta: {
+						structuredWorkspace: {
+							role: "collection",
+							workspaceId: "ws",
+							collectionId: "items",
+						},
+					},
+				}),
+				makeDoc("item", {
+					meta: {
+						structuredWorkspace: {
+							role: "item",
+							workspaceId: "ws",
+							collectionId: "items",
+							itemId: "one",
+							bindingId: "item",
+						},
+					},
+				}),
+			]);
+			const names = async (withStructuredWorkspaceDocuments?: boolean) =>
+				(
+					await store.listDocumentSummaries({
+						withStructuredWorkspaceDocuments,
+					})
+				)
+					.map((entry) => entry.name)
+					.sort();
+			expect(await names()).toEqual(["plain"]);
+			expect(await names(true)).toEqual(["index", "plain", "template"]);
+		},
+	},
 ];
