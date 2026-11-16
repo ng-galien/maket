@@ -877,6 +877,34 @@ test.describe("Document library", () => {
 			.toBeLessThanOrEqual(12);
 	});
 
+	test("shows the page count of each document in the library", async ({
+		mcp,
+		page,
+	}) => {
+		const single = "Page count single";
+		const triple = "Page count triple";
+		await openWorkspace(page);
+		await createDocument(mcp, single, { category: "clients/pages" });
+		await createDocument(mcp, triple, { category: "clients/pages" });
+		for (const name of ["Second", "Third"]) {
+			await mcp.call("maket_page", {
+				action: "add",
+				doc: triple,
+				name,
+				html: `<main data-id="page"><h1 data-id="title">${name}</h1></main>`,
+			});
+		}
+
+		const panel = await openDocuments(page);
+		const info = async (name: string) => {
+			const id = await docButton(panel, name).getAttribute("aria-describedby");
+			expect(id).not.toBeNull();
+			return page.locator(`[id="${id}"]`);
+		};
+		await expect(await info(single)).toContainText("A4 · 1p");
+		await expect(await info(triple)).toContainText("A4 · 3p");
+	});
+
 	test("reframes the focused document when another workspace document is closed", async ({
 		mcp,
 		page,
