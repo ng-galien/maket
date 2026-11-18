@@ -8,6 +8,7 @@ import {
 } from "../services/annotations.js";
 import { createBus } from "../services/bus.js";
 import { createCollectionCursors } from "../services/collection-cursor.js";
+import { createDisplayedDocuments } from "../services/displayed-documents.js";
 import { createDocuments } from "../services/documents.js";
 import { createMaketWorkspaceTool, workspacePack } from "./workspace.js";
 
@@ -81,6 +82,7 @@ describe("maket_workspace — action=focus", () => {
 			documents,
 			pending,
 			collectionCursors,
+			displayedDocuments: createDisplayedDocuments({ bus }),
 		});
 		const res = await tool.handler(
 			{ action: "focus", doc: "d", page: 2 },
@@ -100,6 +102,7 @@ describe("maket_workspace — action=focus", () => {
 			documents,
 			pending,
 			collectionCursors,
+			displayedDocuments: createDisplayedDocuments({ bus }),
 		});
 		const res = await tool.handler(
 			{ action: "focus", doc: "ghost", page: 1 },
@@ -119,6 +122,7 @@ describe("maket_workspace — action=focus", () => {
 			documents,
 			pending,
 			collectionCursors,
+			displayedDocuments: createDisplayedDocuments({ bus }),
 		});
 		const res = await tool.handler(
 			{ action: "focus", doc: "d", page: 99 },
@@ -136,6 +140,7 @@ describe("maket_workspace — action=focus", () => {
 			documents,
 			pending,
 			collectionCursors,
+			displayedDocuments: createDisplayedDocuments({ bus }),
 		});
 		await expect(
 			tool.handler({ action: "focus", doc: "d", page: 1.5 }, NO_EXTRA),
@@ -151,6 +156,7 @@ describe("maket_workspace — action=focus", () => {
 			documents,
 			pending,
 			collectionCursors,
+			displayedDocuments: createDisplayedDocuments({ bus }),
 		});
 		const res = await tool.handler({ action: "focus" }, NO_EXTRA);
 		expect(res.isError).toBe(true);
@@ -172,6 +178,7 @@ describe("maket_workspace — action=state", () => {
 			documents,
 			pending,
 			collectionCursors,
+			displayedDocuments: createDisplayedDocuments({ bus }),
 		});
 		const res = await tool.handler({ action: "state", doc: "d" }, NO_EXTRA);
 		expect(res.isError).toBeUndefined();
@@ -190,6 +197,7 @@ describe("maket_workspace — action=state", () => {
 			documents,
 			pending,
 			collectionCursors,
+			displayedDocuments: createDisplayedDocuments({ bus }),
 		});
 		const res = await tool.handler({ action: "state", doc: "ghost" }, NO_EXTRA);
 		expect(res.isError).toBe(true);
@@ -211,6 +219,7 @@ describe("maket_workspace — action=lock", () => {
 			documents,
 			pending,
 			collectionCursors,
+			displayedDocuments: createDisplayedDocuments({ bus }),
 		});
 		const lockRes = await tool.handler(
 			{ action: "lock", doc: "doc", locked: true },
@@ -240,6 +249,7 @@ describe("maket_workspace — action=lock", () => {
 			documents,
 			pending,
 			collectionCursors,
+			displayedDocuments: createDisplayedDocuments({ bus }),
 		});
 
 		await tool.handler({ action: "lock", doc: "doc" }, NO_EXTRA);
@@ -257,6 +267,7 @@ describe("maket_workspace — action=lock", () => {
 			documents,
 			pending,
 			collectionCursors,
+			displayedDocuments: createDisplayedDocuments({ bus }),
 		});
 		const res = await tool.handler(
 			{ action: "lock", doc: "ghost", locked: true },
@@ -288,6 +299,7 @@ describe("maket_workspace — action=list_messages", () => {
 			documents,
 			pending,
 			collectionCursors,
+			displayedDocuments: createDisplayedDocuments({ bus }),
 		});
 		const result = await tool.handler(
 			{ action: "list_messages", doc: "alpha" },
@@ -333,6 +345,7 @@ describe("maket_workspace — action=list_messages", () => {
 			documents,
 			pending,
 			collectionCursors,
+			displayedDocuments: createDisplayedDocuments({ bus }),
 		});
 		const result = await tool.handler(
 			{ action: "list_messages", doc: "alpha" },
@@ -362,6 +375,7 @@ describe("maket_workspace — action=list_messages", () => {
 			documents,
 			pending,
 			collectionCursors,
+			displayedDocuments: createDisplayedDocuments({ bus }),
 		});
 		const res = await tool.handler({ action: "list_messages" }, NO_EXTRA);
 		expect((res.content[0] as any).text).toMatch(/No pending messages/);
@@ -380,6 +394,7 @@ describe("maket_workspace — action=list_messages", () => {
 			documents,
 			pending,
 			collectionCursors,
+			displayedDocuments: createDisplayedDocuments({ bus }),
 		});
 		const res = await tool.handler({ action: "list_messages" }, NO_EXTRA);
 		expect(res.isError).toBeUndefined();
@@ -400,6 +415,7 @@ describe("maket_workspace — action=list_messages", () => {
 			documents,
 			pending,
 			collectionCursors,
+			displayedDocuments: createDisplayedDocuments({ bus }),
 		});
 		const res = await tool.handler({ action: "list_messages" }, NO_EXTRA);
 		const out = (res.content[0] as any).text as string;
@@ -427,6 +443,7 @@ describe("maket_workspace — action=ack_messages", () => {
 			documents,
 			pending,
 			collectionCursors,
+			displayedDocuments: createDisplayedDocuments({ bus }),
 		});
 		const res = await tool.handler(
 			{ action: "ack_messages", ids: ["m1"] },
@@ -453,6 +470,7 @@ describe("maket_workspace — action=ack_messages", () => {
 			documents,
 			pending,
 			collectionCursors,
+			displayedDocuments: createDisplayedDocuments({ bus }),
 		});
 		const res = await tool.handler(
 			{ action: "ack_messages", ids: ["d1", "w1"] },
@@ -475,6 +493,7 @@ describe("maket_workspace — action=ack_messages", () => {
 			documents,
 			pending,
 			collectionCursors,
+			displayedDocuments: createDisplayedDocuments({ bus }),
 		});
 		const res = await tool.handler({ action: "ack_messages" }, NO_EXTRA);
 		expect(res.isError).toBe(true);
@@ -496,6 +515,7 @@ describe("maket_workspace — action=ack_messages", () => {
 			documents,
 			pending,
 			collectionCursors,
+			displayedDocuments: createDisplayedDocuments({ bus }),
 		});
 		const res = await tool.handler(
 			{ action: "ack_messages", ids: ["ghost"] },
@@ -523,6 +543,7 @@ describe("maket_workspace — action=ack_messages", () => {
 			documents,
 			pending,
 			collectionCursors,
+			displayedDocuments: createDisplayedDocuments({ bus }),
 		});
 		const res = await tool.handler(
 			{ action: "ack_messages", ids: ["m1", "ghost"] },

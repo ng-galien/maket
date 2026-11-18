@@ -44,9 +44,10 @@ describe("MermaidDiagrams", () => {
 			tokens: { font: { body: "Fraunces" } },
 		});
 
-		const result = await createMermaidDiagrams({ documents }).refreshCharte(
-			"brand",
-		);
+		const result = await createMermaidDiagrams({
+			documents,
+			store,
+		}).refreshCharte("brand");
 
 		expect(result).toEqual({ docNames: ["doc"], errors: [] });
 		expect((await store.loadOne("doc"))?.pages[0]?.html).toContain("Fraunces");
@@ -79,7 +80,7 @@ describe("MermaidDiagrams", () => {
 		await store.saveDoc(doc);
 		const documents = createDocuments({ store });
 		await documents.loadAll();
-		const diagrams = createMermaidDiagrams({ documents });
+		const diagrams = createMermaidDiagrams({ documents, store });
 
 		const loaded = documents.resolve("doc");
 		if (!loaded) throw new Error("Missing test document");

@@ -22,7 +22,11 @@ import type {
 	PageCollectionCursor,
 } from "@maket/shared";
 import { MessageError } from "@maket/shared";
-import type { CollectionCursorRecord, Store } from "@maket/store";
+import type {
+	CollectionCursorRecord,
+	PageCollectionBinding,
+	Store,
+} from "@maket/store";
 import type { Bus } from "./bus.js";
 import type { Documents } from "./documents.js";
 
@@ -308,13 +312,8 @@ async function snapshotCursors(
 	ctx: CursorContext,
 ): Promise<PageCollectionCursor[]> {
 	const out: PageCollectionCursor[] = [];
-	for (const [, doc] of [...ctx.documents.all()]) {
-		for (const [pageIndex, page] of doc.pages.entries()) {
-			if (!page.collection?.name) continue;
-			const cursor = await effectiveCursor(ctx, doc.name, pageIndex);
-			if (cursor) out.push(await clampMember(ctx, cursor));
-		}
-	}
+	for (const binding of await ctx.store.listPageCollectionBindings())
+		out.push(await clampMember(ctx, await cursorOfPage(ctx, binding)));
 	return out;
 }
 
@@ -363,21 +362,36 @@ async function effectiveCursor(
 	docName: string,
 	pageIndex: number,
 ): Promise<PageCollectionCursor | null> {
-	const collectionName = await boundCollectionName(ctx, docName, pageIndex);
-	if (!collectionName) return null;
 	const doc = await ctx.documents.resolveOrLoad(docName);
 	const page = doc?.pages[pageIndex];
-	if (!page) return null;
-	const key = storedCursorKey(doc.id, page.id);
+	const collection = page?.collection?.name;
+	if (!doc || !page || !collection) return null;
+	return await cursorOfPage(ctx, {
+		documentId: doc.id,
+		documentName: docName,
+		pageIndex,
+		pageId: page.id,
+		collection,
+	});
+}
+
+/** The cursor of a bound page, the default one written when none is
+ * stored for its collection. */
+async function cursorOfPage(
+	ctx: CursorContext,
+	binding: PageCollectionBinding,
+): Promise<PageCollectionCursor> {
+	const { documentId, documentName, pageIndex, pageId, collection } = binding;
+	const key = storedCursorKey(documentId, pageId);
 	const existing = ctx.cursors.get(key);
-	if (!existing || existing.collection !== collectionName) {
-		const next = await defaultCursor(ctx, docName, pageIndex, collectionName);
-		const stored = toStoredCursor(next, doc.id, page.id);
+	if (!existing || existing.collection !== collection) {
+		const next = await defaultCursor(ctx, documentName, pageIndex, collection);
+		const stored = toStoredCursor(next, documentId, pageId);
 		ctx.cursors.set(key, stored);
 		await ctx.store.saveCollectionCursor(stored);
 		return next;
 	}
-	return toPageCursor(existing, docName, pageIndex);
+	return toPageCursor(existing, documentName, pageIndex);
 }
 
 async function defaultCursor(
@@ -415,15 +429,6 @@ async function clampMember(
 	return { ...cursor, memberId: members[0]?.id ?? null };
 }
 
-async function boundCollectionName(
-	ctx: CursorContext,
-	docName: string,
-	pageIndex: number,
-): Promise<string | null> {
-	const doc = await ctx.documents.resolveOrLoad(docName);
-	return doc?.pages[pageIndex]?.collection?.name ?? null;
-}
-
 async function cursorLocation(
 	ctx: CursorContext,
 	documentId: string,
@@ -433,17 +438,12 @@ async function cursorLocation(
 	pageIndex: number;
 	collectionName: string | null;
 } | null> {
-	const doc =
-		[...ctx.documents.all().values()].find(
-			(document) => document.id === documentId,
-		) ?? (await ctx.store.loadById(documentId));
-	if (!doc) return null;
-	const pageIndex = doc.pages.findIndex((page) => page.id === pageId);
-	if (pageIndex < 0) return null;
+	const location = await ctx.store.locatePage(documentId, pageId);
+	if (!location) return null;
 	return {
-		docName: doc.name,
-		pageIndex,
-		collectionName: doc.pages[pageIndex]?.collection?.name ?? null,
+		docName: location.documentName,
+		pageIndex: location.pageIndex,
+		collectionName: location.collection,
 	};
 }
 

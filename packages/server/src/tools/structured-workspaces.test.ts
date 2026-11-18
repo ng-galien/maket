@@ -76,8 +76,7 @@ describe("maket_structured_workspace", () => {
 					},
 				],
 			});
-			documents.all().set(template.name, template);
-			await documents.persist(template.name);
+			await documents.create(template);
 			const incompleteArgs = {
 				action: "create",
 				workspace: "Incomplete",
@@ -175,8 +174,7 @@ describe("maket_structured_workspace", () => {
 				],
 			});
 			for (const document of [detail, board]) {
-				documents.all().set(document.name, document);
-				await documents.persist(document.name);
+				await documents.create(document);
 			}
 			const collection = {
 				name: "Items",
@@ -310,8 +308,7 @@ describe("maket_structured_workspace", () => {
 				},
 			],
 		});
-		documents.all().set(template.name, template);
-		await documents.persist(template.name);
+		await documents.create(template);
 		const documentStates = createDocumentStates({ store, documents, bus });
 		const structuredWorkspaces = structuredWorkspacesWithSources({
 			store,
@@ -482,7 +479,7 @@ describe("maket_structured_workspace", () => {
 		);
 		if (!lockedItem) throw new Error("Expected instantiated document");
 		lockedItem.meta.locked = true;
-		await documents.persist(lockedItem.name);
+		await documents.change(lockedItem.name, () => undefined);
 		for (const args of [
 			{
 				action: "update_item",
@@ -516,7 +513,7 @@ describe("maket_structured_workspace", () => {
 		).toBe("Ship now");
 		expect(await store.loadOne(lockedItem.name)).not.toBeNull();
 		lockedItem.meta.locked = false;
-		await documents.persist(lockedItem.name);
+		await documents.change(lockedItem.name, () => undefined);
 		const viewed = await tool.handler(
 			{ action: "view", workspace: "Delivery" },
 			{} as never,
@@ -660,6 +657,7 @@ describe("maket_structured_workspace update_item propagation", () => {
 			structuredWorkspaces: container.resolve("structuredWorkspaces"),
 			wsRegistry: container.resolve("wsRegistry"),
 			pending: container.resolve("pending"),
+			store: container.resolve("store"),
 		});
 		const bus = container.resolve<Bus>("bus");
 		const events: string[] = [];
@@ -708,8 +706,7 @@ describe("maket_structured_workspace update_item propagation", () => {
 				],
 			}),
 		]) {
-			documents.all().set(document.name, document);
-			await documents.persist(document.name);
+			await documents.create(document);
 		}
 		const structuredWorkspaces = container.resolve<StructuredWorkspaces>(
 			"structuredWorkspaces",
@@ -904,7 +901,7 @@ function methodHarness() {
 		const page = document?.pages[Number(args.page) - 1];
 		if (!document || !page) return text("missing page", true);
 		page.html = String(args.html);
-		await documents.persist(document.name);
+		await documents.change(document.name, () => undefined);
 		return text(`Page ${String(args.page)} of "${document.name}" set.`);
 	};
 	return { store, documents, structuredWorkspaces, run };
@@ -1088,7 +1085,7 @@ describe("maket_structured_workspace documented method", () => {
 	it.each(STRUCTURED_WORKSPACE_METHOD.map((path) => [path.title, path]))(
 		"runs %s exactly as documented",
 		async (_title, path) => {
-			const { store, documents, structuredWorkspaces, run } = methodHarness();
+			const { store, structuredWorkspaces, run } = methodHarness();
 			try {
 				for (const step of path.steps) {
 					const result = await run(step.tool, step.args);
@@ -1102,9 +1099,10 @@ describe("maket_structured_workspace documented method", () => {
 					"ready",
 				);
 				const category = `Structured Workspaces/${workspace.name}`;
-				expect(
-					[...documents.all().values()].map((document) => document.category),
-				).toEqual([...documents.all().values()].map(() => category));
+				const stored = await store.loadAll();
+				expect(stored.map((document) => document.category)).toEqual(
+					stored.map(() => category),
+				);
 				const [collectionId] = Object.keys(
 					workspace.representationSchema.collections,
 				);
@@ -1220,7 +1218,7 @@ describe("maket_structured_workspace documented method", () => {
 					if (step.manual === "edit-template")
 						page.html = `${page.html ?? ""}<p data-id="edited">Edited</p>`;
 					else document.category = "general";
-					await documents.persist(document.name);
+					await documents.change(document.name, () => undefined);
 					continue;
 				}
 				last = await run(step.tool, step.args);
@@ -1261,7 +1259,9 @@ describe("maket_structured_workspace documented method", () => {
 			});
 			const card = documents.resolve("Reading list — Items — card template");
 			if (!card) throw new Error("Card missing.");
-			card.category = "general";
+			await documents.change(card.name, (current) => {
+				current.category = "general";
+			});
 			const before = JSON.stringify(
 				await store.loadStructuredWorkspace("Reading list"),
 			);

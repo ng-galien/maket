@@ -1,5 +1,5 @@
 import type { Charte } from "@maket/store";
-import { createDocument } from "@maket/store";
+import { createDocument, type Document as StoredDocument } from "@maket/store";
 import { describe, expect, it } from "vitest";
 import type { BundleAsset } from "./maket-format.js";
 import {
@@ -76,7 +76,8 @@ describe("maket-format v1 (legacy gzip-JSON)", () => {
 	});
 
 	it("strips runtime fields from documents", async () => {
-		const doc = makeDoc("with-runtime");
+		const doc: StoredDocument & { _displayed?: boolean } =
+			makeDoc("with-runtime");
 		doc._displayed = true;
 
 		const buf = encodeBundleV1([doc], []);

@@ -22,8 +22,18 @@ import type { ToolPack } from "../core/tool-pack.js";
 import { templatedPageLinkError } from "../lib/page-links.js";
 import { stripActiveHtml } from "../lib/strip-active-html.js";
 import type { Bus } from "../services/bus.js";
-import type { Documents } from "../services/documents.js";
+import {
+	type ChangeOutcome,
+	type Documents,
+	isRefusal,
+	type Refusal,
+	refuse,
+} from "../services/documents.js";
 import type { PageComposition } from "../services/page-composition.js";
+import {
+	lockedDocumentMessage,
+	templateControlledPageMessage,
+} from "../services/structured-workspace-policy.js";
 import { json, lockGuard, templatePageGuard, text } from "./_helpers.js";
 import { normalizeImageSrc } from "./html.js";
 
@@ -207,41 +217,65 @@ async function runSetForm(
 	if (!page) return text(`Page "${args.page}" not found`, true);
 	const controlled = templatePageGuard(d, page);
 	if (controlled) return controlled;
-	const error = await replacePageWithJsonForms(
-		d,
-		page,
-		idx,
-		args.json_forms as JsonFormsTemplate,
-		documents,
+	const template = args.json_forms as JsonFormsTemplate;
+	const pageLabel = args.page;
+	let outcome: ChangeOutcome<Page>;
+	try {
+		outcome = await documents.change(d, (document) => {
+			const current = pageOf(document, page.id, pageLabel);
+			if (isRefusal(current)) return current;
+			try {
+				validateJsonFormsTemplate(template);
+				validateDocumentStatePageTemplate({
+					...current,
+					html: hasJsonFormSlot(current.html) ? current.html : undefined,
+					jsonForms: template,
+				});
+			} catch (error) {
+				return refuse(error instanceof Error ? error.message : String(error));
+			}
+			current.html = hasJsonFormSlot(current.html) ? current.html : undefined;
+			current.jsonForms = template;
+			document.activePage = document.pages.indexOf(current);
+			return current;
+		});
+	} catch (error) {
+		return text(error instanceof Error ? error.message : String(error), true);
+	}
+	if (!outcome.ok) return changeRefusal(outcome, args.doc);
+	await bus.emit("document:loaded", { docName: outcome.document.name });
+	return text(
+		`Page "${outcome.value.name || outcome.document.pages.indexOf(outcome.value) + 1}" now uses JSON Forms.`,
 	);
-	if (error) return text(error, true);
-	await bus.emit("document:loaded", { docName: d.name });
-	return text(`Page "${page.name || idx + 1}" now uses JSON Forms.`);
 }
 
-async function replacePageWithJsonForms(
+/** The page `pageId` of the current document, guards passed, or the
+ * refusal its entry point answers. */
+function pageOf(
 	document: Document,
-	page: Page,
-	pageIndex: number,
-	template: JsonFormsTemplate,
-	documents: Documents,
-): Promise<string | undefined> {
-	const previousHtml = page.html;
-	const previousJsonForms = page.jsonForms;
-	const previousActivePage = document.activePage;
-	try {
-		validateJsonFormsTemplate(template);
-		page.html = hasJsonFormSlot(page.html) ? page.html : undefined;
-		page.jsonForms = template;
-		validateDocumentStatePageTemplate(page);
-		document.activePage = pageIndex;
-		await documents.persist(document.name);
-	} catch (error) {
-		page.html = previousHtml;
-		page.jsonForms = previousJsonForms;
-		document.activePage = previousActivePage;
-		return error instanceof Error ? error.message : String(error);
-	}
+	pageId: string,
+	pageLabel: number | string,
+): Page | Refusal {
+	const locked = lockedDocumentMessage(document);
+	if (locked) return refuse(locked);
+	const page = document.pages.find((candidate) => candidate.id === pageId);
+	if (!page) return refuse(`Page "${pageLabel}" not found`);
+	const controlled = templateControlledPageMessage(document, page);
+	if (controlled) return refuse(controlled);
+	return page;
+}
+
+/** The answer of a modification that did not write. */
+function changeRefusal(
+	outcome:
+		| { ok: false; missing: true }
+		| { ok: false; missing: false; message: string },
+	docName: string,
+) {
+	return text(
+		outcome.missing ? `Document "${docName}" not found` : outcome.message,
+		true,
+	);
 }
 
 function runGetForm(args: Args, d: Document) {
@@ -306,11 +340,20 @@ async function runRename(
 	if (!pg) return text(`Page "${args.page}" not found`, true);
 	const controlled = templatePageGuard(d, pg);
 	if (controlled) return controlled;
-	const oldName = pg.name || "Untitled";
-	pg.name = args.name;
-	await documents.persist(d.name);
-	await bus.emit("document:loaded", { docName: d.name });
-	return text(`Page ${idx + 1} renamed: "${oldName}" → "${args.name}"`);
+	const name = args.name;
+	const pageLabel = args.page;
+	const outcome = await documents.change(d, (document) => {
+		const current = pageOf(document, pg.id, pageLabel);
+		if (isRefusal(current)) return current;
+		const oldName = current.name || "Untitled";
+		current.name = name;
+		return { oldName, index: document.pages.indexOf(current) };
+	});
+	if (!outcome.ok) return changeRefusal(outcome, args.doc);
+	await bus.emit("document:loaded", { docName: outcome.document.name });
+	return text(
+		`Page ${outcome.value.index + 1} renamed: "${outcome.value.oldName}" → "${name}"`,
+	);
 }
 
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
@@ -327,37 +370,43 @@ async function runReorder(
 	const to = Math.round(Number(args.to)) - 1;
 	if (from < 0 || from >= d.pages.length)
 		return text(`Source page ${args.from} out of range`, true);
-	if (to < 0 || to >= d.pages.length)
-		return text(`Target position ${args.to} out of range`, true);
-	const [movedPage] = d.pages.splice(from, 1);
-	if (!movedPage) return text("Page not found", true);
-	const controlled = templatePageGuard(d, movedPage);
-	if (controlled) {
-		d.pages.splice(from, 0, movedPage);
-		return controlled;
-	}
-	const templatePageCount = d.pages.filter(
-		(page) => page.provenance?.kind === "template",
-	).length;
-	if (to < templatePageCount) {
-		d.pages.splice(from, 0, movedPage);
-		return text(
-			"Instance-owned pages must remain after the template-controlled pages.",
-			true,
-		);
-	}
-	d.pages.splice(to, 0, movedPage);
-	await documents.persist(d.name);
-	if (d.activePage === from) {
-		d.activePage = to;
-	} else if (from < d.activePage && to >= d.activePage) {
-		d.activePage--;
-	} else if (from > d.activePage && to <= d.activePage) {
-		d.activePage++;
-	}
-	await bus.emit("document:loaded", { docName: d.name });
+	const movedId = d.pages[from]?.id;
+	if (!movedId) return text("Page not found", true);
+	const sourceLabel = args.from;
+	const targetLabel = args.to;
+	const outcome = await documents.change(d, (document) => {
+		const locked = lockedDocumentMessage(document);
+		if (locked) return refuse(locked);
+		const source = document.pages.findIndex((page) => page.id === movedId);
+		if (source < 0) return refuse(`Source page ${sourceLabel} out of range`);
+		if (to < 0 || to >= document.pages.length)
+			return refuse(`Target position ${targetLabel} out of range`);
+		const movedPage = document.pages[source];
+		if (!movedPage) return refuse("Page not found");
+		const controlled = templateControlledPageMessage(document, movedPage);
+		if (controlled) return refuse(controlled);
+		const templatePageCount = document.pages.filter(
+			(page, index) => index !== source && page.provenance?.kind === "template",
+		).length;
+		if (to < templatePageCount)
+			return refuse(
+				"Instance-owned pages must remain after the template-controlled pages.",
+			);
+		document.pages.splice(source, 1);
+		document.pages.splice(to, 0, movedPage);
+		if (document.activePage === source) {
+			document.activePage = to;
+		} else if (source < document.activePage && to >= document.activePage) {
+			document.activePage--;
+		} else if (source > document.activePage && to <= document.activePage) {
+			document.activePage++;
+		}
+		return { movedPage, source };
+	});
+	if (!outcome.ok) return changeRefusal(outcome, args.doc);
+	await bus.emit("document:loaded", { docName: outcome.document.name });
 	return text(
-		`Page "${movedPage.name || "Untitled"}" moved from position ${from + 1} to ${to + 1}`,
+		`Page "${outcome.value.movedPage.name || "Untitled"}" moved from position ${outcome.value.source + 1} to ${to + 1}`,
 	);
 }
 

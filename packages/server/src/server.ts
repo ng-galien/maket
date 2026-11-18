@@ -8,6 +8,7 @@ import type {
 	SettingsSignal,
 	WorkspaceStateSignal,
 } from "@maket/shared";
+import type { Store } from "@maket/store";
 import express, {
 	type Express,
 	type NextFunction,
@@ -102,6 +103,7 @@ interface RuntimeServices {
 	mermaidDiagrams: MermaidDiagrams;
 	pending: Annotations;
 	settings: SettingsService;
+	store: Store;
 	structuredWorkspaces: StructuredWorkspaces;
 	wsHandler: WorkspaceCommandHandler;
 	wsRegistry: WsRegistry;
@@ -191,6 +193,7 @@ function resolveRuntimeServices(container: AppContainer): RuntimeServices {
 		mermaidDiagrams: container.resolve<MermaidDiagrams>("mermaidDiagrams"),
 		pending: container.resolve<Annotations>("pending"),
 		settings: container.resolve<SettingsService>("settings"),
+		store: container.resolve<Store>("store"),
 		structuredWorkspaces: container.resolve<StructuredWorkspaces>(
 			"structuredWorkspaces",
 		),

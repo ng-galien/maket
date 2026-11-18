@@ -257,3 +257,10 @@ severity  = "error"
 rationale = "Duplicate callable names inside one type make moniker queries and reviews harder to reason about."
 expr      = "size(unique(shape:callable.name)) = size(shape:callable.name)"
 message   = "Duplicate callable names under `{name}`."
+
+[[shape.type.where]]
+id        = "server-documents-registry-stays-inside-its-service"
+severity  = "error"
+rationale = "The documents service keeps its cache to itself: modifications go through change(), searches across documents read the Store. A method giving the whole table or writing a cached document outside the queue brings back the registry every caller walked."
+expr      = "name = 'Documents' => count(shape:callable, name =~ ^(all|persist)$) = 0"
+message   = "`Documents` must not declare `all` or `persist`: modify a document through `change()` and search across documents through the Store."

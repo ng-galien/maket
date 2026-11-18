@@ -245,8 +245,7 @@ describe("page flow — lists longer than their page, laid out in Chromium", () 
 			],
 		});
 		for (const document of [detail, compact, board]) {
-			documents.all().set(document.name, document);
-			await documents.persist(document.name);
+			await documents.create(document);
 		}
 		const workspaces = structuredWorkspacesWithSources({
 			store,
@@ -430,8 +429,7 @@ describe("page flow — lists longer than their page, laid out in Chromium", () 
 			],
 		});
 		for (const document of [detail, compact, board]) {
-			documents.all().set(document.name, document);
-			await documents.persist(document.name);
+			await documents.create(document);
 		}
 		const workspaces = structuredWorkspacesWithSources({
 			store,

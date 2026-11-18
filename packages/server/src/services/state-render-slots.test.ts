@@ -137,8 +137,7 @@ describe("render slot injection probe", () => {
 				},
 			],
 		});
-		documents.all().set(inTextarea.name, inTextarea);
-		await documents.persist(inTextarea.name);
+		await documents.create(inTextarea);
 		await expect(
 			documentStates.initialize(inTextarea.name, schema, { probe }),
 		).rejects.toThrow(
@@ -156,10 +155,9 @@ describe("render slot injection probe", () => {
 				},
 			],
 		});
-		documents.all().set(doc.name, doc);
-		await documents.persist(doc.name);
+		await documents.create(doc);
 		await documentStates.initialize(doc.name, schema, { probe });
-		await documents.persist(doc.name);
+		await documents.change(doc.name, () => undefined);
 		const documentRenderer = createDocumentRenderer({
 			collectionRenderer: { render: async (value) => value },
 			stateRenderer: createStateRenderer({ documentStates, stateRenderSlots }),

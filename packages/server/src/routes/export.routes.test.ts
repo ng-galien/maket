@@ -289,6 +289,7 @@ describe("export routes — .maket bundle", () => {
 			templatePageId: "template-page-1",
 		};
 		await store.saveDoc(doc);
+		await store.saveDoc(makeDoc("library-anchor"));
 		await documents.loadAll();
 		await documentStates.initialize(
 			doc.name,
@@ -477,7 +478,7 @@ describe("export routes — .maket bundle", () => {
 				workspaceId: sourceWorkspace.id,
 			},
 		});
-		await documents.persist(collectionName);
+		await documents.change(collectionName, () => undefined);
 		writeFileSync(
 			join(config.ASSETS_DIR, "collection-note.png"),
 			Buffer.from("note-asset"),
@@ -572,7 +573,7 @@ describe("export routes — .maket bundle", () => {
 		const before = (await store.loadAll())
 			.map((document) => document.name)
 			.sort();
-		const cacheBefore = [...documents.all().keys()].sort();
+		const cacheBefore = (await store.listDocumentNames()).sort();
 		const created = vi.fn();
 		bus.on("document:created", created);
 		const brokenBundle = structuredClone(aggregateBundle);
@@ -587,7 +588,10 @@ describe("export routes — .maket bundle", () => {
 		expect(
 			(await store.loadAll()).map((document) => document.name).sort(),
 		).toEqual(before);
-		expect([...documents.all().keys()].sort()).toEqual(cacheBefore);
+		expect((await store.listDocumentNames()).sort()).toEqual(cacheBefore);
+		for (const snapshot of brokenBundle.documents)
+			if (!cacheBefore.includes(snapshot.name))
+				expect(documents.resolve(snapshot.name)).toBeNull();
 		expect(created).not.toHaveBeenCalled();
 		expect(
 			(await structuredWorkspaces.getItem(restoredWorkspace.id, "task-1"))
@@ -649,7 +653,7 @@ describe("export routes — .maket bundle", () => {
 		);
 		const targetServer = await startTestApp(targetApp);
 		try {
-			expect([...targetDocuments.all().keys()]).toEqual([]);
+			expect(await targetStore.listDocumentNames()).toEqual([]);
 			await targetStore.saveDoc(makeDoc("target-anchor"));
 			await targetDocuments.loadAll();
 			const importResponse = await fetch(
@@ -662,7 +666,7 @@ describe("export routes — .maket bundle", () => {
 			);
 			expect(importResponse.status).toBe(200);
 			const imported = await targetDocuments.resolveOrLoad(collectionName);
-			expect([...targetDocuments.all().keys()].sort()).toEqual(
+			expect((await targetStore.listDocumentNames()).sort()).toEqual(
 				[collectionName, "target-anchor"].sort(),
 			);
 			expect(imported?.dataModel).toBe("static");

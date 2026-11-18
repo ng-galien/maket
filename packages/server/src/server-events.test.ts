@@ -16,7 +16,7 @@ describe("server Mermaid refresh propagation", () => {
 			bus,
 			collections: { loadAll: () => [] } as never,
 			collectionCursors: { snapshot: () => [] } as never,
-			documents: { resolve: () => null, all: () => new Map() } as never,
+			documents: { resolve: () => null } as never,
 			documentRenderer: {} as never,
 			itemWindows: {} as never,
 			mermaidDiagrams: {
@@ -26,6 +26,10 @@ describe("server Mermaid refresh propagation", () => {
 			structuredWorkspaces: { listViews: () => [] } as never,
 			wsRegistry: { broadcast } as never,
 			pending: { all: () => [] } as never,
+			store: {
+				listDocumentsByCharte: async () => [],
+				listStructuredWorkspaceDocuments: async () => [],
+			},
 		});
 
 		await bus.emit("charte:updated", { name: "brand", css: ":root {}" });
@@ -64,12 +68,9 @@ describe("server Mermaid refresh propagation", () => {
 			collections: { loadAll: () => [] } as never,
 			collectionCursors: { snapshot: () => [] } as never,
 			documents: {
-				all: () =>
-					new Map([
-						["flow", slotDoc],
-						["other", otherDoc],
-					]),
 				resolve: (name: string) => (name === "flow" ? slotDoc : otherDoc),
+				resolveOrLoad: async (name: string) =>
+					name === "flow" ? slotDoc : otherDoc,
 				lightView: (doc: unknown) => doc,
 				list: () => [],
 				charteCss: () => "",
@@ -83,6 +84,20 @@ describe("server Mermaid refresh propagation", () => {
 			structuredWorkspaces: { listViews: () => [] } as never,
 			wsRegistry: { broadcast } as never,
 			pending: { all: () => [] } as never,
+			store: {
+				listDocumentsByCharte: async () =>
+					[slotDoc, otherDoc].map((doc) => ({
+						id: doc.name,
+						name: doc.name,
+						category: "general",
+						dataModel: "state" as const,
+						locked: false,
+						owner: null,
+						generated: false,
+						inline: false,
+					})),
+				listStructuredWorkspaceDocuments: async () => [],
+			},
 		});
 
 		await bus.emit("charte:updated", { name: "brand", css: ":root {}" });
@@ -124,6 +139,10 @@ describe("server Mermaid refresh propagation", () => {
 			structuredWorkspaces: { listViews: () => [] } as never,
 			wsRegistry: { broadcast } as never,
 			pending: { all: () => [] } as never,
+			store: {
+				listDocumentsByCharte: async () => [],
+				listStructuredWorkspaceDocuments: async () => [],
+			},
 		});
 
 		await bus.emit("meta:updated", { docName: "doc" });
@@ -151,6 +170,10 @@ describe("server document-state retention notice", () => {
 			structuredWorkspaces: { listViews: () => [] } as never,
 			wsRegistry: { broadcast } as never,
 			pending: { all: () => [] } as never,
+			store: {
+				listDocumentsByCharte: async () => [],
+				listStructuredWorkspaceDocuments: async () => [],
+			},
 		});
 
 		await bus.emit("document-state:retention-changed", {
@@ -188,6 +211,10 @@ describe("server Structured Workspace propagation", () => {
 			structuredWorkspaces: { listViews: () => workspaces } as never,
 			wsRegistry: { broadcast } as never,
 			pending: { all: () => [] } as never,
+			store: {
+				listDocumentsByCharte: async () => [],
+				listStructuredWorkspaceDocuments: async () => [],
+			},
 		});
 
 		await bus.emit("structured-workspace:changed", { workspaceId: "delivery" });
@@ -230,7 +257,6 @@ describe("server Structured Workspace propagation", () => {
 			collectionCursors: { snapshot: () => [] } as never,
 			documents: {
 				resolve: (name: string) => (name === index.name ? index : null),
-				all: () => new Map([[index.name, index]]),
 				list: () => [],
 			} as never,
 			documentRenderer: {
@@ -248,6 +274,21 @@ describe("server Structured Workspace propagation", () => {
 			structuredWorkspaces: { listViews } as never,
 			wsRegistry: { broadcast } as never,
 			pending: { all: () => [] } as never,
+			store: {
+				listDocumentsByCharte: async () => [],
+				listStructuredWorkspaceDocuments: async () => [
+					{
+						id: "index",
+						name: index.name,
+						category: "general",
+						dataModel: "state" as const,
+						locked: false,
+						owner: index.meta.structuredWorkspace as never,
+						generated: false,
+						inline: false,
+					},
+				],
+			},
 		});
 
 		await bus.emit("structured-workspace:window-changed", {
@@ -289,6 +330,10 @@ describe("server document pin propagation", () => {
 			structuredWorkspaces: { listViews: () => [] } as never,
 			wsRegistry: { broadcast } as never,
 			pending: { all: () => [] } as never,
+			store: {
+				listDocumentsByCharte: async () => [],
+				listStructuredWorkspaceDocuments: async () => [],
+			},
 		});
 
 		await bus.emit("document:pinned", {

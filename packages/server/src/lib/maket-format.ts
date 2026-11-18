@@ -11,9 +11,8 @@
  * `decodeBundle` sniffs the first four bytes: `1f 8b` → v1 gunzip path,
  * `50 4b 03 04` → v2 ZIP path. Anything else is rejected up front.
  *
- * Runtime-only document fields such as `_displayed` are stripped on the way
- * out — we pick the fields we want instead of blindly serializing the whole
- * doc. Chartes are auto-collected from `doc.meta.charte` so an import
+ * Only the persistent fields of a document are written — we pick the
+ * fields we want instead of blindly serializing the whole doc. Chartes are auto-collected from `doc.meta.charte` so an import
  * on a clean install restores the same look without extra steps.
  */
 

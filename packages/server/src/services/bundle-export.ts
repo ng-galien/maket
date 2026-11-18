@@ -100,9 +100,17 @@ async function buildWithItemDocuments(
 	const materialized =
 		(await deps.structuredWorkspaces?.materializeItemDocuments(
 			options.names,
-		)) ?? { held: [], leftOut: [] };
+		)) ?? { held: [], documents: [], leftOut: [] };
 	try {
-		const result = await buildBundle(deps, options);
+		const result = await buildBundle(deps, {
+			...options,
+			names: options.names ?? [
+				...(await deps.store.listDocumentNames({
+					withoutItemDocuments: true,
+				})),
+				...materialized.documents,
+			],
+		});
 		return result.ok
 			? { ...result, itemsLeftOut: materialized.leftOut }
 			: result;
@@ -117,7 +125,7 @@ async function buildBundle(
 	deps: BundleExportServiceDeps,
 	options: BundleExportOptions = {},
 ): Promise<BundleExportFailure | Omit<BundleExportSuccess, "itemsLeftOut">> {
-	const names = options.names ?? [...deps.documents.all().keys()];
+	const names = options.names ?? [];
 	if (
 		names.length === 0 &&
 		(await portableStructuredWorkspaces([], deps.structuredWorkspaces))

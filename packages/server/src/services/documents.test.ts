@@ -1,7 +1,7 @@
 import { createDocument, type Document, type Store } from "@maket/store";
 import { createSQLiteStore } from "@maket/store-sqlite";
 import { describe, expect, it, vi } from "vitest";
-import { createDocuments } from "./documents.js";
+import { createDocuments, type Documents } from "./documents.js";
 
 function makeDoc(name: string, category = "general") {
 	return createDocument({
@@ -28,7 +28,6 @@ describe("documents service", () => {
 
 		expect(docs.resolve("a")?.name).toBe("a");
 		expect(docs.resolve("b")?.name).toBe("b");
-		expect(docs.all().size).toBe(2);
 		await store.close();
 	});
 
@@ -44,36 +43,41 @@ describe("documents service", () => {
 		await store.saveDoc(makeDoc("persisted"));
 
 		const docs = createDocuments({ store });
-		// Not loaded yet
-		expect(docs.all().size).toBe(0);
+		expect(docs.resolve("persisted")).toBeNull();
 
 		const first = await docs.resolveOrLoad("persisted");
 		expect(first?.name).toBe("persisted");
-		expect(docs.all().size).toBe(1); // cached
+		expect(docs.resolve("persisted")).toBe(first);
 
 		// Second call returns cached instance (same reference)
 		expect(await docs.resolveOrLoad("persisted")).toBe(first);
 		await store.close();
 	});
 
-	it("persist writes the cached instance to the store", async () => {
+	it("create writes a new document to the store, then holds it", async () => {
 		const store = createSQLiteStore(":memory:");
 		const docs = createDocuments({ store });
 		const d = makeDoc("draft");
-		docs.all().set(d.name, d);
 
-		await docs.persist("draft");
+		await docs.create(d);
 
-		const reloaded = await store.loadOne("draft");
-		expect(reloaded?.name).toBe("draft");
+		expect((await store.loadOne("draft"))?.name).toBe("draft");
+		expect(docs.resolve("draft")).toBe(d);
+		await expect(docs.create(makeDoc("draft"))).rejects.toThrow(
+			'Document "draft" already exists',
+		);
 		await store.close();
 	});
 
-	it("persist is a no-op when the document is not in memory", async () => {
+	it("change ends missing on an unknown document and writes nothing", async () => {
 		const store = createSQLiteStore(":memory:");
 		const docs = createDocuments({ store });
-		// Should not throw
-		await docs.persist("ghost");
+		const mutate = vi.fn();
+		expect(await docs.change("ghost", mutate)).toEqual({
+			ok: false,
+			missing: true,
+		});
+		expect(mutate).not.toHaveBeenCalled();
 		expect(await store.isEmpty()).toBe(true);
 		await store.close();
 	});
@@ -98,9 +102,12 @@ describe("documents service", () => {
 		await docs.loadAll();
 		const cached = docs.resolve("living");
 		if (!cached?.pages[0]) throw new Error("Fixture page missing.");
-		cached.pages[0].html = '<p data-id="bad">{{ page.number }}</p>';
-
-		await expect(docs.persist("living")).rejects.toThrow(/state namespace/);
+		await expect(
+			docs.change("living", (document) => {
+				const first = document.pages[0];
+				if (first) first.html = '<p data-id="bad">{{ page.number }}</p>';
+			}),
+		).rejects.toThrow(/state namespace/);
 		expect(docs.resolve("living")?.pages[0]?.html).toContain("state.title");
 		expect((await store.loadOne("living"))?.pages[0]?.html).toContain(
 			"state.title",
@@ -255,7 +262,7 @@ describe("documents service", () => {
 		await store.close();
 	});
 
-	it("restores cached categories when an atomic category move fails", async () => {
+	it("keeps cached categories when an atomic category move fails", async () => {
 		const store = createSQLiteStore(":memory:");
 		await store.saveDocs([
 			makeDoc("root", "Products/Heroes"),
@@ -263,7 +270,7 @@ describe("documents service", () => {
 		]);
 		const docs = createDocuments({ store });
 		await docs.loadAll();
-		vi.spyOn(store, "saveDocs").mockImplementationOnce(() => {
+		vi.spyOn(store, "setDocumentCategories").mockImplementationOnce(() => {
 			throw new Error("transaction failed");
 		});
 
@@ -473,9 +480,50 @@ describe("documents service", () => {
 				"outside",
 			);
 			await store.deleteDoc("outside");
-			docs.all().clear();
-			expect(await docs.list()).toEqual(before);
+			expect(await createDocuments({ store }).list()).toEqual(before);
 			await store.close();
 		});
+	});
+});
+
+/** What a method of the service gives, once awaited. */
+type Given<F> = F extends (...args: never[]) => infer R ? Awaited<R> : never;
+
+/** A table or a set of documents. */
+type DocumentTable =
+	| ReadonlyMap<unknown, Document>
+	| ReadonlySet<Document>
+	| readonly Document[]
+	| Iterable<Document>;
+
+/** The methods of the service that give a table or a set of documents. */
+type TableMethods = {
+	[K in keyof Documents]: [
+		Extract<Given<Documents[K]>, DocumentTable>,
+	] extends [never]
+		? never
+		: K;
+}[keyof Documents];
+
+describe("documents service contract", () => {
+	it("gives no table nor set of documents, whatever the name of the method", () => {
+		const none: [TableMethods] extends [never] ? true : false = true;
+		expect(none).toBe(true);
+		expect(Object.keys(createDocuments({ store: {} as Store }))).not.toContain(
+			"all",
+		);
+	});
+
+	it("refuses at compile time a modification that returns a promise", async () => {
+		const store = createSQLiteStore(":memory:");
+		const docs = createDocuments({ store });
+		await docs.create(makeDoc("sync"));
+		await expect(
+			// @ts-expect-error A modification runs synchronously.
+			docs.change("sync", async (document) => {
+				document.meta.teamNotes = "late";
+			}),
+		).resolves.toMatchObject({ ok: true });
+		await store.close();
 	});
 });

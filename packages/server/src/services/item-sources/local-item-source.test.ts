@@ -495,7 +495,7 @@ describe("createLocalItemSource", () => {
 		const put = source.put;
 		const create = source.create;
 		if (!put || !create) throw new Error("local source writes");
-		const documentsBefore = [...current.documents.all().keys()];
+		const documentsBefore = await current.store.listDocumentNames();
 		await put("item-1", { title: "Alpha 2", status: "doing" }, "1");
 		await create({
 			collectionId: "items",
@@ -504,7 +504,7 @@ describe("createLocalItemSource", () => {
 			data: { title: "Foxtrot", status: "todo" },
 			document: { id: "doc-6", name: "Tracker Foxtrot" },
 		});
-		expect([...current.documents.all().keys()]).toEqual(documentsBefore);
+		expect(await current.store.listDocumentNames()).toEqual(documentsBefore);
 		expect(current.documents.resolve("Tracker Alpha")).toBeNull();
 		expect(await current.store.loadOne("Tracker Alpha")).toBeNull();
 		expect(

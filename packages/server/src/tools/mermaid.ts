@@ -31,7 +31,15 @@ import { stripActiveHtml } from "../lib/strip-active-html.js";
 import type { BrowserPool } from "../services/browser-pool.js";
 import type { Bus } from "../services/bus.js";
 import type { Config } from "../services/config.js";
-import type { Documents } from "../services/documents.js";
+import {
+	type ChangeOutcome,
+	type Documents,
+	refuse,
+} from "../services/documents.js";
+import {
+	lockedDocumentMessage,
+	templateControlledPageMessage,
+} from "../services/structured-workspace-policy.js";
 import { lockGuard, templatePageGuard, text } from "./_helpers.js";
 
 export interface MermaidDeps {
@@ -265,26 +273,58 @@ async function handleMaketMermaidTool(rawArgs: unknown, deps: MermaidToolDeps) {
 	}
 	const controlled = templatePageGuard(doc, page);
 	if (controlled) return controlled;
-	if (!page.html) page.html = "";
 
 	const spec = createMermaidDiagramSpec(args.code, renderingInput(args));
 	const rendered = await renderMermaid(spec, await deps.documents.charte(doc));
 	if (typeof rendered !== "string") return rendered;
-	const result = insertMermaidSvg(page.html, args, rendered, spec);
-	page.html = stripActiveHtml(result.html);
+	let outcome: ChangeOutcome<ReturnType<typeof insertMermaidSvg>>;
 	try {
-		await deps.documents.persist(doc.name);
+		outcome = await deps.documents.change(doc, (current) => {
+			const locked = lockedDocumentMessage(current);
+			if (locked) return refuse(locked);
+			const target = current.pages.find(
+				(candidate) => candidate.id === page.id,
+			);
+			if (!target)
+				return refuse(
+					`Page ${args.page} not found (${current.pages.length} pages)`,
+				);
+			const blocked = templateControlledPageMessage(current, target);
+			if (blocked) return refuse(blocked);
+			const inserted = insertMermaidSvg(
+				target.html ?? "",
+				args,
+				rendered,
+				spec,
+			);
+			target.html = stripActiveHtml(inserted.html);
+			return inserted;
+		});
 	} catch (error) {
 		return text(error instanceof Error ? error.message : String(error), true);
 	}
-	await deps.bus.emit("element:updated", { docName: doc.name, id: "html" });
+	if (!outcome.ok)
+		return text(
+			outcome.missing ? `Document "${args.doc}" not found` : outcome.message,
+			true,
+		);
+	const result = outcome.value;
+	const written = outcome.document;
+	await deps.bus.emit("element:updated", { docName: written.name, id: "html" });
 	return diagramAnswer(
 		[
 			`Mermaid diagram injected as "${result.dataId}"`,
 			`page data-ids (${result.addressableIds.length}): ${result.addressableIds.join(", ")}`,
-			readingLine(documentReadingPath(doc, deps.basePath)),
+			readingLine(documentReadingPath(written, deps.basePath)),
 		].join("\n"),
-		{ document: doc, pageIndex: pageIdx, dataId: result.dataId },
+		{
+			document: written,
+			pageIndex: Math.max(
+				0,
+				written.pages.findIndex((candidate) => candidate.id === page.id),
+			),
+			dataId: result.dataId,
+		},
 		deps,
 	);
 }

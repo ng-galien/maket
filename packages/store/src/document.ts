@@ -114,8 +114,6 @@ export interface Document {
 	nextId: number;
 	/** When the document was pinned to the top of document lists; null when unpinned. */
 	pinnedAt: string | null;
-	// Runtime-only presentation state. User annotations are persisted separately.
-	_displayed?: boolean;
 }
 
 export interface DocumentInit {

@@ -15,6 +15,7 @@ import { localizedOf } from "@maket/shared";
 import type WebSocket from "ws";
 import { createCollectionCursors } from "../collection-cursor.js";
 import { createCollections } from "../collections.js";
+import { createDisplayedDocuments } from "../displayed-documents.js";
 import { createPageComposition } from "../page-composition.js";
 import {
 	handleDeleteAsset,
@@ -96,11 +97,14 @@ export function createWsHandler(deps: WsHandlerDeps): WorkspaceCommandHandler {
 			documents,
 			store,
 		});
+	const displayedDocuments =
+		deps.displayedDocuments ?? createDisplayedDocuments({ bus });
 	const ctx: WsHandlerContext = {
 		assets,
 		bus,
 		collections,
 		collectionCursors,
+		displayedDocuments,
 		documentRenderer,
 		documentStateMutations,
 		documentStates,

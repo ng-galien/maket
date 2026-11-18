@@ -29,11 +29,12 @@ import type {
 } from "../services/bundle-import.js";
 import type { Bus } from "../services/bus.js";
 import type { Config } from "../services/config.js";
-import type { Documents } from "../services/documents.js";
+import { type Documents, refuse } from "../services/documents.js";
 import type { PageComposition } from "../services/page-composition.js";
 import {
 	canUpdateDocumentMetadata,
 	isStructuredWorkspaceItem,
+	lockedDocumentMessage,
 } from "../services/structured-workspace-policy.js";
 import { computeCanvasDims } from "../types.js";
 import { json, lockGuard, text } from "./_helpers.js";
@@ -261,7 +262,7 @@ async function handleMaketDocTool(rawArgs: unknown, deps: MaketDocToolDeps) {
 		case "link":
 			return await runLink(args, deps.documents, deps.config);
 		case "delete":
-			return await runDelete(args, deps.documents, deps.bus);
+			return await runDelete(args, deps.documents, deps.bus, deps.store);
 		case "duplicate":
 			return await runDuplicate(args, deps.documents, deps.bus);
 		case "rename":
@@ -569,15 +570,23 @@ function documentCategoryCount(node: DocumentCategoryNode): number {
 
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
 // MCP tool action `runDelete`: edge adapter over services/store/bus, not domain ownership.
-async function runDelete(args: Args, documents: Documents, bus: Bus) {
+async function runDelete(
+	args: Args,
+	documents: Documents,
+	bus: Bus,
+	store: Pick<Store, "countDocuments">,
+) {
 	if (!args.doc) return text("doc is required for action=delete", true);
-	const all = documents.all();
-	const d = all.get(args.doc);
+	const d = await documents.resolveOrLoad(args.doc);
 	if (!d) return text(`Document "${args.doc}" not found`, true);
-	if (all.size <= 1) return text("Cannot delete the only document", true);
+	const structuredWorkspaceGuard = structuredWorkspaceDocumentGuard(d);
+	if (
+		!structuredWorkspaceGuard &&
+		(await store.countDocuments({ withoutItemDocuments: true })) <= 1
+	)
+		return text("Cannot delete the only document", true);
 	const locked = lockGuard(d);
 	if (locked) return locked;
-	const structuredWorkspaceGuard = structuredWorkspaceDocumentGuard(d);
 	if (structuredWorkspaceGuard) return structuredWorkspaceGuard;
 	await documents.delete(args.doc);
 	await bus.emit("document:deleted", { docName: args.doc });
@@ -632,9 +641,7 @@ async function runDuplicate(args: Args, documents: Documents, bus: Bus) {
 		delete cloneData.meta.structuredWorkspaceGenerated;
 		delete cloneData.meta.structuredWorkspaceInline;
 	}
-	const clone = createDocument(cloneData);
-	documents.all().set(clone.name, clone);
-	await documents.persist(clone.name);
+	const clone = await documents.create(createDocument(cloneData));
 	const cloneCharte = clone.meta?.charte
 		? ` [charte: ${clone.meta.charte}]`
 		: "";
@@ -654,34 +661,38 @@ async function runDuplicate(args: Args, documents: Documents, bus: Bus) {
 // and the server-authored propagation event.
 async function runMeta(args: Args, documents: Documents, bus: Bus) {
 	if (!args.doc) return text("doc is required for action=meta", true);
-	const d = await documents.resolveOrLoad(args.doc);
-	if (!d) return text(`Document "${args.doc}" not found`, true);
-	if (
-		!canUpdateDocumentMetadata(d, {
-			responsive: args.responsive,
-			designNotes: args.designNotes,
-			teamNotes: args.teamNotes,
-			rating: args.rating,
-			charte: args.charte,
-			category: args.category,
-		})
-	) {
+	const outcome = await documents.change(args.doc, (d) => {
+		if (
+			!canUpdateDocumentMetadata(d, {
+				responsive: args.responsive,
+				designNotes: args.designNotes,
+				teamNotes: args.teamNotes,
+				rating: args.rating,
+				charte: args.charte,
+				category: args.category,
+			})
+		)
+			return refuse(
+				`Document "${d.name}" belongs to Workspace "${d.meta.structuredWorkspace?.workspaceId}" and cannot be changed through maket_doc.`,
+			);
+		const locked = lockedDocumentMessage(d);
+		if (locked) return refuse(locked);
+		if (!d.meta) d.meta = {};
+		if (args.responsive !== undefined) d.meta.responsive = args.responsive;
+		if (args.designNotes != null) d.meta.designNotes = args.designNotes;
+		if (args.teamNotes != null) d.meta.teamNotes = args.teamNotes;
+		if (args.rating != null)
+			d.meta.rating = Math.max(0, Math.min(5, Number(args.rating) || 0));
+		if (args.category != null)
+			d.category = normalizeCategoryPath(args.category);
+		if (args.charte != null) d.meta.charte = args.charte || undefined;
+	});
+	if (!outcome.ok)
 		return text(
-			`Document "${d.name}" belongs to Workspace "${d.meta.structuredWorkspace?.workspaceId}" and cannot be changed through maket_doc.`,
+			outcome.missing ? `Document "${args.doc}" not found` : outcome.message,
 			true,
 		);
-	}
-	const locked = lockGuard(d);
-	if (locked) return locked;
-	if (!d.meta) d.meta = {};
-	if (args.responsive !== undefined) d.meta.responsive = args.responsive;
-	if (args.designNotes != null) d.meta.designNotes = args.designNotes;
-	if (args.teamNotes != null) d.meta.teamNotes = args.teamNotes;
-	if (args.rating != null)
-		d.meta.rating = Math.max(0, Math.min(5, Number(args.rating) || 0));
-	if (args.category != null) d.category = normalizeCategoryPath(args.category);
-	if (args.charte != null) d.meta.charte = args.charte || undefined;
-	await documents.persist(d.name);
+	const d = outcome.document;
 	await bus.emit("meta:updated", { docName: d.name });
 	return text(
 		`Meta updated: category=${d.category}, rating=${d.meta.rating || 0}/5, charte=${d.meta.charte || "none"}, designNotes=${(d.meta.designNotes || "").length}c, teamNotes=${(d.meta.teamNotes || "").length}c`,

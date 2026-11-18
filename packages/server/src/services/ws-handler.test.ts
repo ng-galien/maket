@@ -22,6 +22,7 @@ import { createAssetsService } from "./assets.js";
 import { createBus } from "./bus.js";
 import { createCollectionCursors } from "./collection-cursor.js";
 import { createCollections } from "./collections.js";
+import { createDisplayedDocuments } from "./displayed-documents.js";
 import type { DocumentRenderer } from "./document-renderer.js";
 import { createDocumentStateMutations } from "./document-state-mutations.js";
 import { createDocumentStates } from "./document-states.js";
@@ -147,9 +148,11 @@ async function fixture(opts: { documentRenderer?: DocumentRenderer } = {}) {
 	const documentRenderer = opts.documentRenderer ?? rendererStub();
 	const assetsDir = mkdtempSync(join(tmpdir(), "maket-ws-assets-"));
 	const assets = createAssetsService({ assetsDir });
+	const displayedDocuments = createDisplayedDocuments({ bus });
 	const wsHandler = createWsHandler({
 		assets,
 		bus,
+		displayedDocuments,
 		documentRenderer,
 		documentStateMutations,
 		documentStates,
@@ -170,6 +173,7 @@ async function fixture(opts: { documentRenderer?: DocumentRenderer } = {}) {
 		pending,
 		documentRenderer,
 		structuredWorkspaces,
+		displayedDocuments,
 		handler: async (...args: Parameters<typeof wsHandler>) => {
 			await wsHandler(...args);
 			await settled();
@@ -196,8 +200,7 @@ describe("ws-handler — viewer and optional form boundaries", () => {
 		const ws = { readyState: 1, send: vi.fn() } as any;
 		try {
 			const document = makeDoc("Viewer document");
-			f.documents.all().set(document.name, document);
-			await f.documents.persist(document.name);
+			await f.documents.create(document);
 			f.wsRegistry.add(ws, { viewer: true });
 			await f.handler(
 				{ type: "rename_document", name: document.name, newName: "Mutated" },
@@ -226,8 +229,7 @@ describe("ws-handler — viewer and optional form boundaries", () => {
 			const formPage = document.pages[0];
 			if (!formPage) throw new Error("Expected form page");
 			formPage.jsonForms = {};
-			f.documents.all().set(document.name, document);
-			await f.documents.persist(document.name);
+			await f.documents.create(document);
 			await f.documentStates.initialize(
 				document.name,
 				{ type: "object", properties: { title: { type: "string" } } },
@@ -370,6 +372,7 @@ describe("ws-handler — document pins", () => {
 				structuredWorkspaces: { listViews: () => [] } as never,
 				wsRegistry: f.wsRegistry,
 				pending: f.pending,
+				store: f.store,
 			});
 			const editor = { readyState: 1, send: vi.fn() };
 			const viewer = { readyState: 1, send: vi.fn() };
@@ -1088,8 +1091,7 @@ describe("ws-handler — document and canvas flows", () => {
 		const { documents, structuredWorkspaces, handler, dispose } =
 			await fixture();
 		const template = makeDoc("Owned template");
-		documents.all().set(template.name, template);
-		await documents.persist(template.name);
+		await documents.create(template);
 		const workspace = await structuredWorkspaces.create({
 			name: "Incomplete",
 			allowIncomplete: true,
@@ -1246,16 +1248,24 @@ describe("ws-handler — document and canvas flows", () => {
 		await dispose();
 	});
 
-	it("workspace_update tracks which docs are displayed", async () => {
-		const { store, documents, handler, dispose } = await fixture();
+	it("workspace_update tracks which docs are displayed, through renames and on no document object", async () => {
+		const { store, documents, displayedDocuments, bus, handler, dispose } =
+			await fixture();
 		await store.saveDoc(makeDoc("a"));
 		await store.saveDoc(makeDoc("b"));
 		await documents.loadAll();
 
 		await handler({ type: "workspace_update", displayed: ["b"] }, STUB_WS);
 
-		expect(documents.resolve("a")?._displayed).toBe(false);
-		expect(documents.resolve("b")?._displayed).toBe(true);
+		expect(displayedDocuments.has("a")).toBe(false);
+		expect(displayedDocuments.has("b")).toBe(true);
+		expect(Object.keys(documents.resolve("b") ?? {})).not.toContain(
+			"_displayed",
+		);
+		await documents.rename("b", "b2");
+		await bus.emit("document:renamed", { oldName: "b", docName: "b2" });
+		expect(displayedDocuments.has("b2")).toBe(true);
+		expect(displayedDocuments.has("b")).toBe(false);
 		await dispose();
 	});
 
@@ -1284,7 +1294,7 @@ describe("ws-handler — document and canvas flows", () => {
 	});
 
 	it("open_onboarding keeps one stable help document across locales", async () => {
-		const { store, documents, handler, dispose } = await fixture();
+		const { store, handler, dispose } = await fixture();
 		const ws = { readyState: 1, send: vi.fn() } as any;
 
 		await handler({ type: "open_onboarding", lang: "fr" }, ws);
@@ -1292,7 +1302,7 @@ describe("ws-handler — document and canvas flows", () => {
 
 		const name = onboardingDocumentName();
 		expect(
-			[...documents.all().keys()].filter((key) => key === name),
+			(await store.listDocumentNames()).filter((key) => key === name),
 		).toHaveLength(1);
 		expect((await store.loadOne(name))?.pages[0]?.name).toBe("Help");
 		expect(
@@ -1603,7 +1613,7 @@ describe("ws-handler — file and document mutations", () => {
 		await store.saveDoc(makeDoc("other", "Products/Other"));
 		await documents.loadAll();
 		const updated = vi.fn();
-		const saveDocs = vi.spyOn(store, "saveDocs");
+		const setCategories = vi.spyOn(store, "setDocumentCategories");
 		bus.on("meta:updated", updated);
 		const send = vi.fn();
 		wsRegistry.add({ readyState: 1, send });
@@ -1626,6 +1636,7 @@ describe("ws-handler — file and document mutations", () => {
 			structuredWorkspaces: { listViews: () => [] } as never,
 			wsRegistry,
 			pending,
+			store,
 		});
 
 		await handler(
@@ -1646,7 +1657,7 @@ describe("ws-handler — file and document mutations", () => {
 			"Lab/Workbench/Prototypes",
 		);
 		expect(updated).toHaveBeenCalledOnce();
-		expect(saveDocs).toHaveBeenCalledOnce();
+		expect(setCategories).toHaveBeenCalledOnce();
 		expect(["root", "child"]).toContain(updated.mock.calls[0]?.[0]?.docName);
 		const signals = send.mock.calls.map(([payload]) => JSON.parse(payload));
 		expect(signals.filter((signal) => signal.type === "state")).toHaveLength(1);
@@ -2345,7 +2356,7 @@ describe("ws-handler — hand composition", async () => {
 			},
 			pages: [{ name: "Page 1", html: BLANK_PAGE_HTML, elements: [] }],
 		});
-		documents.all().set(doc.name, doc);
+		await documents.create(doc);
 		const socket = { ...STUB_WS, send: vi.fn() };
 		await handler(
 			{

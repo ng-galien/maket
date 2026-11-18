@@ -40,26 +40,18 @@ async function onboardingDocument(
 	locale: ReturnType<typeof onboardingLocale>,
 ): Promise<Document> {
 	const name = onboardingDocumentName();
-	const existing = await ctx.documents.resolveOrLoad(name);
-	if (existing) {
-		localizeOnboardingDocument(existing, locale);
-		await ctx.documents.persist(existing.name);
-		return existing;
-	}
-	const doc = createOnboardingDocument(locale);
-	ctx.documents.all().set(doc.name, doc);
-	await ctx.documents.persist(doc.name);
-	return doc;
+	const existing = await ctx.documents.change(name, (document) => {
+		localizeOnboardingDocument(document, locale);
+	});
+	if (existing.ok) return existing.document;
+	return await ctx.documents.create(createOnboardingDocument(locale));
 }
 
 export function handleWorkspaceUpdate(
 	ctx: WsHandlerContext,
 	msg: Extract<WorkspaceCommand, { type: "workspace_update" }>,
 ): void {
-	const displayed = new Set<string>(msg.displayed || []);
-	for (const [name, doc] of ctx.documents.all()) {
-		doc._displayed = displayed.has(name);
-	}
+	ctx.displayedDocuments.replace(msg.displayed || []);
 }
 
 export async function handleTextEdit(

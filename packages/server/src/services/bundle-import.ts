@@ -47,18 +47,17 @@ export function createBundleImportService(
 ): BundleImportService {
 	return {
 		async restore(bundle) {
-			const cache = deps.documents.all();
-			const before = structuredClone(cache);
 			const createdAssets: string[] = [];
 			return await deps.bus.batch(async () => {
 				try {
-					return await deps.store.transaction(
-						async () => await restoreBundle(deps, bundle, createdAssets),
+					return await deps.documents.exclusive(
+						async () =>
+							await deps.store.transaction(
+								async () => await restoreBundle(deps, bundle, createdAssets),
+							),
 					);
 				} catch (error) {
 					for (const path of createdAssets) rmSync(path, { force: true });
-					cache.clear();
-					for (const [name, document] of before) cache.set(name, document);
 					throw error;
 				}
 			});
@@ -155,7 +154,6 @@ async function importDocuments(
 	const imported: Document[] = [];
 	let statesImported = 0;
 	const documentsBySourceId = new Map<string, Document>();
-	const all = deps.documents.all();
 	const stateByDocumentId = new Map(
 		bundle.documentStates.map((state) => [state.documentId, state]),
 	);
@@ -178,9 +176,7 @@ async function importDocuments(
 			nextId: snapshot.nextId ?? 1,
 			pinnedAt: normalizedPinnedAt(snapshot.pinnedAt),
 		});
-		all.set(finalName, document);
-		if (bundledState) await deps.store.saveDoc(document);
-		else await deps.documents.persist(finalName);
+		await deps.documents.create(document, { validate: !bundledState });
 		if (bundledState) {
 			await deps.documentStates.initialize(
 				finalName,
@@ -193,7 +189,7 @@ async function importDocuments(
 					bundledState.retention,
 				);
 			}
-			await deps.documents.persist(finalName);
+			await deps.documents.change(finalName, () => undefined);
 			statesImported++;
 		}
 		await deps.bus.emit("document:created", { docName: finalName });

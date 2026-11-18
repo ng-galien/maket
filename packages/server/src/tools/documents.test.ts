@@ -306,8 +306,7 @@ describe("maket_doc — action=lookup", () => {
 		const synthesis = makeDoc("Synthesis", 2);
 		const board = makeDoc("Topic board");
 		for (const doc of [synthesis, board]) {
-			context.documents.all().set(doc.name, doc);
-			await context.documents.persist(doc.name);
+			await context.documents.create(doc);
 		}
 		const states = createDocumentStates({
 			bus: context.bus,
@@ -368,7 +367,7 @@ describe("maket_doc — action=lookup", () => {
 		});
 		expect(emitted).not.toHaveBeenCalled();
 		expect(await store.listTimestamps()).toEqual(timestamps);
-		expect(board._displayed).toBeUndefined();
+		expect(Object.keys(board)).not.toContain("_displayed");
 		await store.close();
 	});
 
@@ -404,8 +403,7 @@ describe("maket_doc — action=lookup", () => {
 			itemId: "one",
 			bindingId: "item",
 		};
-		documents.all().set(item.name, item);
-		await documents.persist(item.name);
+		await documents.create(item);
 
 		const near = await lookup("Topic boards");
 		const exact = await lookup("Topic boards item");

@@ -275,7 +275,7 @@ describe("HTTP source through public MCP and document commands", () => {
 		expect(page).not.toHaveProperty("total");
 		expect(await f.store.loadStructuredWorkspaceItem(f.id, "A")).toBeNull();
 		expect(
-			[...f.documents.all().values()].filter(
+			(await f.store.loadAll()).filter(
 				(doc) => doc.meta.structuredWorkspace?.role === "item",
 			),
 		).toHaveLength(0);

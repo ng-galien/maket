@@ -76,10 +76,13 @@ export interface DocumentStates {
 		schema: DocumentStateSchema,
 		data?: DocumentStateData,
 	): Promise<DocumentStateRevision>;
+	/** Validate a state schema and data against the document, rendered with
+	 * `pages` in place of its own when given. */
 	validateSchema(
 		docName: string,
 		schema: DocumentStateSchema,
 		data?: DocumentStateData,
+		pages?: Page[],
 	): Promise<void>;
 	history(docName: string): Promise<DocumentStateRevision[]>;
 	revision(
@@ -158,7 +161,7 @@ export function createDocumentStates(deps: DocumentStatesDeps): DocumentStates {
 				schema,
 				data,
 			);
-			doc.dataModel = "state";
+			await markStateBacked(deps.documents, doc);
 			await emitStateChanged(
 				deps.bus,
 				doc.name,
@@ -229,7 +232,7 @@ export function createDocumentStates(deps: DocumentStatesDeps): DocumentStates {
 				data,
 			);
 			currents.delete(doc.id);
-			doc.dataModel = "state";
+			await markStateBacked(deps.documents, doc);
 			if (options?.announce === false) return mirrored;
 			await emitStateChanged(
 				deps.bus,
@@ -256,12 +259,16 @@ export function createDocumentStates(deps: DocumentStatesDeps): DocumentStates {
 			await emitStateChanged(deps.bus, doc.name, revision.revision, [""], true);
 			return revision;
 		},
-		async validateSchema(docName, schema, data) {
+		async validateSchema(docName, schema, data, pages) {
 			const { doc, current } = await requiredState(deps, docName);
 			const nextData = data ?? current.data;
 			assertValidState(schema, nextData);
 			assertStateMermaidSources(schema, nextData);
-			assertRenderableStateTemplates(doc, schema, nextData);
+			assertRenderableStateTemplates(
+				pages ? { ...doc, pages } : doc,
+				schema,
+				nextData,
+			);
 		},
 		async history(docName) {
 			const { doc } = await requiredState(deps, docName);
@@ -389,6 +396,19 @@ function deepFreeze<T>(value: T): T {
 		return value;
 	for (const child of Object.values(value)) deepFreeze(child);
 	return Object.freeze(value);
+}
+
+/** Record in the document that the Store now holds its state: the change
+ * goes through the document's queue, after any modification queued before
+ * it, so that none writes the document back without its state. */
+async function markStateBacked(
+	documents: Documents,
+	doc: Document,
+): Promise<void> {
+	if (doc.dataModel === "state" && documents.resolve(doc.name) === doc) return;
+	await documents.change(doc.name, (current) => {
+		current.dataModel = "state";
+	});
 }
 
 async function requiredDocument(documents: Documents, docName: string) {

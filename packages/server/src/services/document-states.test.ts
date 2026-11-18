@@ -39,8 +39,7 @@ async function fixture() {
 			},
 		],
 	});
-	documents.all().set(doc.name, doc);
-	await documents.persist(doc.name);
+	await documents.create(doc);
 	const states = createDocumentStates({ store, documents, bus });
 	return { store, bus, documents, doc, states };
 }
@@ -61,7 +60,7 @@ describe("DocumentStates", () => {
 			},
 		};
 		await states.initialize("audit", schema, { title: "Audit", done: false });
-		await documents.persist(doc.name);
+		await documents.change(doc.name, () => undefined);
 
 		const renderer = createStateRenderer({ documentStates: states });
 		const rendered = (await renderer.render(doc)).pages[0]?.html ?? "";
@@ -520,7 +519,7 @@ describe("DocumentStates render slots", () => {
 		if (!page) throw new Error("Fixture page missing.");
 		page.html =
 			'<div data-maket-render="mermaid" data-maket-from="state.flow"></div>{{#state.steps}}<h2>{{name}}</h2><figure data-maket-render="mermaid" data-maket-from="flow"></figure>{{/state.steps}}';
-		await context.documents.persist(context.doc.name);
+		await context.documents.change(context.doc.name, () => undefined);
 		return context;
 	}
 

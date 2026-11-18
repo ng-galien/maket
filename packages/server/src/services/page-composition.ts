@@ -41,8 +41,7 @@ import { stripActiveHtml } from "../lib/strip-active-html.js";
 import type { AssetsService } from "./assets.js";
 import type { Bus } from "./bus.js";
 import type { DocumentRenderer } from "./document-renderer.js";
-import { validateStateTemplateUpdate } from "./document-states.js";
-import type { Documents } from "./documents.js";
+import { type Documents, refuse as refuseChange } from "./documents.js";
 import { flowSourcePageId, isFlowContinuation } from "./page-flow.js";
 import {
 	lockedDocumentMessage,
@@ -288,43 +287,103 @@ async function writablePage(
 	return { ok: true, value: { doc, page } };
 }
 
+/** Run `decide` in the queue of `docName` on the current document, once
+ * it is found writable; a refusal leaves the document unwritten. A failed
+ * validation or write is refused as `invalid` unless `failures` is
+ * "throw". */
+async function changeWritable<T>(
+	deps: PageCompositionDeps,
+	docName: string | Pick<Document, "id" | "name">,
+	decide: (doc: Document) => CompositionResult<T>,
+	failures: "invalid" | "throw" = "invalid",
+): Promise<CompositionResult<{ value: T; doc: Document }>> {
+	const held: { refusal?: CompositionRefusal } = {};
+	const hold = (refusal: CompositionRefusal) => {
+		held.refusal = refusal;
+		return refuseChange(refusal.message);
+	};
+	try {
+		const outcome = await deps.documents.change<{ decided: T }>(
+			typeof docName === "string" ? docName : { id: docName.id },
+			(doc) => {
+				const locked = lockedDocumentMessage(doc);
+				if (locked) return hold({ code: "locked", message: locked });
+				const decided = decide(doc);
+				return decided.ok ? { decided: decided.value } : hold(decided.refusal);
+			},
+		);
+		if (outcome.ok)
+			return {
+				ok: true,
+				value: { value: outcome.value.decided, doc: outcome.document },
+			};
+		if (outcome.missing)
+			return refuse(
+				"not_found",
+				`Document "${typeof docName === "string" ? docName : docName.name}" not found`,
+			);
+		return {
+			ok: false,
+			refusal: held.refusal ?? { code: "invalid", message: outcome.message },
+		};
+	} catch (error) {
+		if (failures === "throw") throw error;
+		return refuse("invalid", errorMessage(error));
+	}
+}
+
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
 // The single write path of page HTML: guard, DOM change, sanitizing,
 // validation, persistence and bus notification are owned here on purpose.
-/** Resolves a writable authored page, lets `mutate` change its DOM, then
+/** Resolves a writable authored page, then, in the queue of its document,
+ * finds it again on the current document, lets `mutate` change its DOM,
  * strips active markup, validates, persists and announces the result. */
 async function mutatePage<T>(
 	deps: PageCompositionDeps,
 	target: { docName: string; pageIndex: number; requireHtml?: boolean },
 	mutate: (body: DomBody, doc: Document) => CompositionResult<T>,
 ): Promise<CompositionResult<T>> {
+	const requireHtml = target.requireHtml === true;
 	const resolved = await writablePage(
 		deps,
 		target.docName,
 		target.pageIndex,
-		target.requireHtml === true,
+		requireHtml,
 	);
 	if (!resolved.ok) return resolved;
-	const { doc, page } = resolved.value;
-	const { document: dom } = parseHTML(
-		`<html><body>${page.html ?? ""}</body></html>`,
-	);
-	const body = dom.body as unknown as DomBody;
-	const result = mutate(body, doc);
-	if (!result.ok) return result;
-	const nextHtml = stripActiveHtml(body.innerHTML);
-	try {
-		await validateStateTemplateUpdate(doc, deps.store, {
-			...page,
-			html: nextHtml,
-		});
-	} catch (error) {
-		return refuse("invalid", errorMessage(error));
-	}
-	page.html = nextHtml;
-	await deps.documents.persist(doc.name);
-	await deps.bus.emit("document:saved", { docName: doc.name });
-	return result;
+	const pageId = resolved.value.page.id;
+	const shown = target.pageIndex + 1;
+	const written = await changeWritable<T>(deps, resolved.value.doc, (doc) => {
+		const page = doc.pages.find((candidate) => candidate.id === pageId);
+		if (!page)
+			return refuse("not_found", `Page ${shown} of "${doc.name}" not found`);
+		if (requireHtml && !page.html)
+			return refuse(
+				"element_not_found",
+				`Page ${shown} of "${doc.name}" has no HTML`,
+			);
+		const controlled = templateControlledPageMessage(doc, page);
+		if (controlled) return refuse("template_controlled", controlled);
+		const { document: dom } = parseHTML(
+			`<html><body>${page.html ?? ""}</body></html>`,
+		);
+		const body = dom.body as unknown as DomBody;
+		const result = mutate(body, doc);
+		if (!result.ok) return result;
+		const nextHtml = stripActiveHtml(body.innerHTML);
+		if (doc.dataModel === "state") {
+			try {
+				validateDocumentStatePageTemplate({ ...page, html: nextHtml });
+			} catch (error) {
+				return refuse("invalid", errorMessage(error));
+			}
+		}
+		page.html = nextHtml;
+		return result;
+	});
+	if (!written.ok) return written;
+	await deps.bus.emit("document:saved", { docName: written.value.doc.name });
+	return { ok: true, value: written.value.value };
 }
 
 function placedElement(
@@ -380,8 +439,13 @@ async function createDocumentIn(
 					pages: [{ name: "Page 1", elements: [], html: input.firstPageHtml }],
 				}),
 	});
-	deps.documents.all().set(doc.name, doc);
-	await deps.documents.persist(doc.name);
+	try {
+		await deps.documents.create(doc);
+	} catch (error) {
+		if (await deps.documents.nameTaken(input.name))
+			return refuse("name_taken", `Document "${input.name}" already exists`);
+		throw error;
+	}
 	await deps.bus.emit("document:created", { docName: doc.name });
 	await deps.bus.emit("toast", {
 		key: "toast_document_created",
@@ -400,30 +464,30 @@ async function appendPageTo(
 	docName: string,
 	input: NewPage,
 ): Promise<CompositionResult<Page>> {
-	const writable = await writableDocument(deps, docName);
-	if (!writable.ok) return writable;
-	const doc = writable.value;
-	const owner = doc.meta.structuredWorkspace;
-	const page: Page = {
-		id: crypto.randomUUID(),
-		name: input.name,
-		elements: [],
-		html: input.html,
-		jsonForms: input.jsonForms,
-		provenance: owner
-			? { kind: "instance", workspaceId: owner.workspaceId }
-			: undefined,
-	};
-	try {
-		if (doc.dataModel === "state") validateDocumentStatePageTemplate(page);
+	const written = await changeWritable<Page>(deps, docName, (doc) => {
+		const owner = doc.meta.structuredWorkspace;
+		const page: Page = {
+			id: crypto.randomUUID(),
+			name: input.name,
+			elements: [],
+			html: input.html,
+			jsonForms: input.jsonForms,
+			provenance: owner
+				? { kind: "instance", workspaceId: owner.workspaceId }
+				: undefined,
+		};
+		try {
+			if (doc.dataModel === "state") validateDocumentStatePageTemplate(page);
+		} catch (error) {
+			return refuse("invalid", errorMessage(error));
+		}
 		doc.pages.push(page);
 		doc.activePage = doc.pages.length - 1;
-		await deps.documents.persist(doc.name);
-	} catch (error) {
-		return refuse("invalid", errorMessage(error));
-	}
-	await deps.bus.emit("document:loaded", { docName: doc.name });
-	return { ok: true, value: page };
+		return { ok: true, value: page };
+	});
+	if (!written.ok) return written;
+	await deps.bus.emit("document:loaded", { docName: written.value.doc.name });
+	return { ok: true, value: written.value.value };
 }
 
 async function removePageFrom(
@@ -431,31 +495,27 @@ async function removePageFrom(
 	docName: string,
 	pageId: string,
 ): Promise<CompositionResult<Page>> {
-	const writable = await writableDocument(deps, docName);
-	if (!writable.ok) return writable;
-	const doc = writable.value;
-	const index = doc.pages.findIndex((page) => page.id === pageId);
-	const page = doc.pages[index];
-	if (!page) return refuse("not_found", "Page not found");
-	if (doc.pages.length <= 1)
-		return refuse("invalid", "Cannot remove the last page");
-	const nextPage = doc.pages[index + 1] ?? doc.pages[index - 1];
-	if (!nextPage) return refuse("invalid", "Cannot remove the last page");
-	const controlled = templateControlledPageMessage(doc, page);
-	if (controlled) return refuse("template_controlled", controlled);
-	const before = [...doc.pages];
-	const active = doc.activePage;
-	doc.pages.splice(index, 1);
-	doc.activePage = Math.min(index, doc.pages.length - 1);
-	try {
-		await deps.documents.persist(doc.name);
-	} catch (error) {
-		doc.pages = before;
-		doc.activePage = active;
-		return refuse("invalid", errorMessage(error));
-	}
-	await deps.bus.emit("document:loaded", { docName: doc.name });
-	return { ok: true, value: nextPage };
+	const written = await changeWritable(
+		deps,
+		docName,
+		(doc): CompositionResult<Page> => {
+			const index = doc.pages.findIndex((page) => page.id === pageId);
+			const page = doc.pages[index];
+			if (!page) return refuse("not_found", "Page not found");
+			if (doc.pages.length <= 1)
+				return refuse("invalid", "Cannot remove the last page");
+			const nextPage = doc.pages[index + 1] ?? doc.pages[index - 1];
+			if (!nextPage) return refuse("invalid", "Cannot remove the last page");
+			const controlled = templateControlledPageMessage(doc, page);
+			if (controlled) return refuse("template_controlled", controlled);
+			doc.pages.splice(index, 1);
+			doc.activePage = Math.min(index, doc.pages.length - 1);
+			return { ok: true, value: nextPage };
+		},
+	);
+	if (!written.ok) return written;
+	await deps.bus.emit("document:loaded", { docName: written.value.doc.name });
+	return { ok: true, value: written.value.value };
 }
 
 async function setCanvasOf(
@@ -463,13 +523,18 @@ async function setCanvasOf(
 	docName: string,
 	canvas: Canvas,
 ): Promise<CompositionResult<Document>> {
-	const writable = await writableDocument(deps, docName);
-	if (!writable.ok) return writable;
-	const doc = writable.value;
-	doc.canvas = canvas;
-	await deps.documents.persist(doc.name);
-	await deps.bus.emit("canvas:changed", { docName: doc.name });
-	return { ok: true, value: doc };
+	const written = await changeWritable(
+		deps,
+		docName,
+		(doc): CompositionResult<Document> => {
+			doc.canvas = canvas;
+			return { ok: true, value: doc };
+		},
+		"throw",
+	);
+	if (!written.ok) return written;
+	await deps.bus.emit("canvas:changed", { docName: written.value.doc.name });
+	return { ok: true, value: written.value.doc };
 }
 
 async function addElementTo(

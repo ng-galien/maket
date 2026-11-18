@@ -99,8 +99,7 @@ describe("bundle export — render slots", () => {
 				},
 			],
 		});
-		documents.all().set(doc.name, doc);
-		await documents.persist(doc.name);
+		await documents.create(doc);
 		const documentStates = createDocumentStates({ store, bus, documents });
 		const schema = {
 			type: "object",
@@ -114,7 +113,7 @@ describe("bundle export — render slots", () => {
 			flow: "flowchart LR\n  Draft --> Signed",
 		};
 		await documentStates.initialize(doc.name, schema, data);
-		await documents.persist(doc.name);
+		await documents.change(doc.name, () => undefined);
 		const service = createBundleExportService({
 			documents,
 			documentRenderer: { render: async (document) => document },

@@ -10,6 +10,7 @@ import type { AssetsService } from "../assets.js";
 import type { Bus } from "../bus.js";
 import type { CollectionCursors } from "../collection-cursor.js";
 import type { Collections } from "../collections.js";
+import type { DisplayedDocuments } from "../displayed-documents.js";
 import type { DocumentRenderer } from "../document-renderer.js";
 import type { DocumentStateMutations } from "../document-state-mutations.js";
 import type { DocumentStates } from "../document-states.js";
@@ -30,6 +31,7 @@ export interface WsHandlerDeps {
 	bus: Bus;
 	collections?: Collections;
 	collectionCursors?: CollectionCursors;
+	displayedDocuments?: DisplayedDocuments;
 	documentRenderer: DocumentRenderer;
 	documentStateMutations: DocumentStateMutations;
 	documentStates: DocumentStates;
@@ -47,9 +49,13 @@ export interface WsHandlerDeps {
 export interface WsHandlerContext
 	extends Omit<
 		WsHandlerDeps,
-		"collections" | "collectionCursors" | "pageComposition"
+		| "collections"
+		| "collectionCursors"
+		| "pageComposition"
+		| "displayedDocuments"
 	> {
 	collections: Collections;
+	displayedDocuments: DisplayedDocuments;
 	collectionCursors: CollectionCursors;
 	pageComposition: PageComposition;
 	broadcastState(d: Document | null): Promise<void>;

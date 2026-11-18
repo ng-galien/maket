@@ -78,8 +78,7 @@ async function fixture(path = ":memory:") {
 		],
 	});
 	for (const document of [template, collectionTemplate]) {
-		documents.all().set(document.name, document);
-		await documents.persist(document.name);
+		await documents.create(document);
 	}
 	const documentStates = createDocumentStates({ store, documents, bus });
 	const workspaces = structuredWorkspacesWithSources({
@@ -150,8 +149,7 @@ describe("StructuredWorkspaces item names and missing data", () => {
 				bg: "#fff",
 			},
 		});
-		documents.all().set(intruder.name, intruder);
-		await documents.persist(intruder.name);
+		await documents.create(intruder);
 
 		expect(await workspaces.check("Delivery")).toMatchObject({
 			verdict: "not ready",
@@ -364,8 +362,7 @@ describe("StructuredWorkspaces", () => {
 			],
 		});
 		for (const document of [board, compact]) {
-			documents.all().set(document.name, document);
-			await documents.persist(document.name);
+			await documents.create(document);
 		}
 		await workspaces.updateDefinition({
 			workspace: workspace.name,
@@ -438,8 +435,7 @@ describe("StructuredWorkspaces", () => {
 				],
 			});
 			for (const document of [board, compact]) {
-				documents.all().set(document.name, document);
-				await documents.persist(document.name);
+				await documents.create(document);
 			}
 			await workspaces.updateDefinition({
 				workspace: workspace.name,
@@ -694,8 +690,7 @@ describe("StructuredWorkspaces", () => {
 				},
 			],
 		});
-		documents.all().set(alternate.name, alternate);
-		await documents.persist(alternate.name);
+		await documents.create(alternate);
 
 		const represented = await workspaces.updateDefinition({
 			workspace: "Delivery",
@@ -820,7 +815,7 @@ describe("StructuredWorkspaces", () => {
 			html: "<p>Local notes</p>",
 			provenance: { kind: "instance", workspaceId: workspace.id },
 		});
-		await documents.persist(document.name);
+		await documents.change(document.name, () => undefined);
 		collectionDocument.pages.push({
 			id: "collection-local-page",
 			name: "Collection notes",
@@ -828,7 +823,7 @@ describe("StructuredWorkspaces", () => {
 			html: "<p>Collection notes</p>",
 			provenance: { kind: "instance", workspaceId: workspace.id },
 		});
-		await documents.persist(collectionDocument.name);
+		await documents.change(collectionDocument.name, () => undefined);
 
 		if (!template.pages[0]) throw new Error("Template page missing.");
 		template.pages[0].html = '<h1 data-id="title">Task: {{ state.title }}</h1>';
@@ -838,7 +833,7 @@ describe("StructuredWorkspaces", () => {
 			elements: [],
 			html: "<p>{{ state.done }}</p>",
 		});
-		await documents.persist(template.name);
+		await documents.change(template.name, () => undefined);
 		if (!collectionTemplate.pages[0])
 			throw new Error("Collection template page missing.");
 		collectionTemplate.pages[0].html =
@@ -849,7 +844,7 @@ describe("StructuredWorkspaces", () => {
 			elements: [],
 			html: "<p>Collection summary</p>",
 		});
-		await documents.persist(collectionTemplate.name);
+		await documents.change(collectionTemplate.name, () => undefined);
 
 		expect(await workspaces.syncTemplates("Delivery")).toBe(2);
 		expect(document.pages).toHaveLength(3);
@@ -890,7 +885,7 @@ describe("StructuredWorkspaces", () => {
 		const previous = structuredClone(document.pages);
 		template.pages[0].html =
 			'<input type="text" data-maket-bind="state.missing">';
-		await documents.persist(template.name);
+		await documents.change(template.name, () => undefined);
 
 		await expect(workspaces.syncTemplates("Delivery")).rejects.toThrow(
 			/not declared/,
@@ -1063,8 +1058,7 @@ describe("StructuredWorkspaces", () => {
 		if (!collection) throw new Error("Collection document missing.");
 		const free = createDocument({ name: "Free", canvas: template.canvas });
 		await store.saveCharte({ name: "Global brand", tokens: {} });
-		documents.all().set(free.name, free);
-		await documents.persist(free.name);
+		await documents.create(free);
 		await store.saveAnnotation({
 			id: "owned-note",
 			docName: item.documentName,
@@ -1130,8 +1124,7 @@ describe("StructuredWorkspaces", () => {
 			name: "Operations — Backlog",
 			canvas: template.canvas,
 		});
-		documents.all().set(collision.name, collision);
-		await documents.persist(collision.name);
+		await documents.create(collision);
 
 		const renamed = await workspaces.rename(workspace.id, "Operations", 1);
 		expect(renamed).toMatchObject({ name: "Operations", revision: 2 });
@@ -1198,8 +1191,7 @@ describe("StructuredWorkspaces grouped collection pages", () => {
 			],
 		});
 		for (const document of [detail, compact, board]) {
-			documents.all().set(document.name, document);
-			await documents.persist(document.name);
+			await documents.create(document);
 		}
 		const documentStates = createDocumentStates({ store, documents, bus });
 		const workspaces = structuredWorkspacesWithSources({
@@ -1618,8 +1610,7 @@ describe("StructuredWorkspaces compact template styles", () => {
 			],
 		});
 		for (const document of [detail, card, index]) {
-			documents.all().set(document.name, document);
-			await documents.persist(document.name);
+			await documents.create(document);
 		}
 		const workspaces = structuredWorkspacesWithSources({
 			store,
@@ -1723,7 +1714,7 @@ describe("StructuredWorkspaces definition control and check", () => {
 	}
 
 	it("creates a ready Workspace from a data schema alone, its templates in the Workspace category", async () => {
-		const { store, documents, workspaces } = bare();
+		const { store, workspaces } = bare();
 		const workspace = await workspaces.create({
 			name: "Books",
 			dataSchema: bookSchema,
@@ -1744,7 +1735,7 @@ describe("StructuredWorkspaces definition control and check", () => {
 			"Books — Items — detail template",
 			"Books — Items — card template",
 		]);
-		for (const document of documents.all().values())
+		for (const document of await store.loadAll())
 			expect(document.category).toBe("Structured Workspaces/Books");
 		expect(await workspaces.check(workspace.id)).toMatchObject({
 			verdict: "ready",
@@ -1754,7 +1745,7 @@ describe("StructuredWorkspaces definition control and check", () => {
 	});
 
 	it("refuses an incomplete create with one finding per error and persists nothing", async () => {
-		const { store, documents, workspaces } = bare();
+		const { store, workspaces } = bare();
 		let refusal: unknown;
 		try {
 			await workspaces.create({
@@ -1795,7 +1786,7 @@ describe("StructuredWorkspaces definition control and check", () => {
 			}),
 		]);
 		expect(await workspaces.list()).toEqual([]);
-		expect([...documents.all().keys()]).toEqual([]);
+		expect(await store.listDocumentNames()).toEqual([]);
 		await store.close();
 	});
 
@@ -1918,7 +1909,7 @@ describe("StructuredWorkspaces definition control and check", () => {
 		expect(detail?.pages[0]?.html).toContain('data-id="book"');
 		expect(await documents.resolveById(oldDetail?.id ?? "")).toBeNull();
 		expect(
-			[...documents.all().keys()].filter((name) => / \d+$/.test(name)),
+			(await store.listDocumentNames()).filter((name) => / \d+$/.test(name)),
 		).toEqual([]);
 		expect(
 			(await workspaces.get(workspace.id))?.templateDocuments.map(
@@ -1952,9 +1943,9 @@ describe("StructuredWorkspaces definition control and check", () => {
 		if (!template?.pages[0] || !collection) throw new Error("No index.");
 		template.canvas = { ...a4 };
 		template.pages[0].html = legacyIndexHtml("Mes pièces");
-		await documents.persist(template.name);
+		await documents.change(template.name, () => undefined);
 		collection.canvas = { ...a4 };
-		await documents.persist(collection.name);
+		await documents.change(collection.name, () => undefined);
 		return { template, collection };
 	}
 
@@ -2085,7 +2076,7 @@ describe("StructuredWorkspaces definition control and check", () => {
 		const { template, collection } = await legacyWorkspace(documents);
 		const edited = legacyIndexHtml("Mes pièces").replace("gap:4mm", "gap:6mm");
 		if (template.pages[0]) template.pages[0].html = edited;
-		await documents.persist(template.name);
+		await documents.change(template.name, () => undefined);
 		expect(
 			(await workspaces.check(workspace.id)).findings.some((candidate) =>
 				candidate.message.includes("unreadable in the list pane"),
@@ -2123,7 +2114,7 @@ describe("StructuredWorkspaces definition control and check", () => {
 			if (change === "title")
 				page.html = page.html.replace(">Items</h1>", ">Mes livres</h1>");
 			else template.canvas = { ...template.canvas, w: 120 };
-			await documents.persist(template.name);
+			await documents.change(template.name, () => undefined);
 			const html = page.html;
 			const canvas = structuredClone(template.canvas);
 			expect(await fullPageWarning(workspaces, workspace.id)).toEqual([]);
@@ -2182,7 +2173,7 @@ describe("StructuredWorkspaces definition control and check", () => {
 		});
 		expect(await documents.resolveById(template?.id ?? "")).toBeNull();
 		expect(
-			[...documents.all().keys()].filter((name) => / \d+$/.test(name)),
+			(await store.listDocumentNames()).filter((name) => / \d+$/.test(name)),
 		).toEqual([]);
 		await store.close();
 	});
@@ -2199,7 +2190,7 @@ describe("StructuredWorkspaces definition control and check", () => {
 		await workspaces.get(workspace.id);
 		const { template } = await legacyWorkspace(documents);
 		template.meta.locked = true;
-		await documents.persist(template.name);
+		await documents.change(template.name, () => undefined);
 		const [locked] = await fullPageWarning(workspaces, workspace.id);
 		expect(locked?.next).toBe(
 			`maket_workspace action=lock doc="Books — Items — index template" locked=false, then maket_structured_workspace action=sync_template workspace=${workspace.id} collection=items`,
@@ -2207,7 +2198,7 @@ describe("StructuredWorkspaces definition control and check", () => {
 		await workspaces.syncTemplates(workspace.id, "items");
 		expect(template.canvas).toMatchObject({ format: "A4" });
 		template.meta.locked = false;
-		await documents.persist(template.name);
+		await documents.change(template.name, () => undefined);
 		expect((await fullPageWarning(workspaces, workspace.id))[0]?.next).toBe(
 			`maket_structured_workspace action=sync_template workspace=${workspace.id} collection=items`,
 		);
@@ -2322,8 +2313,7 @@ describe("StructuredWorkspaces definition control and check", () => {
 				bg: "#fff",
 			},
 		});
-		documents.all().set(typo.name, typo);
-		await documents.persist(typo.name);
+		await documents.create(typo);
 		await expect(
 			workspaces.create({
 				name: "Books",
@@ -2405,7 +2395,7 @@ describe("StructuredWorkspaces definition control and check", () => {
 				?.html,
 		).toContain("{{ state.title }}");
 		expect(
-			[...documents.all().keys()].filter((name) => / \d+$/.test(name)),
+			(await store.listDocumentNames()).filter((name) => / \d+$/.test(name)),
 		).toEqual([]);
 		const inline = {
 			detailTemplateHtml: '<h1 data-id="title">{{ state.title }}</h1>',
@@ -2475,8 +2465,7 @@ describe("StructuredWorkspaces definition control and check", () => {
 			}),
 		];
 		for (const document of named) {
-			documents.all().set(document.name, document);
-			await documents.persist(document.name);
+			await documents.create(document);
 		}
 		const workspace = await workspaces.create({
 			name: "Books",
@@ -2626,6 +2615,184 @@ describe("StructuredWorkspaces definition control and check", () => {
 				}),
 			]),
 		);
+		await store.close();
+	});
+});
+
+/** A second engine over the Store of `store`, holding no document in
+ * memory, as after a restart. */
+function restarted(store: ReturnType<typeof createSQLiteStore>) {
+	const bus = createBus();
+	const documents = createDocuments({ store });
+	const documentStates = createDocumentStates({ store, documents, bus });
+	const workspaces = structuredWorkspacesWithSources({
+		store,
+		documents,
+		documentStates,
+		bus,
+	});
+	return { bus, documents, documentStates, workspaces };
+}
+
+describe("StructuredWorkspaces searches read the Store", () => {
+	it("refuses to sync templates when an item document no one opened since the start is locked", async () => {
+		const { store, documents, workspaces, workspace } = await fixture();
+		const item = await addTask(workspaces);
+		await workspaces.openItem(workspace.id, item.documentName);
+		const locked = await documents.change(item.documentName, (document) => {
+			document.meta.locked = true;
+		});
+		expect(locked.ok).toBe(true);
+		const fresh = restarted(store);
+		expect(fresh.documents.resolve(item.documentName)).toBeNull();
+		await expect(fresh.workspaces.syncTemplates("Delivery")).rejects.toThrow(
+			`Document "${item.documentName}" is locked`,
+		);
+		await store.close();
+	});
+
+	it("refuses to rename a workspace whose collection document, not held in memory, is locked", async () => {
+		const { store, documents, workspaces, workspace } = await fixture();
+		const collection = (await workspaces.get(workspace.id))
+			?.collectionDocuments[0];
+		if (!collection) throw new Error("Collection document missing.");
+		await documents.change(collection.documentName, (document) => {
+			document.meta.locked = true;
+		});
+		const fresh = restarted(store);
+		await expect(
+			fresh.workspaces.rename(workspace.id, "Operations", workspace.revision),
+		).rejects.toThrow(`Document "${collection.documentName}" is locked`);
+		await store.close();
+	});
+
+	it("finds a referenced template and proposes close names among the stored documents, none held in memory", async () => {
+		const store = createSQLiteStore(":memory:");
+		const template = createDocument({
+			name: "Task template",
+			canvas: {
+				format: "A4",
+				orientation: "portrait",
+				w: 210,
+				h: 297,
+				bg: "#fff",
+			},
+			pages: [
+				{
+					name: "Task",
+					elements: [],
+					html: '<h1 data-id="title">{{ state.title }}</h1>',
+				},
+			],
+		});
+		await store.saveDocs([
+			template,
+			createDocument({
+				name: "Collection template",
+				canvas: template.canvas,
+				pages: [
+					{
+						name: "Collection",
+						elements: [],
+						html: '<main data-id="collection"><section data-maket-structured-items="task"></section></main>',
+					},
+				],
+			}),
+		]);
+		const fresh = restarted(store);
+		expect(fresh.documents.resolve(template.name)).toBeNull();
+		const created = await fresh.workspaces.create({
+			name: "Library",
+			dataSchema,
+			representationSchema: {
+				version: 1,
+				collections: {
+					shelf: {
+						name: "Shelf",
+						identity: "/id",
+						collectionTemplateDocumentId: "Collection template",
+						bindings: {
+							task: {
+								schemaPath: "/$defs/task",
+								detailTemplateDocumentId: template.name,
+							},
+						},
+					},
+				},
+			},
+		});
+		expect((await fresh.workspaces.get(created.id))?.integrity.status).toBe(
+			"ready",
+		);
+		const again = restarted(store);
+		let refusal: unknown;
+		try {
+			await again.workspaces.create({
+				name: "Typos",
+				dataSchema,
+				representationSchema: {
+					version: 1,
+					collections: {
+						shelf: {
+							name: "Shelf",
+							identity: "/id",
+							collectionTemplateDocumentId: "Collection template",
+							bindings: {
+								task: {
+									schemaPath: "/$defs/task",
+									detailTemplateDocumentId: "Task templat",
+								},
+							},
+						},
+					},
+				},
+			});
+		} catch (error) {
+			refusal = error;
+		}
+		expect(JSON.stringify(refusal)).toContain(
+			'use the exact name \\"Task template\\"',
+		);
+		await store.close();
+	});
+
+	it("applies a modification that waited behind the rename of its workspace to the collection document under its new name", async () => {
+		const { store, documents, workspaces, workspace } = await fixture();
+		const collection = (await workspaces.get(workspace.id))
+			?.collectionDocuments[0];
+		if (!collection) throw new Error("Collection document missing.");
+		const rename = store.renameStructuredWorkspace.bind(store);
+		let entered: () => void = () => {};
+		const inside = new Promise<void>((resolve) => {
+			entered = resolve;
+		});
+		let release: () => void = () => {};
+		const held = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		vi.spyOn(store, "renameStructuredWorkspace").mockImplementation(
+			async (...args) => {
+				entered();
+				await held;
+				return await rename(...args);
+			},
+		);
+		const renaming = workspaces.rename(
+			workspace.id,
+			"Operations",
+			workspace.revision,
+		);
+		await inside;
+		const changing = documents.change(collection.documentName, (document) => {
+			document.meta.teamNotes = "after the rename";
+		});
+		release();
+		const [, changed] = await Promise.all([renaming, changing]);
+		expect(changed.ok && changed.document.name).toBe("Operations — Backlog");
+		expect((await store.loadOne("Operations — Backlog"))?.meta.teamNotes).toBe(
+			"after the rename",
+		);
+		expect(await store.loadOne(collection.documentName)).toBeNull();
 		await store.close();
 	});
 });

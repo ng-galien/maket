@@ -822,22 +822,22 @@ async function runDraft(args: Args, deps: GmailDeps): Promise<CallToolResult> {
 		? `https://mail.google.com/mail/u/0/#drafts/${messageId}`
 		: "https://mail.google.com/mail/u/0/#drafts";
 
-	if (doc.meta) {
-		doc.meta.emailDraftId = draftId;
-		doc.meta.emailDraftUrl = draftUrl;
-		doc.meta.emailDraftRole = "body";
-		doc.meta.emailTo = to;
-		doc.meta.emailSubject = subject;
-		await documents.persist(doc.name);
-	}
+	await documents.change(doc.name, (current) => {
+		if (!current.meta) return;
+		current.meta.emailDraftId = draftId;
+		current.meta.emailDraftUrl = draftUrl;
+		current.meta.emailDraftRole = "body";
+		current.meta.emailTo = to;
+		current.meta.emailSubject = subject;
+	});
 
 	for (const name of attachmentNames) {
-		const attDoc = await documents.resolveOrLoad(name);
-		if (!attDoc?.meta) continue;
-		attDoc.meta.emailDraftId = draftId;
-		attDoc.meta.emailDraftUrl = draftUrl;
-		attDoc.meta.emailDraftRole = "attachment";
-		await documents.persist(attDoc.name);
+		await documents.change(name, (attDoc) => {
+			if (!attDoc.meta) return;
+			attDoc.meta.emailDraftId = draftId;
+			attDoc.meta.emailDraftUrl = draftUrl;
+			attDoc.meta.emailDraftRole = "attachment";
+		});
 	}
 
 	const attInfo =

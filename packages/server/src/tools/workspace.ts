@@ -7,7 +7,7 @@
  * alerts). Document lifecycle (new/delete/duplicate/rename/meta/export/import)
  * stays in maket_doc — this tool only touches what's in-session.
  *
- * Deps: `documents` (resolve + persist for lock), `bus` (document:loaded,
+ * Deps: `documents` (resolve + change for lock), `bus` (document:loaded,
  * meta:updated, toast), `pending` (queue read + ack).
  */
 
@@ -22,6 +22,7 @@ import type {
 	CollectionCursors,
 	CollectionCursorView,
 } from "../services/collection-cursor.js";
+import type { DisplayedDocuments } from "../services/displayed-documents.js";
 import type { Documents } from "../services/documents.js";
 import { json, text } from "./_helpers.js";
 
@@ -30,6 +31,7 @@ export interface WorkspaceDeps {
 	bus: Bus;
 	pending: Annotations;
 	collectionCursors: CollectionCursors;
+	displayedDocuments: DisplayedDocuments;
 }
 
 const ActionSchema = z.enum([
@@ -88,7 +90,8 @@ function pageElementCount(page: Page): number {
 }
 
 export function createMaketWorkspaceTool(deps: WorkspaceDeps): ToolHandler {
-	const { documents, bus, pending, collectionCursors } = deps;
+	const { documents, bus, pending, collectionCursors, displayedDocuments } =
+		deps;
 	return {
 		metadata: {
 			name: "maket_workspace",
@@ -101,7 +104,12 @@ export function createMaketWorkspaceTool(deps: WorkspaceDeps): ToolHandler {
 				case "focus":
 					return await runFocus(args, documents, bus);
 				case "state":
-					return await runState(args, documents, pending, collectionCursors);
+					return await runState(args, {
+						documents,
+						pending,
+						collectionCursors,
+						displayedDocuments,
+					});
 				case "lock":
 					return await runLock(args, documents, bus);
 				case "fit_view":
@@ -161,15 +169,18 @@ async function pageStateLines(
 
 async function runState(
 	args: Args,
-	documents: Documents,
-	pending: Annotations,
-	collectionCursors: CollectionCursors,
+	{
+		documents,
+		pending,
+		collectionCursors,
+		displayedDocuments,
+	}: Omit<WorkspaceDeps, "bus">,
 ) {
 	if (!args.doc) return text("doc is required for action=state", true);
 	const d = await documents.resolveOrLoad(args.doc);
 	if (!d) return text(`Document "${args.doc}" not found`, true);
 	const pendingCount = (await pending.forDoc(d.name)).length;
-	const displayed = d._displayed === true;
+	const displayed = displayedDocuments.has(d.name);
 	const pageLines = await pageStateLines(d, collectionCursors);
 	const lines = [
 		`Document: "${d.name}" [${d.category}]  ${d.canvas.format} ${d.canvas.orientation} ${d.canvas.w}×${d.canvas.h}mm`,
@@ -196,12 +207,14 @@ function cursorLine(view: CollectionCursorView): string {
 
 async function runLock(args: Args, documents: Documents, bus: Bus) {
 	if (!args.doc) return text("doc is required for action=lock", true);
-	const d = await documents.resolveOrLoad(args.doc);
-	if (!d) return text(`Document "${args.doc}" not found`, true);
-	if (!d.meta) d.meta = {};
-	const next = args.locked ?? !(d.meta.locked === true);
-	d.meta.locked = next;
-	await documents.persist(d.name);
+	const outcome = await documents.change(args.doc, (document) => {
+		if (!document.meta) document.meta = {};
+		const locked = args.locked ?? !(document.meta.locked === true);
+		document.meta.locked = locked;
+		return locked;
+	});
+	if (!outcome.ok) return text(`Document "${args.doc}" not found`, true);
+	const { value: next, document: d } = outcome;
 	await bus.emit("meta:updated", { docName: d.name });
 	await bus.emit("toast", {
 		key: next ? "toast_document_locked" : "toast_document_unlocked",
@@ -251,7 +264,13 @@ async function runAckMessages(args: Args, pending: Annotations) {
 export const workspacePack: ToolPack = {
 	id: "workspace",
 	name: "Workspace",
-	requires: ["documents", "bus", "pending", "collectionCursors"],
+	requires: [
+		"documents",
+		"bus",
+		"pending",
+		"collectionCursors",
+		"displayedDocuments",
+	],
 	declaresTools: ["maket_workspace"],
 	register(container) {
 		container.register({

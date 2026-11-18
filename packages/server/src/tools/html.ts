@@ -41,10 +41,19 @@ import type { AssetsService } from "../services/assets.js";
 import { validateCharteToken } from "../services/assets.js";
 import type { CollectionCursors } from "../services/collection-cursor.js";
 import type { DocumentRenderer } from "../services/document-renderer.js";
-import { validateStateTemplateUpdate } from "../services/document-states.js";
-import type { Documents } from "../services/documents.js";
+import {
+	type ChangeOutcome,
+	type Documents,
+	isRefusal,
+	type Refusal,
+	refuse,
+} from "../services/documents.js";
 import type { LayoutResult, LayoutService } from "../services/layout.js";
 import { flowSourcePageId } from "../services/page-flow.js";
+import {
+	lockedDocumentMessage,
+	templateControlledPageMessage,
+} from "../services/structured-workspace-policy.js";
 import { lockGuard, templatePageGuard, text } from "./_helpers.js";
 
 export interface HtmlDeps {
@@ -788,78 +797,152 @@ interface HtmlSetContext extends MaketHtmlToolDeps {
 	pageIdx: number;
 }
 
+/** How a write of one page ended: the page and its document as written, or
+ * the answer of the tool. */
+type PageWrite<T> =
+	| { ok: true; value: T; document: Document; page: Page; pageIdx: number }
+	| { ok: false; result: CallToolResult };
+
+/** The refusal of a write whose charte changed while it waited. */
+const CHARTE_CHANGED = "\u0000charte-changed";
+
+/**
+ * Write the page `pageId` of `docName` once the modifications queued before
+ * have ended: `write` receives the current document and page, the guards
+ * having passed on them, and the charte loaded for the document's charte;
+ * the write runs again when the charte of the document changed meanwhile.
+ */
+async function writePage<T>(
+	deps: Pick<MaketHtmlToolDeps, "documents" | "store">,
+	target: {
+		docName: string;
+		documentId: string;
+		pageId: string;
+		pageLabel: number;
+	},
+	write: (document: Document, page: Page, charte: Charte | null) => T | Refusal,
+): Promise<PageWrite<T>> {
+	for (let attempt = 0; ; attempt++) {
+		const current = await deps.documents.resolveById(target.documentId);
+		const charteName = current?.meta?.charte;
+		const charte = charteName ? await deps.store.loadCharte(charteName) : null;
+		let outcome: ChangeOutcome<{ value: T; page: Page }>;
+		try {
+			outcome = await deps.documents.change(
+				{ id: target.documentId },
+				(document) => {
+					if (attempt < 5 && document.meta?.charte !== charteName)
+						return refuse(CHARTE_CHANGED);
+					const page = document.pages.find(
+						(candidate) => candidate.id === target.pageId,
+					);
+					if (!page)
+						return refuse(
+							`Page ${target.pageLabel} not found (${document.pages.length} pages)`,
+						);
+					const blocked =
+						lockedDocumentMessage(document) ??
+						templateControlledPageMessage(document, page);
+					if (blocked) return refuse(blocked);
+					const value = write(document, page, charte);
+					return isRefusal(value) ? value : { value, page };
+				},
+			);
+		} catch (error) {
+			return {
+				ok: false,
+				result: text(
+					error instanceof Error ? error.message : String(error),
+					true,
+				),
+			};
+		}
+		if (outcome.ok) {
+			const { value, page } = outcome.value;
+			return {
+				ok: true,
+				value,
+				document: outcome.document,
+				page,
+				pageIdx: outcome.document.pages.indexOf(page),
+			};
+		}
+		if (outcome.missing)
+			return {
+				ok: false,
+				result: text(`Document "${target.docName}" not found`, true),
+			};
+		if (outcome.message !== CHARTE_CHANGED)
+			return { ok: false, result: text(outcome.message, true) };
+	}
+}
+
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
 // MCP tool action `runSet`: edge adapter over services/store/bus, not domain ownership.
 async function runSet(context: HtmlSetContext): Promise<CallToolResult> {
-	const {
-		args,
-		doc,
-		page,
-		pageIdx,
-		documents,
-		store,
-		layout,
-		assets,
-		rendering,
-	} = context;
+	const { args, doc, page, assets, layout, rendering } = context;
 	if (args.html == null) return text("html is required for action=set", true);
-	const layoutControlError = layoutControlSetError(args.html, page.html);
-	if (layoutControlError) return text(layoutControlError, true);
+	const html = args.html;
+	const written = await writePage(
+		context,
+		{
+			docName: doc.name,
+			documentId: doc.id,
+			pageId: page.id,
+			pageLabel: args.page,
+		},
+		(document, current, charte) => {
+			const layoutControlError = layoutControlSetError(html, current.html);
+			if (layoutControlError) return refuse(layoutControlError);
+			if (document.meta?.charte) {
+				const check = validateCharteToken(
+					document.meta.charte,
+					args.context_token,
+					assets.charteToken(charte),
+				);
+				if (!check.valid) return refuse(check.reason || "Invalid token");
+				if (charte) {
+					const violations = checkCharteCompliance(html, charte);
+					if (violations.length > 0)
+						return refuse(formatViolations(violations));
+				}
+			}
+			const nextHtml = stripActiveHtml(normalizeImageSrc(html));
+			const nextForm = hasJsonFormSlot(nextHtml)
+				? current.jsonForms
+				: undefined;
+			const pageLinkError = templatedPageLinkError(nextHtml);
+			if (pageLinkError) return refuse(pageLinkError);
+			try {
+				if (document.dataModel === "state")
+					validateDocumentStatePageTemplate({
+						html: nextHtml,
+						jsonForms: nextForm,
+					});
+			} catch (error) {
+				return refuse(error instanceof Error ? error.message : String(error));
+			}
+			current.html = nextHtml;
+			current.jsonForms = nextForm;
+		},
+	);
+	if (!written.ok) return written.result;
+	const { document, page: writtenPage, pageIdx } = written;
 
-	if (doc.meta?.charte) {
-		const charte = await store.loadCharte(doc.meta.charte);
-		const current = assets.charteToken(charte);
-		const check = validateCharteToken(
-			doc.meta.charte,
-			args.context_token,
-			current,
-		);
-		if (!check.valid) return text(check.reason || "Invalid token", true);
-		if (charte) {
-			const violations = checkCharteCompliance(args.html, charte);
-			if (violations.length > 0)
-				return text(formatViolations(violations), true);
-		}
-	}
-
-	const nextHtml = stripActiveHtml(normalizeImageSrc(args.html));
-	const nextForm = hasJsonFormSlot(nextHtml) ? page.jsonForms : undefined;
-	const pageLinkError = templatedPageLinkError(nextHtml);
-	if (pageLinkError) return text(pageLinkError, true);
-	try {
-		if (doc.dataModel === "state")
-			validateDocumentStatePageTemplate({
-				html: nextHtml,
-				jsonForms: nextForm,
-			});
-	} catch (error) {
-		return text(error instanceof Error ? error.message : String(error), true);
-	}
-	const stateTemplateError = await stateTemplateValidationError(doc, store, {
-		...page,
-		html: nextHtml,
-		jsonForms: nextForm,
-	});
-	if (stateTemplateError) return text(stateTemplateError, true);
-	page.html = nextHtml;
-	page.jsonForms = nextForm;
-	await documents.persist(doc.name);
-
-	const count = (page.html.match(/data-id=/g) || []).length;
-	const html = page.html || "";
+	const count = (writtenPage.html?.match(/data-id=/g) || []).length;
 	const measured = await measureLayout(
-		doc,
-		page,
+		document,
+		writtenPage,
 		pageIdx,
 		{ layout, rendering },
 		"measure",
 	);
 	const layoutResult = measured.result;
-	const tree = buildIdTree(html);
+	const tree = buildIdTree(writtenPage.html || "");
 
 	return text(
 		[
-			`Page "${page.name || args.page}" updated — ${count} elements`,
+			`Page "${writtenPage.name || args.page}" updated — ${count} elements`,
 			"",
 			"layout:",
 			measured.report,
@@ -869,7 +952,7 @@ async function runSet(context: HtmlSetContext): Promise<CallToolResult> {
 			"",
 			"Tip: use maket_html patch to refine by data-id (style, content, insert, replace, remove).",
 		].join("\n"),
-		{ next: writeNextHints(layoutResult, doc.name, args.page) },
+		{ next: writeNextHints(layoutResult, document.name, args.page) },
 	);
 }
 
@@ -880,60 +963,63 @@ async function runPatch(
 	args: Args,
 	context: Omit<HtmlSetContext, "args">,
 ): Promise<CallToolResult> {
-	const { doc, page, pageIdx, documents, store, layout, rendering } = context;
-	if (!args.ops) return text("ops is required for action=patch", true);
-	if (page.jsonForms && !page.html) {
-		return text(
-			"This page uses JSON Forms. Use maket_page action=set_form to replace its form definition, or maket_html action=set to switch it back to HTML.",
-			true,
-		);
-	}
-	if (!page.html) page.html = "";
-	if (args.ops.some(hasLayoutControlAttr) && args.ops.length !== 1) {
+	const { doc, page, layout, rendering } = context;
+	const ops = args.ops;
+	if (!ops) return text("ops is required for action=patch", true);
+	if (ops.some(hasLayoutControlAttr) && ops.length !== 1) {
 		return text(
 			`${LAYOUT_IGNORE_PATCH_GUIDANCE} The enabling op must be the only op in the patch request.`,
 			true,
 		);
 	}
-
-	const { document: dom } = parseHTML(`<html><body>${page.html}</body></html>`);
-	const root = dom.body as unknown as DomEl;
-	const charte = doc.meta?.charte
-		? await store.loadCharte(doc.meta.charte)
-		: null;
-
-	const results = args.ops.map((op) => applyOp(op, root, charte));
-
-	const nextHtml = stripActiveHtml(normalizeImageSrc(root.innerHTML));
-	const pageLinkError = templatedPageLinkError(nextHtml);
-	if (pageLinkError) return text(pageLinkError, true);
-	try {
-		if (doc.dataModel === "state")
-			validateDocumentStatePageTemplate({ ...page, html: nextHtml });
-	} catch (error) {
-		return text(error instanceof Error ? error.message : String(error), true);
-	}
-	const stateTemplateError = await stateTemplateValidationError(doc, store, {
-		...page,
-		html: nextHtml,
-	});
-	if (stateTemplateError) return text(stateTemplateError, true);
-	page.html = nextHtml;
-	await documents.persist(doc.name);
+	const written = await writePage(
+		context,
+		{
+			docName: doc.name,
+			documentId: doc.id,
+			pageId: page.id,
+			pageLabel: args.page,
+		},
+		(document, current, charte) => {
+			if (current.jsonForms && !current.html) {
+				return refuse(
+					"This page uses JSON Forms. Use maket_page action=set_form to replace its form definition, or maket_html action=set to switch it back to HTML.",
+				);
+			}
+			const { document: dom } = parseHTML(
+				`<html><body>${current.html ?? ""}</body></html>`,
+			);
+			const root = dom.body as unknown as DomEl;
+			const results = ops.map((op) => applyOp(op, root, charte));
+			const nextHtml = stripActiveHtml(normalizeImageSrc(root.innerHTML));
+			const pageLinkError = templatedPageLinkError(nextHtml);
+			if (pageLinkError) return refuse(pageLinkError);
+			try {
+				if (document.dataModel === "state")
+					validateDocumentStatePageTemplate({ ...current, html: nextHtml });
+			} catch (error) {
+				return refuse(error instanceof Error ? error.message : String(error));
+			}
+			current.html = nextHtml;
+			return { results, root };
+		},
+	);
+	if (!written.ok) return written.result;
+	const { document, page: writtenPage, pageIdx, value } = written;
 
 	const measured = await measureLayout(
-		doc,
-		page,
+		document,
+		writtenPage,
 		pageIdx,
 		{ layout, rendering },
 		"measure",
 	);
 	const layoutResult = measured.result;
-	const tree = buildIdTree(root);
+	const tree = buildIdTree(value.root);
 	return text(
 		[
 			"ops:",
-			results.join("\n"),
+			value.results.join("\n"),
 			"",
 			"layout:",
 			measured.report,
@@ -941,21 +1027,8 @@ async function runPatch(
 			"tree:",
 			tree,
 		].join("\n"),
-		{ next: writeNextHints(layoutResult, doc.name, args.page) },
+		{ next: writeNextHints(layoutResult, document.name, args.page) },
 	);
-}
-
-async function stateTemplateValidationError(
-	doc: Document,
-	store: Store,
-	page: Page,
-): Promise<string | null> {
-	try {
-		await validateStateTemplateUpdate(doc, store, page);
-		return null;
-	} catch (error) {
-		return error instanceof Error ? error.message : String(error);
-	}
 }
 
 function runGet(args: Args, page: Page): CallToolResult {

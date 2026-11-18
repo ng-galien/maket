@@ -316,7 +316,6 @@ const cases: Case[] = [
 			});
 			const [first] = await add(current, ws.name, "items", 3);
 			await current.workspaces.openItem(ws.id, first?.documentName ?? "");
-			current.documents.all().delete(first?.documentName ?? "");
 			return capture(current, ws.id, ["items"], ["items-1", "items-2"]);
 		},
 	},

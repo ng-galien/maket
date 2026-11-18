@@ -362,8 +362,7 @@ describe("the Maket reader in a minimal MCP Apps host", () => {
 				html: `<h1 data-id="page-${index + 1}">Page ${index + 1}</h1>${index === 1 ? '<figure data-id="photo" aria-label="Group photo" style="height:160px;background-image:url(\'/assets/img-0.png\');background-size:cover"></figure>' : ""}`,
 			})),
 		});
-		host.documents.all().set(doc.name, doc);
-		await host.documents.persist(doc.name);
+		await host.documents.create(doc);
 		const { tab, view } = await openReader(host, {
 			action: "show",
 			doc: doc.name,
@@ -449,8 +448,7 @@ describe("the Maket reader in a minimal MCP Apps host", () => {
 				{ name: "End", elements: [], html: '<p data-id="end">End</p>' },
 			],
 		});
-		host.documents.all().set(atlas.name, atlas);
-		await host.documents.persist(atlas.name);
+		await host.documents.create(atlas);
 		const drawn = await host.mermaid.handler(
 			{ doc: "Atlas", page: 2, code: "graph TD\n  A[Start]-->B[End]" },
 			{} as never,
@@ -586,8 +584,7 @@ describe("the Maket reader in a minimal MCP Apps host", () => {
 				},
 			],
 		});
-		host.documents.all().set(scroll.name, scroll);
-		await host.documents.persist(scroll.name);
+		await host.documents.create(scroll);
 		const { tab, view } = await openReader(host, {
 			action: "show",
 			doc: "Scroll",
@@ -755,7 +752,7 @@ describe("the Maket reader in a minimal MCP Apps host", () => {
 			const locked = host.documents.resolve("Survey");
 			if (!locked) throw new Error("Survey missing.");
 			locked.meta = { ...locked.meta, locked: true };
-			await host.documents.persist("Survey");
+			await host.documents.change("Survey", () => undefined);
 			await clickIn(tab, view, '[data-id="done"]');
 			await until(
 				() =>

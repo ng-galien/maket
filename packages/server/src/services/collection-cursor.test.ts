@@ -161,23 +161,29 @@ describe("CollectionCursors service", () => {
 		const { store, bus, documents, cursors } = await makeDeps();
 		const doc = documents.resolve("poster");
 		if (!doc) throw new Error("fixture document missing");
-		const secondPage = doc.pages[1];
-		if (!secondPage) throw new Error("fixture page missing");
-		doc.pages[1] = {
-			...secondPage,
-			id: "page_2",
-			collection: { name: "clients" },
-		};
+		await documents.change("poster", (current) => {
+			const secondPage = current.pages[1];
+			if (!secondPage) throw new Error("fixture page missing");
+			current.pages[1] = {
+				...secondPage,
+				id: "page_2",
+				collection: { name: "clients" },
+			};
+		});
 		await cursors.set("poster", 0, { mode: "rendered", memberId: "member_1" });
 		await cursors.set("poster", 1, { mode: "rendered", memberId: "member_2" });
 
-		doc.pages.reverse();
+		await documents.change("poster", (current) => {
+			current.pages.reverse();
+		});
 		await bus.emit("document:loaded", { docName: doc.name });
 
 		expect((await cursors.resolve("poster", 0))?.memberId).toBe("member_2");
 		expect((await cursors.resolve("poster", 1))?.memberId).toBe("member_1");
 
-		doc.pages.splice(0, 1);
+		await documents.change("poster", (current) => {
+			current.pages.splice(0, 1);
+		});
 		await bus.emit("document:loaded", { docName: doc.name });
 
 		expect(await cursors.snapshot()).toEqual([

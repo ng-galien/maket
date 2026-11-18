@@ -20,6 +20,7 @@ import {
 	structuredWorkspaceTemplateFields,
 } from "@maket/shared";
 import type {
+	DocumentRepository,
 	StoredItemKey,
 	StoredItemQueryRow,
 	StoredStructuredWorkspaceItem,
@@ -47,7 +48,8 @@ export interface LocalItemSourceDeps {
 	bus: Bus;
 	/** Template documents, read for the summary field rule of each binding. */
 	documents: Documents;
-	store: StructuredWorkspaceRepository;
+	store: StructuredWorkspaceRepository &
+		Pick<DocumentRepository, "listStructuredWorkspaceDocuments">;
 }
 
 const localCapabilities: ItemSourceCapabilities = {
@@ -353,7 +355,7 @@ function cursorKey(cursor: string, signature: string): StoredItemKey {
 /** The summary field rule and the validating schema of each binding of a
  * collection. */
 async function bindingReads(
-	deps: Pick<LocalItemSourceDeps, "documents">,
+	deps: Pick<LocalItemSourceDeps, "documents" | "store">,
 	workspace: StructuredWorkspaceDefinition,
 	target: {
 		collectionId: string;
@@ -366,7 +368,7 @@ async function bindingReads(
 		...((
 			await deps.documents.resolveById(collection.collectionTemplateDocumentId)
 		)?.pages ?? []),
-		...collectionDocumentPages(deps, workspace.id, target.collectionId),
+		...(await collectionDocumentPages(deps, workspace.id, target.collectionId)),
 	];
 	const reads = new Map<string, BindingRead>();
 	for (const [bindingId, binding] of Object.entries(collection.bindings)) {
@@ -396,21 +398,17 @@ function bindingSchemaOrRoot(
 	}
 }
 
-function collectionDocumentPages(
-	deps: Pick<LocalItemSourceDeps, "documents">,
+async function collectionDocumentPages(
+	deps: Pick<LocalItemSourceDeps, "documents" | "store">,
 	workspaceId: string,
 	collectionId: string,
 ) {
-	for (const document of deps.documents.all().values()) {
-		const owner = document.meta.structuredWorkspace;
-		if (
-			owner?.role === "collection" &&
-			owner.workspaceId === workspaceId &&
-			owner.collectionId === collectionId
-		)
-			return document.pages;
-	}
-	return [];
+	const [reference] = await deps.store.listStructuredWorkspaceDocuments(
+		workspaceId,
+		{ role: "collection", collectionId },
+	);
+	if (!reference) return [];
+	return (await deps.documents.resolveOrLoad(reference.name))?.pages ?? [];
 }
 
 function groupValue(value: unknown): StructuredWorkspaceGroupValue {

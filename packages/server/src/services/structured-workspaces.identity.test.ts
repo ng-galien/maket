@@ -450,7 +450,7 @@ describe("declared identity of a collection", () => {
 			role: "item",
 			itemId: "someone-else",
 		} as typeof opened.meta.structuredWorkspace;
-		await documents.persist(opened.name);
+		await documents.change(opened.name, () => undefined);
 		const current = await store.loadStructuredWorkspace(workspace.id);
 		if (!current) throw new Error("Workspace missing.");
 		const representation = structuredClone(current.representationSchema);

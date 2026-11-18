@@ -42,8 +42,7 @@ async function counterFixture() {
 		},
 		pages: [{ name: "Page", elements: [], html: "<p>{{ state.count }}</p>" }],
 	});
-	documents.all().set(doc.name, doc);
-	await documents.persist(doc.name);
+	await documents.create(doc);
 	const documentStates = createDocumentStates({ store, documents, bus });
 	const documentStateMutations = createDocumentStateMutations({
 		store,
@@ -224,8 +223,7 @@ describe("maket_state revision retention on Workspace documents", () => {
 				pages: [{ name: "Board", elements: [], html: "<main></main>" }],
 			}),
 		]) {
-			documents.all().set(document.name, document);
-			await documents.persist(document.name);
+			await documents.create(document);
 		}
 		const documentStates = createDocumentStates({ store, documents, bus });
 		const workspaces = structuredWorkspacesWithSources({
@@ -340,8 +338,7 @@ describe("maket_state", () => {
 				bg: "#fff",
 			},
 		});
-		documents.all().set(doc.name, doc);
-		await documents.persist(doc.name);
+		await documents.create(doc);
 		const documentStates = createDocumentStates({ store, documents, bus });
 		const documentStateMutations = createDocumentStateMutations({
 			store,
@@ -492,8 +489,7 @@ describe("maket_state", () => {
 			pages: [{ name: "Tasks", elements: [], html: "<main></main>" }],
 		});
 		for (const document of [detailTemplate, collectionTemplate]) {
-			documents.all().set(document.name, document);
-			await documents.persist(document.name);
+			await documents.create(document);
 		}
 		const documentStates = createDocumentStates({ store, documents, bus });
 		const workspaces = structuredWorkspacesWithSources({

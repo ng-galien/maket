@@ -42,6 +42,7 @@ import {
 	validateStructuredWorkspaceDefinition,
 } from "@maket/shared";
 import type {
+	DocumentRepository,
 	StoredItemQueryRow,
 	StructuredWorkspaceRepository,
 } from "@maket/store";
@@ -51,7 +52,7 @@ import { scopeCssToElement } from "../lib/scoped-css.js";
 import { assertStateMermaidSources } from "../lib/state-mermaid.js";
 import type { Bus } from "./bus.js";
 import type { DocumentStates } from "./document-states.js";
-import type { Documents } from "./documents.js";
+import { type Documents, refuse } from "./documents.js";
 import { validateDataSource } from "./item-sources/http-source-definition.js";
 import {
 	itemGroupKey,
@@ -255,6 +256,8 @@ export interface ItemLeftOut {
 export interface MaterializedItemDocuments {
 	/** Names of the item documents the export holds until released. */
 	held: string[];
+	/** Names of every item document the export covers, held or not. */
+	documents: string[];
 	leftOut: ItemLeftOut[];
 }
 
@@ -262,7 +265,13 @@ export interface StructuredWorkspacesDeps {
 	bus: Bus;
 	documents: Documents;
 	documentStates: DocumentStates;
-	store: StructuredWorkspaceRepository;
+	store: StructuredWorkspaceRepository &
+		Pick<
+			DocumentRepository,
+			| "listStructuredWorkspaceDocuments"
+			| "loadDocumentReferences"
+			| "listDocumentNames"
+		>;
 	itemSources: ItemSources;
 	itemWindows: Pick<ItemWindows, "current">;
 	pageFlow?: Pick<PageFlow, "pages">;
@@ -397,9 +406,13 @@ export function createStructuredWorkspaces(
 		async delete(workspaceReference) {
 			const workspace = await requiredWorkspace(deps.store, workspaceReference);
 			await assertWorkspaceUnlocked(deps, workspace);
-			const deleted = await deps.store.deleteStructuredWorkspaceCascade(
-				workspace.id,
-			);
+			const deleted = await deps.documents.exclusive(async () => {
+				const removed = await deps.store.deleteStructuredWorkspaceCascade(
+					workspace.id,
+				);
+				await deps.documents.refresh(removed.map((document) => document.name));
+				return removed;
+			});
 			await publishWorkspaceDeletion(deps, workspace.id, deleted);
 			return deleted.map((document) => document.name);
 		},
@@ -609,20 +622,21 @@ async function restorePortableWorkspace(
 				document.name,
 				await allocatedDocumentName(deps.documents, preferredName),
 			);
-		document.category = `Structured Workspaces/${name}`;
-		document.meta.structuredWorkspace = {
-			role: "collection",
-			workspaceId: workspace.id,
-			collectionId: entry.collectionId,
-		};
-		restorePageProvenance(
-			document,
-			entry.documentId,
-			workspace.id,
-			provenanceByPage,
-			resolveId,
-		);
-		await deps.documents.persist(document.name);
+		await rewrite(deps, document.name, (current) => {
+			current.category = `Structured Workspaces/${name}`;
+			current.meta.structuredWorkspace = {
+				role: "collection",
+				workspaceId: workspace.id,
+				collectionId: entry.collectionId,
+			};
+			restorePageProvenance(
+				current,
+				entry.documentId,
+				workspace.id,
+				provenanceByPage,
+				resolveId,
+			);
+		});
 	}
 	const restored = await requiredWorkspace(deps.store, workspace.id);
 	if ((await workspaceIntegrity(deps, restored)).status === "ready")
@@ -657,15 +671,6 @@ async function reconnectItemDocument(
 	},
 ): Promise<void> {
 	const { document, item } = target;
-	document.category = `Structured Workspaces/${workspace.name}`;
-	document.meta.structuredWorkspace = {
-		role: "item",
-		workspaceId: workspace.id,
-		collectionId: item.collectionId,
-		itemId: item.id,
-		bindingId: item.bindingId,
-	};
-	target.restore(document);
 	const binding =
 		workspace.representationSchema.collections[item.collectionId]?.bindings[
 			item.bindingId
@@ -673,9 +678,19 @@ async function reconnectItemDocument(
 	const template = binding
 		? await deps.documents.resolveById(binding.detailTemplateDocumentId)
 		: null;
-	if (template)
-		document.pages = synchronizedPages(workspace.id, template, document.pages);
-	await deps.documents.persist(document.name);
+	await rewrite(deps, document.name, (current) => {
+		current.category = `Structured Workspaces/${workspace.name}`;
+		current.meta.structuredWorkspace = {
+			role: "item",
+			workspaceId: workspace.id,
+			collectionId: item.collectionId,
+			itemId: item.id,
+			bindingId: item.bindingId,
+		};
+		target.restore(current);
+		if (template)
+			current.pages = synchronizedPages(workspace.id, template, current.pages);
+	});
 	await refreshItemMirror(deps, workspace, item, false);
 }
 
@@ -696,11 +711,11 @@ async function renameWorkspace(
 	if (collision && collision.id !== workspace.id) {
 		throw new Error(`Workspace "${trimmed}" already exists.`);
 	}
+	const owned = await deps.store.listStructuredWorkspaceDocuments(workspace.id);
 	const collectionRenames: Array<{ id: string; newName: string }> = [];
-	for (const document of [...deps.documents.all().values()]) {
-		const owner = document.meta.structuredWorkspace;
-		if (owner?.role !== "collection" || owner.workspaceId !== workspace.id)
-			continue;
+	for (const document of owned) {
+		const owner = document.owner;
+		if (owner?.role !== "collection") continue;
 		const collection =
 			workspace.representationSchema.collections[owner.collectionId];
 		if (!collection) continue;
@@ -713,25 +728,24 @@ async function renameWorkspace(
 			),
 		});
 	}
-	const result = await deps.store.renameStructuredWorkspace(
-		workspace.id,
-		trimmed,
-		expectedRevision,
-		collectionRenames,
-	);
-	for (const document of deps.documents.all().values()) {
-		if (document.meta.structuredWorkspace?.workspaceId === workspace.id) {
-			document.category = `Structured Workspaces/${trimmed}`;
-		}
-	}
-	for (const renamed of result.renamedDocuments) {
-		if (renamed.oldName === renamed.newName) continue;
-		const document = deps.documents.all().get(renamed.oldName);
-		if (!document) continue;
-		deps.documents.all().delete(renamed.oldName);
-		document.name = renamed.newName;
-		deps.documents.all().set(renamed.newName, document);
-	}
+	const result = await deps.documents.exclusive(async () => {
+		const renamed = await deps.store.renameStructuredWorkspace(
+			workspace.id,
+			trimmed,
+			expectedRevision,
+			collectionRenames,
+		);
+		const newNames = new Map(
+			renamed.renamedDocuments.map((entry) => [entry.oldName, entry.newName]),
+		);
+		await deps.documents.refresh(
+			owned.map((document) => ({
+				from: document.name,
+				to: newNames.get(document.name) ?? document.name,
+			})),
+		);
+		return renamed;
+	});
 	for (const renamed of result.renamedDocuments) {
 		if (renamed.oldName === renamed.newName) continue;
 		await deps.bus.emit("document:renamed", {
@@ -762,8 +776,8 @@ async function renderCollection(
 		);
 	}
 	const collection = requiredCollection(workspace, collectionId);
-	const existing = findCollectionDocument(
-		deps.documents,
+	const existing = await findCollectionDocument(
+		deps,
 		workspace.id,
 		collectionId,
 	);
@@ -1510,15 +1524,16 @@ async function replaceDefinition(
 		await reconcileTemplateOwnership(deps, updated);
 		return await workspaceView(deps, updated);
 	}
-	const currentCollectionDocuments = Object.keys(
-		workspace.representationSchema.collections,
-	).flatMap((collectionId) => {
-		const document = findCollectionDocument(
-			deps.documents,
-			workspace.id,
-			collectionId,
-		);
-		return document ? [collectionDocumentView(collectionId, document)] : [];
+	const currentCollectionDocuments = (
+		await deps.store.listStructuredWorkspaceDocuments(workspace.id, {
+			role: "collection",
+		})
+	).flatMap((document) => {
+		const owner = document.owner;
+		return owner?.role === "collection" &&
+			workspace.representationSchema.collections[owner.collectionId]
+			? [collectionDocumentView(owner.collectionId, document)]
+			: [];
 	});
 	const collectionPlans: Array<{
 		document: Document;
@@ -1591,17 +1606,12 @@ async function replaceDefinition(
 			"detail template",
 		);
 		const pages = synchronizedPages(workspace.id, template, document.pages);
-		const previousPages = document.pages;
-		document.pages = pages;
-		try {
-			await deps.documentStates.validateSchema(
-				document.name,
-				concreteSchema,
-				record.data,
-			);
-		} finally {
-			document.pages = previousPages;
-		}
+		await deps.documentStates.validateSchema(
+			document.name,
+			concreteSchema,
+			record.data,
+			pages,
+		);
 		plans.push({ document, record, concreteSchema, pages, template });
 	}
 
@@ -1615,14 +1625,15 @@ async function replaceDefinition(
 	await retireReplacedTemplates(deps, updated);
 	await reconcileTemplateOwnership(deps, updated);
 	for (const plan of collectionPlans) {
-		plan.document.pages = plan.pages;
-		syncResponsivePresentation(plan.document, plan.template);
-		plan.document.activePage = Math.min(
-			plan.document.activePage,
-			Math.max(0, plan.document.pages.length - 1),
-		);
-		await deps.documents.persist(plan.document.name);
-		await deps.bus.emit("document:loaded", { docName: plan.document.name });
+		const written = await rewrite(deps, plan.document.name, (current) => {
+			current.pages = plan.pages;
+			syncResponsivePresentation(current, plan.template);
+			current.activePage = Math.min(
+				current.activePage,
+				Math.max(0, current.pages.length - 1),
+			);
+		});
+		await deps.bus.emit("document:loaded", { docName: written.name });
 	}
 	for (const collectionDocument of removedCollectionDocuments) {
 		const document = await deps.documents.resolveById(
@@ -1635,16 +1646,17 @@ async function replaceDefinition(
 		await deps.bus.emit("document:deleted", { docName: document.name });
 	}
 	for (const plan of plans) {
-		plan.document.pages = plan.pages;
-		syncResponsivePresentation(plan.document, plan.template);
+		const written = await rewrite(deps, plan.document.name, (current) => {
+			current.pages = plan.pages;
+			syncResponsivePresentation(current, plan.template);
+		});
 		await deps.documentStates.mirror(
-			plan.document.name,
+			written.name,
 			Number(plan.record.revision),
 			plan.concreteSchema,
 			plan.record.data,
 		);
-		await deps.documents.persist(plan.document.name);
-		await deps.bus.emit("document:loaded", { docName: plan.document.name });
+		await deps.bus.emit("document:loaded", { docName: written.name });
 	}
 	return await workspaceView(deps, updated);
 }
@@ -1890,7 +1902,7 @@ async function addItem(
 	const workspace = await requiredReadyWorkspace(deps, input.workspace);
 	if (workspace.dataSource?.kind === "http")
 		sourceWrite(await deps.itemSources.sourceFor(workspace.id), "create");
-	assertCollectionUnlocked(deps, workspace, input.collectionId);
+	await assertCollectionUnlocked(deps, workspace, input.collectionId);
 	const collection = requiredCollection(workspace, input.collectionId);
 	const binding = collection.bindings[input.bindingId];
 	if (!binding) {
@@ -1959,7 +1971,7 @@ async function updateItem(
 	if (schema !== workspace.dataSchema) assertValidItemData(schema, data);
 	const document = await itemDocument(deps.documents, item);
 	if (document) assertDocumentUnlocked(document);
-	assertCollectionUnlocked(deps, workspace, item.collectionId);
+	await assertCollectionUnlocked(deps, workspace, item.collectionId);
 	const source = await deps.itemSources.sourceFor(workspace.id);
 	assertStateMermaidSources(
 		schema,
@@ -2063,7 +2075,7 @@ async function deleteItem(
 	const item = await requiredItem(deps.store, workspace, itemId);
 	const document = await itemDocument(deps.documents, item);
 	if (document) assertDocumentUnlocked(document);
-	assertCollectionUnlocked(deps, workspace, item.collectionId);
+	await assertCollectionUnlocked(deps, workspace, item.collectionId);
 	const source = await deps.itemSources.sourceFor(workspace.id);
 	await sourceWrite(source, "delete")(item.id);
 	if (document)
@@ -2083,10 +2095,12 @@ async function syncTemplates(
 	bindingId?: string,
 ): Promise<number> {
 	const workspace = await requiredReadyWorkspace(deps, workspaceName);
-	const affected = [...deps.documents.all().values()].filter((document) => {
-		const owner = document.meta.structuredWorkspace;
+	const affected = (
+		await deps.store.listStructuredWorkspaceDocuments(workspace.id)
+	).filter((document) => {
+		const owner = document.owner;
 		return (
-			owner?.workspaceId === workspace.id &&
+			owner !== null &&
 			owner.role !== "template" &&
 			(!collectionId || owner.collectionId === collectionId) &&
 			(owner.role === "collection" ||
@@ -2094,7 +2108,7 @@ async function syncTemplates(
 				owner.bindingId === bindingId)
 		);
 	});
-	for (const document of affected) assertDocumentUnlocked(document);
+	for (const document of affected) assertReferenceUnlocked(document);
 	await reformatGeneratedIndexes(deps, workspace, collectionId);
 	let updated = 0;
 	for (const collectionDocument of await ensureCollectionDocuments(
@@ -2117,14 +2131,15 @@ async function syncTemplates(
 			collectionDocument.documentId,
 			"collection document",
 		);
-		document.pages = synchronizedPages(workspace.id, template, document.pages);
-		document.activePage = Math.min(
-			document.activePage,
-			Math.max(0, document.pages.length - 1),
-		);
-		syncResponsivePresentation(document, template);
-		await deps.documents.persist(document.name);
-		await deps.bus.emit("document:loaded", { docName: document.name });
+		const written = await rewrite(deps, document.name, (current) => {
+			current.pages = synchronizedPages(workspace.id, template, current.pages);
+			current.activePage = Math.min(
+				current.activePage,
+				Math.max(0, current.pages.length - 1),
+			);
+			syncResponsivePresentation(current, template);
+		});
+		await deps.bus.emit("document:loaded", { docName: written.name });
 		updated += 1;
 	}
 	for (const item of await deps.store.loadOpenedStructuredWorkspaceItems(
@@ -2146,28 +2161,25 @@ async function syncTemplates(
 			binding.detailTemplateDocumentId,
 			"detail template",
 		);
-		const previousPages = document.pages;
-		document.pages = synchronizedPages(workspace.id, template, document.pages);
-		document.activePage = Math.min(
-			document.activePage,
-			document.pages.length - 1,
-		);
-		try {
-			const state = await deps.documentStates.get(document.name);
-			if (!state) {
-				throw new Error(`Document "${document.name}" has no item data.`);
-			}
-			await deps.documentStates.validateSchema(
-				document.name,
-				state.current.schema,
-				state.current.data,
-			);
-			syncResponsivePresentation(document, template);
-			await deps.documents.persist(document.name);
-		} catch (error) {
-			document.pages = previousPages;
-			throw error;
+		const pages = synchronizedPages(workspace.id, template, document.pages);
+		const state = await deps.documentStates.get(document.name);
+		if (!state) {
+			throw new Error(`Document "${document.name}" has no item data.`);
 		}
+		await deps.documentStates.validateSchema(
+			document.name,
+			state.current.schema,
+			state.current.data,
+			pages,
+		);
+		await rewrite(deps, document.name, (current) => {
+			current.pages = synchronizedPages(workspace.id, template, current.pages);
+			current.activePage = Math.min(
+				current.activePage,
+				current.pages.length - 1,
+			);
+			syncResponsivePresentation(current, template);
+		});
 		await deps.bus.emit("document:loaded", { docName: document.name });
 		updated += 1;
 	}
@@ -2233,8 +2245,8 @@ async function ensureCollectionDocument(
 	},
 ): Promise<StructuredWorkspaceCollectionDocumentView> {
 	const { collectionId, collection } = target;
-	const existing = findCollectionDocument(
-		deps.documents,
+	const existing = await findCollectionDocument(
+		deps,
 		workspace.id,
 		collectionId,
 	);
@@ -2254,28 +2266,43 @@ async function ensureCollectionDocument(
 		collection.name,
 		template,
 	);
-	deps.documents.all().set(document.name, document);
-	await deps.documents.persist(document.name);
+	await deps.documents.create(document);
 	await ensureCollectionDocumentState(deps, document);
 	await deps.bus.emit("document:created", { docName: document.name });
 	return collectionDocumentView(collectionId, document);
 }
 
-function findCollectionDocument(
-	documents: Documents,
+/** The collection document of a collection, read in full: its callers
+ * employ its pages or write it. */
+async function findCollectionDocument(
+	deps: Pick<EngineDeps, "documents" | "store">,
 	workspaceId: string,
 	collectionId: string,
-): Document | null {
-	return (
-		[...documents.all().values()].find((document) => {
-			const owner = document.meta.structuredWorkspace;
-			return (
-				owner?.role === "collection" &&
-				owner.workspaceId === workspaceId &&
-				owner.collectionId === collectionId
-			);
-		}) ?? null
+): Promise<Document | null> {
+	const [reference] = await deps.store.listStructuredWorkspaceDocuments(
+		workspaceId,
+		{ role: "collection", collectionId },
 	);
+	return reference ? await deps.documents.resolveOrLoad(reference.name) : null;
+}
+
+/** Write a change the engine makes to a document through its queue:
+ * `mutate` applies to the current document. */
+async function rewrite(
+	deps: Pick<EngineDeps, "documents">,
+	docName: string,
+	mutate: (current: Document) => void,
+): Promise<Document> {
+	const outcome = await deps.documents.change(docName, (current) => {
+		mutate(current);
+	});
+	if (!outcome.ok)
+		throw new MessageError(
+			`Document "${docName}" not found.`,
+			"msg_document_not_found",
+			{ name: docName },
+		);
+	return outcome.document;
 }
 
 async function requiredCollectionDocument(
@@ -2284,8 +2311,8 @@ async function requiredCollectionDocument(
 	collectionId: string,
 ): Promise<Document> {
 	await ensureCollectionDocuments(deps, workspace);
-	const document = findCollectionDocument(
-		deps.documents,
+	const document = await findCollectionDocument(
+		deps,
 		workspace.id,
 		collectionId,
 	);
@@ -2299,7 +2326,7 @@ async function requiredCollectionDocument(
 
 function collectionDocumentView(
 	collectionId: string,
-	document: Document,
+	document: Pick<Document, "id" | "name">,
 ): StructuredWorkspaceCollectionDocumentView {
 	return {
 		collectionId,
@@ -2353,19 +2380,21 @@ async function ensureCollectionDocumentState(
 ): Promise<void> {
 	const state = await deps.documentStates.get(document.name);
 	if (!state) {
-		document.dataModel = "static";
-		await deps.documents.persist(document.name);
+		await rewrite(deps, document.name, (current) => {
+			current.dataModel = "static";
+		});
 		await deps.documentStates.initialize(
 			document.name,
 			structuredClone(collectionDocumentStateSchema),
 			{},
 		);
-		await deps.documents.persist(document.name);
+		await rewrite(deps, document.name, () => undefined);
 		return;
 	}
 	if (document.dataModel !== "state") {
-		document.dataModel = "state";
-		await deps.documents.persist(document.name);
+		await rewrite(deps, document.name, (current) => {
+			current.dataModel = "state";
+		});
 	}
 	if (
 		JSON.stringify(state.current.schema) !==
@@ -2384,7 +2413,7 @@ async function ensureCollectionDocumentState(
 async function documentNameFree(
 	documents: Documents,
 	name: string,
-	owner?: Document,
+	owner?: Pick<Document, "name">,
 ): Promise<boolean> {
 	if (owner?.name === name) return true;
 	return (
@@ -2398,7 +2427,7 @@ async function documentNameFree(
 async function allocatedDocumentName(
 	documents: Documents,
 	base: string,
-	owner?: Document,
+	owner?: Pick<Document, "name">,
 ): Promise<string> {
 	if (await documentNameFree(documents, base, owner)) return base;
 	let suffix = 2;
@@ -2513,9 +2542,12 @@ async function refreshItemMirror(
 		workspace.dataSource?.kind === "http" &&
 		document.meta.structuredWorkspace?.role === "item"
 	) {
-		document.meta.structuredWorkspace.sourceReadOnly = true;
-		document.meta.structuredWorkspace.sourceRevision = record.revision;
-		await deps.documents.persist(document.name);
+		await rewrite(deps, document.name, (current) => {
+			const owner = current.meta.structuredWorkspace;
+			if (owner?.role !== "item") return;
+			owner.sourceReadOnly = true;
+			owner.sourceRevision = record.revision;
+		});
 	}
 	await deps.documentStates.mirror(
 		document.name,
@@ -2591,6 +2623,7 @@ async function materializeItemDocuments(
 	exportOnly: Map<string, number>,
 ): Promise<MaterializedItemDocuments> {
 	const held: string[] = [];
+	const covered: string[] = [];
 	const leftOut: ItemLeftOut[] = [];
 	for (const workspace of await deps.store.loadAllStructuredWorkspaces()) {
 		const ready =
@@ -2612,6 +2645,7 @@ async function materializeItemDocuments(
 				if (holder && holder.id !== item.documentId)
 					return left(`another document bears the name "${item.documentName}"`);
 				const opened = await openedItemDocument(deps, workspace, item, false);
+				covered.push(opened.document.name);
 				const holding = exportOnly.get(opened.document.id);
 				if (!opened.created && holding === undefined) return;
 				exportOnly.set(opened.document.id, (holding ?? 0) + 1);
@@ -2619,7 +2653,7 @@ async function materializeItemDocuments(
 			},
 		);
 	}
-	return { held, leftOut };
+	return { held, documents: covered, leftOut };
 }
 
 /** Visit the items an export covers: the named ones, or every item of the
@@ -2724,9 +2758,8 @@ async function openedItemDocument(
 			"detail template",
 		),
 	);
-	deps.documents.all().set(document.name, document);
+	await deps.documents.create(document);
 	try {
-		await deps.documents.persist(document.name);
 		await refreshItemMirror(deps, workspace, item, announce);
 	} catch (error) {
 		await deps.documents.delete(document.name, {
@@ -2837,45 +2870,51 @@ async function reconcileTemplateOwnership(
 	workspace: StructuredWorkspaceDefinition,
 ): Promise<void> {
 	const desired = templateRoles(workspace);
-	for (const document of deps.documents.all().values()) {
-		const owner = document.meta.structuredWorkspace;
-		if (owner?.role !== "template" || owner.workspaceId !== workspace.id)
-			continue;
-		const roles = desired.get(document.id);
-		if (!roles) {
-			delete document.meta.structuredWorkspace;
-			document.category = owner.previousCategory ?? "Templates";
-			await deps.documents.persist(document.name);
-			continue;
-		}
-		const category = `Structured Workspaces/${workspace.name}`;
+	const category = `Structured Workspaces/${workspace.name}`;
+	for (const reference of await deps.store.listStructuredWorkspaceDocuments(
+		workspace.id,
+		{ role: "template" },
+	)) {
+		const roles = desired.get(reference.id);
+		desired.delete(reference.id);
+		const owner = reference.owner;
+		if (owner?.role !== "template") continue;
 		if (
-			JSON.stringify(owner.templateRoles) !== JSON.stringify(roles) ||
-			document.category !== category
-		) {
-			owner.templateRoles = roles;
+			roles &&
+			JSON.stringify(owner.templateRoles) === JSON.stringify(roles) &&
+			reference.category === category
+		)
+			continue;
+		await deps.documents.change(reference.name, (document) => {
+			const current = document.meta.structuredWorkspace;
+			if (current?.role !== "template" || current.workspaceId !== workspace.id)
+				return;
+			if (!roles) {
+				delete document.meta.structuredWorkspace;
+				document.category = current.previousCategory ?? "Templates";
+				return;
+			}
+			current.templateRoles = roles;
 			document.category = category;
-			await deps.documents.persist(document.name);
-		}
-		desired.delete(document.id);
+		});
 	}
 	for (const [documentId, roles] of desired) {
 		const document = await deps.documents.resolveById(documentId);
 		if (!document) continue;
-		const owner = document.meta.structuredWorkspace;
-		if (owner && owner.workspaceId !== workspace.id) continue;
-		if (owner && owner.role !== "template") continue;
-		const category = `Structured Workspaces/${workspace.name}`;
-		document.meta.structuredWorkspace = {
-			role: "template",
-			workspaceId: workspace.id,
-			templateRoles: roles,
-			...(document.category === category
-				? {}
-				: { previousCategory: document.category }),
-		};
-		document.category = category;
-		await deps.documents.persist(document.name);
+		await deps.documents.change(document.name, (current) => {
+			const owner = current.meta.structuredWorkspace;
+			if (owner && owner.workspaceId !== workspace.id) return;
+			if (owner && owner.role !== "template") return;
+			current.meta.structuredWorkspace = {
+				role: "template",
+				workspaceId: workspace.id,
+				templateRoles: roles,
+				...(current.category === category
+					? {}
+					: { previousCategory: current.category }),
+			};
+			current.category = category;
+		});
 	}
 }
 
@@ -2932,7 +2971,7 @@ async function workspaceIntegrity(
 					"collection template",
 				);
 				const document =
-					findCollectionDocument(deps.documents, workspace.id, collectionId) ??
+					(await findCollectionDocument(deps, workspace.id, collectionId)) ??
 					template;
 				const schema = collectionDocumentStateSchema;
 				const data = {};
@@ -3161,7 +3200,17 @@ function restorePageProvenance(
 }
 
 function assertDocumentUnlocked(document: Document): void {
-	if (document.meta.locked === true)
+	assertReferenceUnlocked({
+		name: document.name,
+		locked: document.meta.locked === true,
+	});
+}
+
+function assertReferenceUnlocked(document: {
+	name: string;
+	locked: boolean;
+}): void {
+	if (document.locked)
 		throw new MessageError(
 			`Document "${document.name}" is locked. Unlock it before changing its Workspace.`,
 			"msg_document_locked",
@@ -3180,26 +3229,26 @@ async function assertWorkspaceUnlocked(
 		const document = await deps.documents.resolveOrLoad(locked);
 		if (document) assertDocumentUnlocked(document);
 	}
-	for (const document of deps.documents.all().values()) {
-		if (
-			document.meta.structuredWorkspace?.workspaceId === workspace.id ||
-			templateRoles(workspace).has(document.id)
-		)
-			assertDocumentUnlocked(document);
-	}
+	for (const document of await deps.store.listStructuredWorkspaceDocuments(
+		workspace.id,
+	))
+		assertReferenceUnlocked(document);
+	for (const document of await deps.store.loadDocumentReferences({
+		ids: [...templateRoles(workspace).keys()],
+	}))
+		assertReferenceUnlocked(document);
 }
 
-function assertCollectionUnlocked(
+async function assertCollectionUnlocked(
 	deps: EngineDeps,
 	workspace: StructuredWorkspaceDefinition,
 	collectionId: string,
-): void {
-	const document = findCollectionDocument(
-		deps.documents,
+): Promise<void> {
+	const [document] = await deps.store.listStructuredWorkspaceDocuments(
 		workspace.id,
-		collectionId,
+		{ role: "collection", collectionId },
 	);
-	if (document) assertDocumentUnlocked(document);
+	if (document) assertReferenceUnlocked(document);
 }
 
 async function publishWorkspaceDeletion(
@@ -3207,10 +3256,9 @@ async function publishWorkspaceDeletion(
 	workspaceId: string,
 	deleted: Array<{ name: string }>,
 ): Promise<void> {
-	for (const document of deleted) {
-		deps.documents.all().delete(document.name);
+	await deps.documents.refresh(deleted.map((document) => document.name));
+	for (const document of deleted)
 		await deps.bus.emit("document:deleted", { docName: document.name });
-	}
 	await deps.bus.emit("structured-workspace:deleted", { workspaceId });
 	await deps.bus.emit("structured-workspace:changed", { workspaceId });
 }
@@ -3276,42 +3324,52 @@ async function reformatGeneratedIndexes(
 		workspace.representationSchema.collections ?? {},
 	)) {
 		if (onlyCollectionId && collectionId !== onlyCollectionId) continue;
-		const template = await deps.documents.resolveById(
+		const seen = await deps.documents.resolveById(
 			collection.collectionTemplateDocumentId,
 		);
-		if (
-			!template ||
-			template.meta.locked === true ||
-			!outdatedGeneratedIndex(template)
-		)
-			continue;
-		const [page] = template.pages;
-		const generated = page?.html
-			? generatedStructuredWorkspaceIndex(page.html)
-			: null;
-		if (!page || !generated) continue;
-		if (template.canvas.format !== structuredWorkspaceIndexCanvas.format)
-			template.canvas = {
-				...structuredClone(structuredWorkspaceIndexCanvas),
-				bg: template.canvas.bg,
-			};
-		page.html = structuredWorkspaceGeneratedIndexHtml(generated.title);
-		await deps.documents.persist(template.name);
+		if (!seen) continue;
+		const reformatted = await deps.documents.change(seen.name, (template) => {
+			if (template.meta.locked === true || !outdatedGeneratedIndex(template))
+				return refuse("unchanged");
+			const [page] = template.pages;
+			const generated = page?.html
+				? generatedStructuredWorkspaceIndex(page.html)
+				: null;
+			if (!page || !generated) return refuse("unchanged");
+			if (template.canvas.format !== structuredWorkspaceIndexCanvas.format)
+				template.canvas = {
+					...structuredClone(structuredWorkspaceIndexCanvas),
+					bg: template.canvas.bg,
+				};
+			page.html = structuredWorkspaceGeneratedIndexHtml(generated.title);
+		});
+		if (!reformatted.ok) continue;
+		const template = reformatted.document;
 		await deps.bus.emit("document:loaded", { docName: template.name });
-		const document = findCollectionDocument(
-			deps.documents,
+		const collectionDocument = await findCollectionDocument(
+			deps,
 			workspace.id,
 			collectionId,
 		);
-		if (!document || document.meta.locked === true) continue;
-		document.canvas = structuredClone(template.canvas);
-		document.pages = synchronizedPages(workspace.id, template, document.pages);
-		document.activePage = Math.min(
-			document.activePage,
-			Math.max(0, document.pages.length - 1),
+		if (!collectionDocument) continue;
+		const synced = await deps.documents.change(
+			collectionDocument.name,
+			(document) => {
+				if (document.meta.locked === true) return refuse("locked");
+				document.canvas = structuredClone(template.canvas);
+				document.pages = synchronizedPages(
+					workspace.id,
+					template,
+					document.pages,
+				);
+				document.activePage = Math.min(
+					document.activePage,
+					Math.max(0, document.pages.length - 1),
+				);
+			},
 		);
-		await deps.documents.persist(document.name);
-		await deps.bus.emit("document:loaded", { docName: document.name });
+		if (synced.ok)
+			await deps.bus.emit("document:loaded", { docName: synced.document.name });
 	}
 }
 
@@ -3333,14 +3391,16 @@ function templateReferences(deps: EngineDeps) {
 	const resolve = async (id: string | undefined) =>
 		id === undefined
 			? null
-			: ((await deps.documents.resolveById(id)) ??
-				deps.documents.all().get(id) ??
+			: ((
+					await deps.store.loadDocumentReferences({ ids: [id], names: [id] })
+				).find((document) => document.id === id) ??
+				(await deps.store.loadDocumentReferences({ names: [id] }))[0] ??
 				null);
 	return {
 		live: async (id: string | undefined) =>
 			(await resolve(id)) ? id : undefined,
 		generatedTemplate: async (id: string | undefined) =>
-			(await resolve(id))?.meta.structuredWorkspaceGenerated === true,
+			(await resolve(id))?.generated === true,
 	};
 }
 
@@ -3365,8 +3425,7 @@ function templateWriter(deps: EngineDeps, workspaceName: string) {
 				...(form ? [{ name: "Form", elements: [], jsonForms: form }] : []),
 			],
 		});
-		deps.documents.all().set(document.name, document);
-		await deps.documents.persist(document.name);
+		await deps.documents.create(document);
 		created.push(document);
 		preferredNames.set(document.id, name);
 		return document.id;
@@ -3589,13 +3648,12 @@ async function retireReplacedTemplates(
 	workspace: StructuredWorkspaceDefinition,
 ): Promise<void> {
 	const referenced = templateRoles(workspace);
-	for (const document of [...deps.documents.all().values()]) {
-		const owner = document.meta.structuredWorkspace;
+	for (const document of await deps.store.listStructuredWorkspaceDocuments(
+		workspace.id,
+		{ role: "template" },
+	)) {
 		if (
-			(document.meta.structuredWorkspaceGenerated !== true &&
-				document.meta.structuredWorkspaceInline !== true) ||
-			owner?.role !== "template" ||
-			owner.workspaceId !== workspace.id ||
+			(!document.generated && !document.inline) ||
 			referenced.has(document.id)
 		)
 			continue;
@@ -3842,10 +3900,10 @@ async function templateDocument(
 	const field = target.path.slice(target.path.lastIndexOf(".") + 1);
 	const document =
 		(await deps.documents.resolveById(target.id)) ??
-		deps.documents.all().get(target.id) ??
+		(await deps.documents.resolveOrLoad(target.id)) ??
 		null;
 	if (!document) {
-		const close = closeDocumentNames(deps, target.id);
+		const close = await closeDocumentNames(deps, target.id);
 		findings.push({
 			severity: "error",
 			object: "template",
@@ -4038,13 +4096,16 @@ function hiddenPropertyFindings(
 
 /** Names of documents within a small edit distance of a reference, closest
  * first, so a typo gets a suggestion. */
-function closeDocumentNames(deps: EngineDeps, reference: string): string[] {
+async function closeDocumentNames(
+	deps: EngineDeps,
+	reference: string,
+): Promise<string[]> {
 	const wanted = reference.toLowerCase();
 	const limit = Math.max(2, Math.floor(wanted.length / 4));
-	return [...deps.documents.all().values()]
-		.map((document) => ({
-			name: document.name,
-			distance: editDistance(wanted, document.name.toLowerCase()),
+	return (await deps.store.listDocumentNames({ withoutItemDocuments: true }))
+		.map((name) => ({
+			name,
+			distance: editDistance(wanted, name.toLowerCase()),
 		}))
 		.filter((candidate) => candidate.distance <= limit)
 		.sort((left, right) => left.distance - right.distance)
@@ -4158,8 +4219,8 @@ async function itemFindings(
 	for (const [collectionId, collection] of Object.entries(
 		workspace.representationSchema.collections ?? {},
 	)) {
-		const document = findCollectionDocument(
-			deps.documents,
+		const document = await findCollectionDocument(
+			deps,
 			workspace.id,
 			collectionId,
 		);

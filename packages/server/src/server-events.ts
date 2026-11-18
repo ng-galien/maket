@@ -1,5 +1,5 @@
 import { type StatePageProjection, stateRenderAttribute } from "@maket/shared";
-import type { Document } from "@maket/store";
+import type { Document, Store } from "@maket/store";
 import type { Annotations } from "./services/annotations.js";
 import type { Bus } from "./services/bus.js";
 import type { CollectionCursors } from "./services/collection-cursor.js";
@@ -22,11 +22,15 @@ export interface ServerEventDeps {
 	structuredWorkspaces: StructuredWorkspaces;
 	wsRegistry: WsRegistry;
 	pending: Annotations;
+	store: Pick<
+		Store,
+		"listDocumentsByCharte" | "listStructuredWorkspaceDocuments"
+	>;
 }
 
 type BroadcastDeps = Omit<
 	ServerEventDeps,
-	"bus" | "mermaidDiagrams" | "itemWindows"
+	"bus" | "mermaidDiagrams" | "itemWindows" | "store"
 > & {
 	/** Page HTML last sent per document and page id. */
 	sentPages: SentPages;
@@ -147,6 +151,7 @@ export function registerServerEvents(deps: ServerEventDeps): void {
 		structuredWorkspaces,
 		wsRegistry,
 		pending,
+		store,
 	} = deps;
 	const broadcasters: BroadcastDeps = {
 		sentPages: new Map(),
@@ -210,14 +215,10 @@ export function registerServerEvents(deps: ServerEventDeps): void {
 				type: "structured_collection_window",
 				window: await itemWindows.current(workspaceId, collectionId),
 			});
-			const index = [...documents.all().values()].find((document) => {
-				const owner = document.meta.structuredWorkspace;
-				return (
-					owner?.role === "collection" &&
-					owner.workspaceId === workspaceId &&
-					owner.collectionId === collectionId
-				);
-			});
+			const [index] = await store.listStructuredWorkspaceDocuments(
+				workspaceId,
+				{ role: "collection", collectionId },
+			);
 			if (index) await broadcastStatePages(broadcasters, index.name, [""]);
 		},
 	);
@@ -240,8 +241,10 @@ export function registerServerEvents(deps: ServerEventDeps): void {
 			await bus.emit("element:updated", { docName, id: "html" });
 		}
 		wsRegistry.broadcast({ type: "charte_updated", name, css });
-		for (const doc of documents.all().values()) {
-			if (doc.meta.charte === name && hasStateRenderSlot(doc)) {
+		for (const reference of await store.listDocumentsByCharte(name)) {
+			if (reference.dataModel !== "state") continue;
+			const doc = await documents.resolveOrLoad(reference.name);
+			if (doc?.meta.charte === name && hasStateRenderSlot(doc)) {
 				await broadcastDoc(broadcasters, doc.name);
 			}
 		}

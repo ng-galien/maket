@@ -9,6 +9,7 @@ import {
 } from "@maket/shared";
 import { createDocument, type Document } from "@maket/store";
 import type WebSocket from "ws";
+import { refuse } from "../documents.js";
 import {
 	canUpdateDocumentMetadata,
 	documentDuplicationBlockMessage,
@@ -52,14 +53,7 @@ export async function handleLoadDocument(
 			}
 		}
 		let requested = await openedItemDocument(ctx, msg);
-		if (!requested) requested = ctx.documents.resolve(msg.name);
-		if (!requested) {
-			const loaded = await ctx.store.loadOne(msg.name);
-			if (loaded) {
-				ctx.documents.all().set(loaded.name, loaded);
-				requested = loaded;
-			}
-		}
+		if (!requested) requested = await ctx.documents.resolveOrLoad(msg.name);
 		if (!requested) return;
 		const owner = requested.meta.structuredWorkspace;
 		if (owner) {
@@ -161,44 +155,50 @@ export async function handleUpdateMeta(
 	ctx: WsHandlerContext,
 	msg: Extract<WorkspaceCommand, { type: "update_meta" }>,
 ): Promise<void> {
-	const d = await ctx.wsDoc(msg);
-	if (!d) return;
-	if (
-		!canUpdateDocumentMetadata(d, {
-			responsive: msg.responsive,
-			designNotes: msg.designNotes,
-			teamNotes: msg.teamNotes,
-			rating: msg.rating,
-			charte: msg.charte,
-			category: msg.category,
-		})
-	) {
-		await ctx.bus.emit("toast", {
-			key: "toast_detail",
-			params: { detail: `Document "${d.name}" belongs to a Workspace.` },
-			level: "info",
-		});
+	if (!msg.docName) return;
+	const outcome = await ctx.documents.change(msg.docName, (d) => {
+		if (
+			!canUpdateDocumentMetadata(d, {
+				responsive: msg.responsive,
+				designNotes: msg.designNotes,
+				teamNotes: msg.teamNotes,
+				rating: msg.rating,
+				charte: msg.charte,
+				category: msg.category,
+			})
+		)
+			return refuse("owned");
+		if (d.meta?.locked === true) return refuse("locked");
+		if (!d.meta) d.meta = {};
+		if (msg.responsive !== undefined) d.meta.responsive = msg.responsive;
+		if (msg.designNotes !== undefined) d.meta.designNotes = msg.designNotes;
+		if (msg.teamNotes !== undefined) d.meta.teamNotes = msg.teamNotes;
+		if (msg.rating !== undefined)
+			d.meta.rating = Math.max(0, Math.min(5, Number(msg.rating) || 0));
+		if (msg.charte !== undefined) d.meta.charte = msg.charte || undefined;
+		if (msg.category !== undefined)
+			d.category = normalizeCategoryPath(msg.category);
+	});
+	if (outcome.ok) {
+		await ctx.bus.emit("meta:updated", { docName: outcome.document.name });
 		return;
 	}
-	if (d.meta?.locked === true) {
-		await ctx.bus.emit("toast", {
-			key: "toast_document_locked_meta",
-			params: { doc: d.name },
-			level: "info",
-		});
-		return;
-	}
-	if (!d.meta) d.meta = {};
-	if (msg.responsive !== undefined) d.meta.responsive = msg.responsive;
-	if (msg.designNotes !== undefined) d.meta.designNotes = msg.designNotes;
-	if (msg.teamNotes !== undefined) d.meta.teamNotes = msg.teamNotes;
-	if (msg.rating !== undefined)
-		d.meta.rating = Math.max(0, Math.min(5, Number(msg.rating) || 0));
-	if (msg.charte !== undefined) d.meta.charte = msg.charte || undefined;
-	if (msg.category !== undefined)
-		d.category = normalizeCategoryPath(msg.category);
-	await ctx.documents.persist(d.name);
-	await ctx.bus.emit("meta:updated", { docName: d.name });
+	if (outcome.missing) return;
+	const doc = ctx.documents.resolve(msg.docName)?.name ?? msg.docName;
+	await ctx.bus.emit(
+		"toast",
+		outcome.message === "owned"
+			? {
+					key: "toast_detail",
+					params: { detail: `Document "${doc}" belongs to a Workspace.` },
+					level: "info",
+				}
+			: {
+					key: "toast_document_locked_meta",
+					params: { doc },
+					level: "info",
+				},
+	);
 }
 
 export async function handleMoveCategory(
@@ -237,7 +237,7 @@ export async function handleMoveCategory(
 	}
 	const snapshotDoc = result.moved[0];
 	if (!snapshotDoc) return;
-	await ctx.bus.emit("meta:updated", { docName: snapshotDoc.name });
+	await ctx.bus.emit("meta:updated", { docName: snapshotDoc });
 	await ctx.bus.emit("toast", {
 		key: "toast_category_moved",
 		params: { source, destination },
@@ -251,7 +251,12 @@ export async function handleDeleteDocument(
 ): Promise<void> {
 	const name = msg.name;
 	const d = await ctx.documents.resolveOrLoad(name ?? "");
-	if (!name || !d || ctx.documents.all().size <= 1) return;
+	if (!name || !d) return;
+	if (
+		!d.meta.structuredWorkspace &&
+		(await ctx.store.countDocuments({ withoutItemDocuments: true })) <= 1
+	)
+		return;
 	if (d.meta?.locked === true) {
 		await ctx.bus.emit("toast", {
 			key: "toast_document_locked_delete",
@@ -347,9 +352,7 @@ export async function handleDuplicateDocument(
 		nextId: src.nextId,
 	});
 	if (cloneData.meta) cloneData.meta.locked = false;
-	const clone = createDocument(cloneData);
-	ctx.documents.all().set(clone.name, clone);
-	await ctx.documents.persist(clone.name);
+	const clone = await ctx.documents.create(createDocument(cloneData));
 	await ctx.bus.emit("document:created", { docName: clone.name });
 	await ctx.bus.emit("toast", {
 		key: "toast_document_cloned",
@@ -364,11 +367,12 @@ export async function handleLockDocument(
 ): Promise<void> {
 	const { name, locked } = msg;
 	if (!name) return;
-	const d = await ctx.documents.resolveOrLoad(name);
-	if (!d) return;
-	if (!d.meta) d.meta = {};
-	d.meta.locked = locked === true;
-	await ctx.documents.persist(d.name);
+	const outcome = await ctx.documents.change(name, (document) => {
+		if (!document.meta) document.meta = {};
+		document.meta.locked = locked === true;
+	});
+	if (!outcome.ok) return;
+	const d = outcome.document;
 	await ctx.bus.emit("meta:updated", { docName: d.name });
 	await ctx.bus.emit("toast", {
 		key: locked ? "toast_document_locked" : "toast_document_unlocked",

@@ -228,7 +228,13 @@ async function deleteCollection(
 	{ bus, store }: CollectionsDeps,
 	name: string,
 ): Promise<boolean> {
-	const references = referencedDocuments(name, await store.loadAll());
+	const references = [
+		...new Set(
+			(await store.listPageCollectionBindings({ collection: name })).map(
+				(binding) => binding.documentName,
+			),
+		),
+	].sort();
 	if (references.length > 0) {
 		throw new MessageError(
 			`Collection "${name}" is used by ${references.join(", ")}. Unbind it before deleting.`,
@@ -254,40 +260,47 @@ async function updatePageBinding(
 	pageIndex: number,
 	collectionName: string | null,
 ): Promise<Document> {
-	const doc = await deps.documents.resolveOrLoad(docName);
-	if (!doc)
-		throw new MessageError(
+	const notFound = () =>
+		new MessageError(
 			`Document "${docName}" not found.`,
 			"msg_document_not_found",
 			{ name: docName },
 		);
-	const page = doc.pages[pageIndex];
-	if (!page)
-		throw new MessageError(
-			`Page ${pageIndex + 1} not found.`,
-			"msg_page_not_found",
-			{ page: pageIndex + 1 },
-		);
-	if (collectionName && doc.dataModel === "state") {
-		throw new MessageError(
-			`Document "${doc.name}" is state-backed and cannot bind a collection.`,
-			"msg_collection_on_state_document",
-			{ name: doc.name },
-		);
-	}
+	const pageNotFound = () =>
+		new MessageError(`Page ${pageIndex + 1} not found.`, "msg_page_not_found", {
+			page: pageIndex + 1,
+		});
+	const seen = await deps.documents.resolveOrLoad(docName);
+	if (!seen) throw notFound();
+	const pageId = seen.pages[pageIndex]?.id;
+	if (!pageId) throw pageNotFound();
+	if (collectionName && seen.dataModel === "state") throw stateBacked(seen);
 	if (collectionName) await resolveRequiredCollection(deps, collectionName);
-	if (collectionName) {
-		page.collection = { name: collectionName };
-		doc.dataModel = "collection";
-	} else {
-		delete page.collection;
-		if (!doc.pages.some((candidate) => candidate.collection)) {
-			doc.dataModel = "static";
+	const outcome = await deps.documents.change(seen, (doc) => {
+		const page = doc.pages.find((candidate) => candidate.id === pageId);
+		if (!page) throw pageNotFound();
+		if (collectionName && doc.dataModel === "state") throw stateBacked(doc);
+		if (collectionName) {
+			page.collection = { name: collectionName };
+			doc.dataModel = "collection";
+		} else {
+			delete page.collection;
+			if (!doc.pages.some((candidate) => candidate.collection)) {
+				doc.dataModel = "static";
+			}
 		}
-	}
-	await deps.documents.persist(doc.name);
-	await deps.bus.emit("document:saved", { docName: doc.name });
-	return doc;
+	});
+	if (!outcome.ok) throw notFound();
+	await deps.bus.emit("document:saved", { docName: outcome.document.name });
+	return outcome.document;
+}
+
+function stateBacked(doc: Document): MessageError {
+	return new MessageError(
+		`Document "${doc.name}" is state-backed and cannot bind a collection.`,
+		"msg_collection_on_state_document",
+		{ name: doc.name },
+	);
 }
 
 async function referencedBy(
@@ -304,19 +317,6 @@ async function referencedBy(
 	for (const name of names)
 		collections.push(await resolveRequiredCollection(deps, name));
 	return collections;
-}
-
-function referencedDocuments(
-	collectionName: string,
-	docs: readonly Document[],
-): string[] {
-	const names = new Set<string>();
-	for (const doc of docs) {
-		if (doc.pages.some((page) => page.collection?.name === collectionName)) {
-			names.add(doc.name);
-		}
-	}
-	return [...names].sort();
 }
 
 function collectionMember(

@@ -29,6 +29,7 @@ import { createCollectionCursors } from "./services/collection-cursor.js";
 import { createCollectionRenderer } from "./services/collection-renderer.js";
 import { createCollections } from "./services/collections.js";
 import { type Config, createConfig, ensureDirs } from "./services/config.js";
+import { createDisplayedDocuments } from "./services/displayed-documents.js";
 import { createDocumentRenderer } from "./services/document-renderer.js";
 import { createDocumentStateMutations } from "./services/document-state-mutations.js";
 import { createDocumentStates } from "./services/document-states.js";
@@ -107,6 +108,8 @@ export function createAppContainer(
 			: asFunction(createDocuments).singleton(),
 
 		pending: asFunction(createAnnotations).singleton(),
+
+		displayedDocuments: asFunction(createDisplayedDocuments).singleton(),
 
 		collections: asFunction(createCollections).singleton(),
 
