@@ -2797,6 +2797,128 @@ describe("StructuredWorkspaces searches read the Store", () => {
 	});
 });
 
+/** Note every read of a whole document that finds one, and make it fail
+ * unless `fail` is false; a lookup that finds nothing still answers null. */
+function refuseWholeDocuments(
+	store: ReturnType<typeof createSQLiteStore>,
+	{ fail = true } = {},
+) {
+	const read: string[] = [];
+	for (const method of ["loadAll", "loadOne", "loadById"] as const) {
+		const original = store[method].bind(store) as (
+			...args: unknown[]
+		) => Promise<unknown>;
+		vi.spyOn(store, method).mockImplementation((async (...args: unknown[]) => {
+			const found = await original(...args);
+			if (found && (!Array.isArray(found) || found.length > 0)) {
+				read.push(`${method}(${JSON.stringify(args[0] ?? "")})`);
+				if (fail) throw new Error(`${method} read a whole document`);
+			}
+			return found;
+		}) as never);
+	}
+	return read;
+}
+
+describe("StructuredWorkspaces searches with every read of a whole document failing", () => {
+	it.fails("refuses to rename a workspace whose collection document, not held in memory, is locked, without reading a whole document", async () => {
+		const { store, documents, workspaces, workspace } = await fixture();
+		const collection = (await workspaces.get(workspace.id))
+			?.collectionDocuments[0];
+		if (!collection) throw new Error("Collection document missing.");
+		await documents.change(collection.documentName, (document) => {
+			document.meta.locked = true;
+		});
+		const fresh = restarted(store);
+		const read = refuseWholeDocuments(store, { fail: false });
+		try {
+			await expect(
+				fresh.workspaces.rename(workspace.id, "Operations", workspace.revision),
+			).rejects.toThrow(`Document "${collection.documentName}" is locked`);
+			expect(read).toEqual([]);
+		} finally {
+			vi.restoreAllMocks();
+			await store.close();
+		}
+	});
+
+	it("proposes close names among stored documents none held in memory, without reading a whole document", async () => {
+		const { store } = await fixture();
+		const fresh = restarted(store);
+		const read = refuseWholeDocuments(store);
+		let refusal: unknown;
+		try {
+			await fresh.workspaces.create({
+				name: "Typos",
+				dataSchema,
+				representationSchema: {
+					version: 1,
+					collections: {
+						shelf: {
+							name: "Shelf",
+							identity: "/id",
+							collectionTemplateDocumentId: "Collection templat",
+							bindings: {
+								task: {
+									schemaPath: "/$defs/task",
+									detailTemplateDocumentId: "Task templat",
+								},
+							},
+						},
+					},
+				},
+			});
+		} catch (error) {
+			refusal = error;
+		}
+		expect(JSON.stringify(refusal)).toContain(
+			'use the exact name \\"Collection template\\"',
+		);
+		expect(read).toEqual([]);
+		vi.restoreAllMocks();
+		await store.close();
+	});
+});
+
+describe("StructuredWorkspaces writes judged on the current document", () => {
+	it.fails("refuses, and writes nothing, the template synchronization of an item document locked while the synchronization was under way", async () => {
+		const {
+			store,
+			documents,
+			documentStates,
+			workspaces,
+			workspace,
+			template,
+		} = await fixture();
+		const item = await addTask(workspaces);
+		await workspaces.openItem(workspace.id, item.documentName);
+		await documents.change(template.name, (document) => {
+			const page = document.pages[0];
+			if (page) page.html = '<h1 data-id="title">{{ state.title }} v2</h1>';
+		});
+		const validate = documentStates.validateSchema.bind(documentStates);
+		vi.spyOn(documentStates, "validateSchema").mockImplementation(
+			async (...args) => {
+				await documents.change(item.documentName, (document) => {
+					document.meta.locked = true;
+				});
+				return await validate(...args);
+			},
+		);
+		try {
+			await expect(workspaces.syncTemplates("Delivery")).rejects.toThrow(
+				`Document "${item.documentName}" is locked`,
+			);
+			const stored = await store.loadOne(item.documentName);
+			expect(stored?.meta.locked).toBe(true);
+			expect(JSON.stringify(stored?.pages)).not.toContain("v2");
+		} finally {
+			vi.restoreAllMocks();
+			await store.close();
+		}
+	});
+});
+
 const itemWindowsOf = new WeakMap<StructuredWorkspaces, ItemWindows>();
 
 function structuredWorkspacesWithSources(

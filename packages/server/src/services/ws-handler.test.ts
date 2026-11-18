@@ -17,6 +17,7 @@ import { createSQLiteStore } from "@maket/store-sqlite";
 import { describe, expect, it, vi } from "vitest";
 import { onboardingDocumentName } from "../lib/onboarding-document.js";
 import { registerServerEvents } from "../server-events.js";
+import { createMaketWorkspaceTool } from "../tools/workspace.js";
 import { createAnnotations } from "./annotations.js";
 import { createAssetsService } from "./assets.js";
 import { createBus } from "./bus.js";
@@ -1266,6 +1267,56 @@ describe("ws-handler — document and canvas flows", () => {
 		await bus.emit("document:renamed", { oldName: "b", docName: "b2" });
 		expect(displayedDocuments.has("b2")).toBe(true);
 		expect(displayedDocuments.has("b")).toBe(false);
+		await dispose();
+	});
+
+	it("maket_workspace action=state shows displayed an item document the application displays, loaded after its workspace_update", async () => {
+		const {
+			store,
+			bus,
+			documents,
+			displayedDocuments,
+			pending,
+			handler,
+			dispose,
+		} = await fixture();
+		const item = makeDoc("Ship the release");
+		item.meta.structuredWorkspace = {
+			role: "item",
+			workspaceId: "delivery",
+			collectionId: "backlog",
+			itemId: "task-1",
+			bindingId: "task",
+		};
+		await store.saveDoc(item);
+		await store.saveDoc(makeDoc("not displayed"));
+		await documents.loadAll();
+		expect(documents.resolve("Ship the release")).toBeNull();
+		await handler(
+			{ type: "workspace_update", displayed: ["Ship the release"] },
+			STUB_WS,
+		);
+		const workspace = createMaketWorkspaceTool({
+			documents,
+			bus,
+			pending,
+			collectionCursors: createCollectionCursors({ bus, documents, store }),
+			displayedDocuments,
+		});
+		const state = await workspace.handler(
+			{ action: "state", doc: "Ship the release" },
+			{} as never,
+		);
+		expect(documents.resolve("Ship the release")).not.toBeNull();
+		expect(JSON.stringify(state.content)).toContain(
+			'Document: \\"Ship the release\\"',
+		);
+		expect(JSON.stringify(state.content)).not.toContain("Not displayed");
+		const hidden = await workspace.handler(
+			{ action: "state", doc: "not displayed" },
+			{} as never,
+		);
+		expect(JSON.stringify(hidden.content)).toContain("Not displayed");
 		await dispose();
 	});
 

@@ -73,8 +73,7 @@ function windowsOf(workspaces: StructuredWorkspaces): ItemWindows {
 	return windows;
 }
 
-function scenario() {
-	const store = createSQLiteStore(":memory:");
+function scenario(store = createSQLiteStore(":memory:")) {
 	const bus = createBus();
 	const documents = createDocuments({ store });
 	const documentStates = createDocumentStates({ store, bus, documents });
@@ -316,7 +315,12 @@ const cases: Case[] = [
 			});
 			const [first] = await add(current, ws.name, "items", 3);
 			await current.workspaces.openItem(ws.id, first?.documentName ?? "");
-			return capture(current, ws.id, ["items"], ["items-1", "items-2"]);
+			const restarted = scenario(current.store);
+			expect(restarted.documents.resolve(first?.documentName ?? "")).toBeNull();
+			expect(
+				await current.store.loadOne(first?.documentName ?? ""),
+			).not.toBeNull();
+			return capture(restarted, ws.id, ["items"], ["items-1", "items-2"]);
 		},
 	},
 	{

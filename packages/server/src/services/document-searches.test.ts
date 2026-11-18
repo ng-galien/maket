@@ -1,3 +1,6 @@
+import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createDocument, type DocMeta, type Store } from "@maket/store";
 import { createSQLiteStore } from "@maket/store-sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -251,5 +254,151 @@ describe("searches across documents read the Store", () => {
 			"free",
 			"nested",
 		]);
+	});
+});
+
+describe("searches across documents with every read of a whole document failing", () => {
+	function itemDocument(name: string) {
+		return makeDoc(name, {
+			meta: {
+				structuredWorkspace: {
+					role: "item",
+					workspaceId: "ws",
+					collectionId: "items",
+					itemId: name,
+					bindingId: "item",
+				},
+			},
+		});
+	}
+
+	function docTool(
+		store: Store,
+		documents: ReturnType<typeof createDocuments>,
+	) {
+		return createMaketDocTool({
+			documents,
+			bus: createBus(),
+			store,
+			config: {} as never,
+			bundleExportService: {} as never,
+			bundleImportService: {} as never,
+			pageComposition: {} as never,
+		});
+	}
+
+	it("refuses with the only-document guard the deletion of the last document beside stored item documents, without reading a whole document", async () => {
+		const store = createSQLiteStore(":memory:");
+		stores.push(store);
+		const documents = createDocuments({ store });
+		await documents.create(makeDoc("last"));
+		await store.saveDocs([itemDocument("row one"), itemDocument("row two")]);
+		const tool = docTool(store, documents);
+		refuseDocumentReads(store);
+		const refused = await tool.handler(
+			{ action: "delete", doc: "last" },
+			{} as never,
+		);
+		expect(refused.isError).toBe(true);
+		expect(JSON.stringify(refused.content)).toContain(
+			"Cannot delete the only document",
+		);
+		vi.restoreAllMocks();
+		expect(await store.loadOne("last")).not.toBeNull();
+	});
+
+	it("deletes a held document while another document lives only in the Store, without reading a whole document", async () => {
+		const store = createSQLiteStore(":memory:");
+		stores.push(store);
+		const documents = createDocuments({ store });
+		await documents.create(makeDoc("held"));
+		await store.saveDoc(makeDoc("stored only"));
+		expect(documents.resolve("stored only")).toBeNull();
+		const tool = docTool(store, documents);
+		refuseDocumentReads(store);
+		const deleted = await tool.handler(
+			{ action: "delete", doc: "held" },
+			{} as never,
+		);
+		expect(JSON.stringify(deleted.content)).toContain('Deleted \\"held\\"');
+		vi.restoreAllMocks();
+		expect(await store.loadOne("held")).toBeNull();
+		expect(await store.loadOne("stored only")).not.toBeNull();
+	});
+});
+
+describe("library order after a category move", () => {
+	/** The move of the code before the searches read the Store: the documents
+	 * held in memory, in the order they were loaded, written whole. */
+	async function moveAsBefore(
+		store: Store,
+		source: string,
+		destination: string,
+	) {
+		const held = await store.loadAll({ withoutItemDocuments: true });
+		const affected = held.filter(
+			(doc) => doc.category === source || doc.category.startsWith(`${source}/`),
+		);
+		for (const doc of affected)
+			doc.category = `${destination}${doc.category.slice(source.length)}`;
+		await store.saveDocs(affected);
+	}
+
+	it("gives the library of the code before: the documents left in place keep their order, the moved ones come last", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "maket-move-order-"));
+		try {
+			const seed = createSQLiteStore(join(dir, "seed.db"));
+			for (const [name, category] of [
+				["zeta", "Shelf"],
+				["alpha", "Shelf/Inner"],
+				["free one", "general"],
+				["mid", "Shelf"],
+				["Shelfish", "Shelfish"],
+				["beta", "Shelf/Inner/Deep"],
+				["free two", "other"],
+			] as const) {
+				await seed.saveDoc(makeDoc(name, { category }));
+				await new Promise((resolve) => setTimeout(resolve, 3));
+			}
+			await seed.close();
+			copyFileSync(join(dir, "seed.db"), join(dir, "before.db"));
+			copyFileSync(join(dir, "seed.db"), join(dir, "after.db"));
+
+			const before = createSQLiteStore(join(dir, "before.db"));
+			stores.push(before);
+			await moveAsBefore(before, "Shelf", "Archive");
+			const expected = (await createDocuments({ store: before }).list()).map(
+				(entry) => `${entry.name}@${entry.category}`,
+			);
+
+			const after = createSQLiteStore(join(dir, "after.db"));
+			stores.push(after);
+			const documents = createDocuments({ store: after });
+			await documents.loadAll();
+			const result = await documents.moveCategory("Shelf", "Archive");
+			const library = (await documents.list()).map(
+				(entry) => `${entry.name}@${entry.category}`,
+			);
+
+			expect(result.moved.sort()).toEqual(["alpha", "beta", "mid", "zeta"]);
+			expect(library.slice(0, 3)).toEqual(expected.slice(0, 3));
+			expect(library.slice(0, 3)).toEqual([
+				"free one@general",
+				"Shelfish@Shelfish",
+				"free two@other",
+			]);
+			expect([...library.slice(3)].sort()).toEqual(
+				[...expected.slice(3)].sort(),
+			);
+			expect([...library.slice(3)].sort()).toEqual([
+				"alpha@Archive/Inner",
+				"beta@Archive/Inner/Deep",
+				"mid@Archive",
+				"zeta@Archive",
+			]);
+		} finally {
+			for (const store of stores.splice(0)) await store.close();
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 });

@@ -10,6 +10,7 @@ import { decodeBundle } from "../lib/maket-format.js";
 import type { Annotations } from "./annotations.js";
 import type { BundleExportService } from "./bundle-export.js";
 import type { BundleImportService } from "./bundle-import.js";
+import type { CollectionCursors } from "./collection-cursor.js";
 import { createConfig } from "./config.js";
 import type { DocumentStates } from "./document-states.js";
 import type { Documents } from "./documents.js";
@@ -66,6 +67,7 @@ async function maket() {
 		workspaces: resolve<StructuredWorkspaces>("structuredWorkspaces"),
 		bundleExport: resolve<BundleExportService>("bundleExportService"),
 		bundleImport: resolve<BundleImportService>("bundleImportService"),
+		collectionCursors: resolve<CollectionCursors>("collectionCursors"),
 	};
 }
 
@@ -318,5 +320,41 @@ describe("Structured Workspaces in a .maket bundle", () => {
 		expect(await current.store.loadOne("Delta d-2")).not.toBeNull();
 		expect(await current.store.loadOne("Delta d-1")).toBeNull();
 		expect(await current.store.loadOne("Delta d-3")).toBeNull();
+	});
+});
+
+describe("an imported item document whose bundled page is bound to a collection", () => {
+	it("drops the binding of the page, and the snapshot of the collection cursors holds no cursor of the item document", async () => {
+		const source = await maket();
+		const workspaceId = await workspaceWith(source, "Alpha", ["a-1"]);
+		const opened = await source.workspaces.openItem(workspaceId, "Alpha a-1");
+		if (!opened) throw new Error("Item document not created.");
+		const built = await source.bundleExport.build({ includeAssets: false });
+		if (!built.ok) throw new Error(built.message);
+		const bundle = await decodeBundle(built.buffer);
+		const bundled = bundle.documents.find(
+			(document) => document.name === "Alpha a-1",
+		);
+		const page = bundled?.pages?.[0];
+		if (!page) throw new Error("Item document not bundled.");
+		page.collection = { name: "clients" };
+
+		const target = await maket();
+		await target.store.saveCollection({
+			name: "clients",
+			schema: { type: "object", properties: { name: { type: "string" } } },
+			members: [{ id: "m1", position: 0, data: { name: "Ada" } }],
+		});
+		await target.collectionCursors.load();
+		const restored = await target.bundleImport.restore(bundle);
+		expect(restored.structuredWorkspacesImported).toEqual(["Alpha"]);
+		const stored = await target.store.loadOne("Alpha a-1");
+		expect(stored?.meta.structuredWorkspace?.role).toBe("item");
+		expect(stored?.pages.map((entry) => entry.id)).toContain(page.id);
+		expect(
+			stored?.pages.filter((entry) => entry.collection !== undefined),
+		).toEqual([]);
+		expect(await target.store.listPageCollectionBindings()).toEqual([]);
+		expect(await target.collectionCursors.snapshot()).toEqual([]);
 	});
 });
