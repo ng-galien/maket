@@ -226,7 +226,7 @@ describe("modifications of one document, one after another", () => {
 		const html = await storedHtml(store, "d");
 		expect(html).toMatch(/style="color:red" data-id="a"/);
 		expect(html).toMatch(/style="color:blue" data-id="b"/);
-		expect(documents.resolve("d")?.pages[0]?.html).toBe(html);
+		expect((await documents.resolveOrLoad("d"))?.pages[0]?.html).toBe(html);
 	});
 
 	it("keeps both a maket_html patch and a text_edit of the application sent together", async () => {
@@ -450,7 +450,7 @@ describe("modifications of one document, one after another", () => {
 		const stored = await store.loadOne("d");
 		expect(stored?.dataModel).toBe("state");
 		expect(stored?.meta.teamNotes).toBe("kept");
-		expect(documents.resolve("d")?.dataModel).toBe("state");
+		expect((await documents.resolveOrLoad("d"))?.dataModel).toBe("state");
 	});
 });
 

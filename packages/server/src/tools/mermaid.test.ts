@@ -24,7 +24,6 @@ async function fixture() {
 	});
 	await store.saveDoc(doc);
 	const documents = createDocuments({ store });
-	await documents.loadAll();
 	const bus = createBus();
 	return { store, documents, bus, doc };
 }
@@ -34,7 +33,7 @@ async function attachCharte(
 	tokens: Record<string, Record<string, string>>,
 ) {
 	await fixtureResult.store.saveCharte({ name: "brand", tokens });
-	const document = fixtureResult.documents.resolve("test");
+	const document = await fixtureResult.documents.resolveOrLoad("test");
 	if (document) document.meta.charte = "brand";
 }
 
@@ -106,13 +105,13 @@ describe("createMaketMermaidTool — happy path", () => {
 		);
 
 		expect(res.isError).toBeUndefined();
-		const html = documents.resolve("test")?.pages[0]?.html ?? "";
+		const html = (await documents.resolveOrLoad("test"))?.pages[0]?.html ?? "";
 		expect(html).toMatch(/<svg/);
 		expect(html).toMatch(/data-maket-mermaid="[A-Za-z0-9_-]+"/);
 		const firstItem = (res.content as any[])[0];
 		expect(firstItem?.text).toMatch(/Mermaid diagram injected/);
 		expect(firstItem?.text).toContain(
-			`Read it in Maket: /documents/${documents.resolve("test")?.id}/read`,
+			`Read it in Maket: /documents/${(await documents.resolveOrLoad("test"))?.id}/read`,
 		);
 		expect(res.content).toHaveLength(1);
 	});
@@ -134,7 +133,8 @@ describe("createMaketMermaidTool — happy path", () => {
 			const res = await tool.handler({ doc: "test", page: 1, code }, {} as any);
 
 			expect(res.isError).toBeUndefined();
-			const html = documents.resolve("test")?.pages[0]?.html ?? "";
+			const html =
+				(await documents.resolveOrLoad("test"))?.pages[0]?.html ?? "";
 			expect(html).toContain("<svg");
 			expect(html).toContain('width="100%"');
 			expect(html).toContain('height="100%"');
@@ -164,7 +164,8 @@ describe("createMaketMermaidTool — happy path", () => {
 		);
 
 		expect(res.isError).toBeUndefined();
-		const html = fx.documents.resolve("test")?.pages[0]?.html ?? "";
+		const html =
+			(await fx.documents.resolveOrLoad("test"))?.pages[0]?.html ?? "";
 		expect(html).toContain("--bg:#f8fafc");
 		expect(html).toContain("--fg:#111827");
 		expect(html).toContain("--accent:#7c3aed");
@@ -201,7 +202,8 @@ describe("createMaketMermaidTool — happy path", () => {
 		);
 
 		expect(res.isError).toBeUndefined();
-		const html = fx.documents.resolve("test")?.pages[0]?.html ?? "";
+		const html =
+			(await fx.documents.resolveOrLoad("test"))?.pages[0]?.html ?? "";
 		expect(html).toContain("--bg:#fffdf5");
 		expect(html).toContain("--fg:#172554");
 		expect(html).toContain("--accent:#2563eb");
@@ -225,7 +227,7 @@ describe("createMaketMermaidTool — happy path", () => {
 		);
 
 		expect(res.isError).toBeUndefined();
-		const html = documents.resolve("test")?.pages[0]?.html ?? "";
+		const html = (await documents.resolveOrLoad("test"))?.pages[0]?.html ?? "";
 		expect(html).not.toContain('data-review="id-injected"');
 		expect(html).not.toContain('data-review="width-injected"');
 		expect(html).not.toContain("<img");
@@ -261,7 +263,9 @@ describe("createMaketMermaidTool — happy path", () => {
 		expect(missing.isError).toBe(true);
 		expect((missing.content as any[])[0]?.text).toMatch(/color\.missing/);
 		expect(unsafe.isError).toBe(true);
-		expect(fx.documents.resolve("test")?.pages[0]?.html ?? "").toBe("");
+		expect(
+			(await fx.documents.resolveOrLoad("test"))?.pages[0]?.html ?? "",
+		).toBe("");
 	});
 
 	it("rejects unsupported density and source-level styling without mutation", async () => {
@@ -287,7 +291,9 @@ describe("createMaketMermaidTool — happy path", () => {
 
 		expect(density.isError).toBe(true);
 		expect(styling.isError).toBe(true);
-		expect(documents.resolve("test")?.pages[0]?.html ?? "").toBe("");
+		expect((await documents.resolveOrLoad("test"))?.pages[0]?.html ?? "").toBe(
+			"",
+		);
 	});
 
 	it("auto-generates sequential dataIds (mermaid-1, mermaid-2, ...)", async () => {
@@ -303,7 +309,7 @@ describe("createMaketMermaidTool — happy path", () => {
 			{} as any,
 		);
 
-		const html = documents.resolve("test")?.pages[0]?.html ?? "";
+		const html = (await documents.resolveOrLoad("test"))?.pages[0]?.html ?? "";
 		expect(html).toMatch(/data-id="mermaid-1"/);
 		expect(html).toMatch(/data-id="mermaid-2"/);
 	});
@@ -321,7 +327,7 @@ describe("createMaketMermaidTool — happy path", () => {
 			{} as any,
 		);
 
-		const html = documents.resolve("test")?.pages[0]?.html ?? "";
+		const html = (await documents.resolveOrLoad("test"))?.pages[0]?.html ?? "";
 		// Only one instance of that dataId
 		expect(html.match(/data-id="diag"/g)?.length).toBe(1);
 	});

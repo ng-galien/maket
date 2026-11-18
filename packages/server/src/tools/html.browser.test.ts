@@ -67,7 +67,6 @@ describe("maket_html check — Chromium measurement of state-backed pages", () =
 				pages: [{ name: "P1", elements: [], html }],
 			}),
 		);
-		await documents.loadAll();
 		await documentStates.initialize("graph", ITEMS_SCHEMA, data);
 		const browserPool = createBrowserPool(
 			{},
@@ -109,7 +108,7 @@ describe("maket_html check — Chromium measurement of state-backed pages", () =
 				{ action: "check", doc: "graph", page: 1 },
 				{} as never,
 			);
-			const graph = documents.resolve("graph");
+			const graph = await documents.resolveOrLoad("graph");
 			if (!graph) throw new Error("Expected the graph document");
 			return {
 				report:

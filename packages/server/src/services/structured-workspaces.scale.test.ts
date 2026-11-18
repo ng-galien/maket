@@ -7,7 +7,6 @@ import { createSQLiteStore } from "@maket/store-sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAppContainer } from "../bootstrap.js";
 import { createConfig } from "./config.js";
-import type { Documents } from "./documents.js";
 import {
 	isStructuredWorkspaceRefusal,
 	type StructuredWorkspaces,
@@ -50,7 +49,6 @@ beforeEach(async () => {
 			homedir: () => "/nowhere",
 		}),
 	});
-	await container.resolve<Documents>("documents").loadAll();
 	workspaces = container.resolve<StructuredWorkspaces>("structuredWorkspaces");
 	workspaceId = (
 		await workspaces.create({

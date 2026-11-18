@@ -18,23 +18,21 @@ function makeDoc(name: string, category = "general") {
 }
 
 describe("documents service", () => {
-	it("loadAll hydrates the in-memory registry from the store", async () => {
+	it("reads each stored document from the Store at its first use", async () => {
 		const store = createSQLiteStore(":memory:");
 		await store.saveDoc(makeDoc("a"));
 		await store.saveDoc(makeDoc("b"));
 
 		const docs = createDocuments({ store });
-		await docs.loadAll();
-
-		expect(docs.resolve("a")?.name).toBe("a");
-		expect(docs.resolve("b")?.name).toBe("b");
+		expect((await docs.resolveOrLoad("a"))?.name).toBe("a");
+		expect((await docs.resolveOrLoad("b"))?.name).toBe("b");
 		await store.close();
 	});
 
 	it("resolve returns null for an unknown document", async () => {
 		const store = createSQLiteStore(":memory:");
 		const docs = createDocuments({ store });
-		expect(docs.resolve("missing")).toBeNull();
+		expect(await docs.resolveOrLoad("missing")).toBeNull();
 		await store.close();
 	});
 
@@ -43,11 +41,9 @@ describe("documents service", () => {
 		await store.saveDoc(makeDoc("persisted"));
 
 		const docs = createDocuments({ store });
-		expect(docs.resolve("persisted")).toBeNull();
-
 		const first = await docs.resolveOrLoad("persisted");
 		expect(first?.name).toBe("persisted");
-		expect(docs.resolve("persisted")).toBe(first);
+		expect(await docs.resolveOrLoad("persisted")).toBe(first);
 
 		// Second call returns cached instance (same reference)
 		expect(await docs.resolveOrLoad("persisted")).toBe(first);
@@ -62,7 +58,7 @@ describe("documents service", () => {
 		await docs.create(d);
 
 		expect((await store.loadOne("draft"))?.name).toBe("draft");
-		expect(docs.resolve("draft")).toBe(d);
+		expect(await docs.resolveOrLoad("draft")).toBe(d);
 		await expect(docs.create(makeDoc("draft"))).rejects.toThrow(
 			'Document "draft" already exists',
 		);
@@ -99,8 +95,7 @@ describe("documents service", () => {
 			{ title: "Safe" },
 		);
 		const docs = createDocuments({ store });
-		await docs.loadAll();
-		const cached = docs.resolve("living");
+		const cached = await docs.resolveOrLoad("living");
 		if (!cached?.pages[0]) throw new Error("Fixture page missing.");
 		await expect(
 			docs.change("living", (document) => {
@@ -108,7 +103,9 @@ describe("documents service", () => {
 				if (first) first.html = '<p data-id="bad">{{ page.number }}</p>';
 			}),
 		).rejects.toThrow(/state namespace/);
-		expect(docs.resolve("living")?.pages[0]?.html).toContain("state.title");
+		expect((await docs.resolveOrLoad("living"))?.pages[0]?.html).toContain(
+			"state.title",
+		);
 		expect((await store.loadOne("living"))?.pages[0]?.html).toContain(
 			"state.title",
 		);
@@ -121,11 +118,9 @@ describe("documents service", () => {
 		await store.saveDoc(d);
 
 		const docs = createDocuments({ store });
-		await docs.loadAll();
-
 		await docs.delete("to-delete");
 
-		expect(docs.resolve("to-delete")).toBeNull();
+		expect(await docs.resolveOrLoad("to-delete")).toBeNull();
 		expect(await store.loadOne("to-delete")).toBeNull();
 		await store.close();
 	});
@@ -142,14 +137,12 @@ describe("documents service", () => {
 		};
 		await store.saveDoc(document);
 		const docs = createDocuments({ store });
-		await docs.loadAll();
-
 		expect(await docs.delete("instance")).toBe(false);
 		expect(await docs.resolveOrLoad("instance")).not.toBeNull();
 		expect(
 			await docs.delete("instance", { allowStructuredWorkspace: true }),
 		).toBe(true);
-		expect(docs.resolve("instance")).toBeNull();
+		expect(await docs.resolveOrLoad("instance")).toBeNull();
 		await store.close();
 	});
 
@@ -212,14 +205,12 @@ describe("documents service", () => {
 		});
 
 		const docs = createDocuments({ store });
-		await docs.loadAll();
-
 		const names = (await docs.list()).map((s) => s.name).sort();
 		expect(names).toEqual([]);
 		await store.close();
 	});
 
-	it("keeps item documents out of the boot load and the library listing, and loads them by id and name on demand", async () => {
+	it("keeps item documents out of the library and the reader listings, loaded or not, and loads them by id and name on demand", async () => {
 		const store = createSQLiteStore(":memory:");
 		const item = makeDoc("Item one", "Structured Workspaces/W");
 		item.meta.structuredWorkspace = {
@@ -237,12 +228,9 @@ describe("documents service", () => {
 		};
 		await store.saveDocs([item, index, makeDoc("Plain")]);
 		const docs = createDocuments({ store });
-		await docs.loadAll();
-
 		expect((await docs.list()).map((summary) => summary.name)).toEqual([
 			"Plain",
 		]);
-		expect(docs.resolve("Item one")).toBeNull();
 		const workspaceListing = async () =>
 			(await docs.list({ includeWorkspaceDocuments: true }))
 				.map((summary) => summary.name)
@@ -250,12 +238,8 @@ describe("documents service", () => {
 		expect(await workspaceListing()).toEqual(["Plain", "W — Items"]);
 		expect((await docs.resolveById(item.id))?.name).toBe("Item one");
 		expect((await docs.resolveOrLoad("Item one"))?.id).toBe(item.id);
-		expect(docs.resolve("Item one")?.id).toBe(item.id);
-		expect(await workspaceListing()).toEqual([
-			"Item one",
-			"Plain",
-			"W — Items",
-		]);
+		expect((await docs.resolveOrLoad("Item one"))?.id).toBe(item.id);
+		expect(await workspaceListing()).toEqual(["Plain", "W — Items"]);
 		expect((await docs.list()).map((summary) => summary.name)).toEqual([
 			"Plain",
 		]);
@@ -269,7 +253,6 @@ describe("documents service", () => {
 			makeDoc("child", "Products/Heroes/Portraits"),
 		]);
 		const docs = createDocuments({ store });
-		await docs.loadAll();
 		vi.spyOn(store, "setDocumentCategories").mockImplementationOnce(() => {
 			throw new Error("transaction failed");
 		});
@@ -278,8 +261,12 @@ describe("documents service", () => {
 			docs.moveCategory("Products/Heroes", "Campaigns/Heroes"),
 		).rejects.toThrow("transaction failed");
 
-		expect(docs.resolve("root")?.category).toBe("Products/Heroes");
-		expect(docs.resolve("child")?.category).toBe("Products/Heroes/Portraits");
+		expect((await docs.resolveOrLoad("root"))?.category).toBe(
+			"Products/Heroes",
+		);
+		expect((await docs.resolveOrLoad("child"))?.category).toBe(
+			"Products/Heroes/Portraits",
+		);
 		expect((await store.loadOne("root"))?.category).toBe("Products/Heroes");
 		await store.close();
 	});
@@ -404,7 +391,6 @@ describe("documents service", () => {
 			]);
 			await store.saveDoc(makeDoc("later"));
 			const docs = createDocuments({ store });
-			await docs.loadAll();
 			await docs.resolveOrLoad("Item loaded");
 			return { store, docs };
 		}
@@ -423,9 +409,14 @@ describe("documents service", () => {
 
 		it("gives the list the full documents gave, with the page count in place of the element count", async () => {
 			const { store, docs } = await variedStore();
-			const full = (await store.loadAll({ withoutItemDocuments: true })).concat(
-				docs.resolve("Item loaded") ?? [],
-			);
+			expect(await docs.resolveOrLoad("Item loaded")).not.toBeNull();
+			const full: Document[] = [];
+			for (const name of await store.listDocumentNames({
+				withoutItemDocuments: true,
+			})) {
+				const doc = await store.loadOne(name);
+				if (doc) full.push(doc);
+			}
 			const sorted = await bySaveThenName(store)(full);
 			const library = await docs.list();
 			expect(JSON.parse(JSON.stringify(library))).toEqual(
@@ -442,7 +433,7 @@ describe("documents service", () => {
 			expect(JSON.parse(JSON.stringify(reader))).toEqual(
 				JSON.parse(JSON.stringify(await listFromFullDocuments(store, sorted))),
 			);
-			expect(reader.map((entry) => entry.name)).toContain("Item loaded");
+			expect(reader.map((entry) => entry.name)).not.toContain("Item loaded");
 			expect(reader.map((entry) => entry.name)).not.toContain("Item stored");
 			const multi = library.find((entry) => entry.name === "multi");
 			expect(multi).toMatchObject({
@@ -459,12 +450,10 @@ describe("documents service", () => {
 
 		it("reads no full document and carries no page content", async () => {
 			const { store, docs } = await variedStore();
-			const loadAll = vi.spyOn(store, "loadAll");
 			const loadOne = vi.spyOn(store, "loadOne");
 			const loadById = vi.spyOn(store, "loadById");
 			const library = await docs.list();
 			const reader = await docs.list({ includeWorkspaceDocuments: true });
-			expect(loadAll).not.toHaveBeenCalled();
 			expect(loadOne).not.toHaveBeenCalled();
 			expect(loadById).not.toHaveBeenCalled();
 			expect(JSON.stringify([library, reader])).not.toContain("marker-html");
@@ -475,7 +464,6 @@ describe("documents service", () => {
 			const { store, docs } = await variedStore();
 			const before = await docs.list();
 			await store.saveDoc(makeDoc("outside"));
-			expect(docs.resolve("outside")).toBeNull();
 			expect((await docs.list()).map((entry) => entry.name)).toContain(
 				"outside",
 			);
@@ -483,6 +471,470 @@ describe("documents service", () => {
 			expect(await createDocuments({ store }).list()).toEqual(before);
 			await store.close();
 		});
+	});
+});
+
+/** A Store that counts the reads of a whole document, by name or id. */
+function countingStore() {
+	const store = createSQLiteStore(":memory:");
+	const reads: string[] = [];
+	const loadOne = store.loadOne.bind(store);
+	const loadById = store.loadById.bind(store);
+	vi.spyOn(store, "loadOne").mockImplementation(async (name) => {
+		const found = await loadOne(name);
+		if (found) reads.push(found.name);
+		return found;
+	});
+	vi.spyOn(store, "loadById").mockImplementation(async (id) => {
+		const found = await loadById(id);
+		if (found) reads.push(found.name);
+		return found;
+	});
+	return { store, reads };
+}
+
+function bounded(store: Store, size: number): Documents {
+	return createDocuments({ store, config: { DOCUMENT_CACHE_SIZE: size } });
+}
+
+/** A promise and the function that settles it. */
+function gate() {
+	let open: () => void = () => {};
+	const opened = new Promise<void>((resolve) => {
+		open = resolve;
+	});
+	return { opened, open };
+}
+
+/** Fail when `work` has not ended within `ms` milliseconds. */
+async function within<T>(work: Promise<T>, ms = 2000): Promise<T> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	try {
+		return await Promise.race([
+			work,
+			new Promise<never>((_, reject) => {
+				timer = setTimeout(() => reject(new Error("waited too long")), ms);
+			}),
+		]);
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+function pagedDoc(name: string, pages = 2) {
+	return createDocument({
+		name,
+		canvas: {
+			format: "A4",
+			orientation: "portrait",
+			w: 210,
+			h: 297,
+			bg: "#fff",
+		},
+		pages: Array.from({ length: pages }, (_, index) => ({
+			id: `${name}-${index + 1}`,
+			name: `Page ${index + 1}`,
+			elements: [],
+			html: `<p>${name} ${index + 1}</p>`,
+		})),
+	});
+}
+
+describe("documents service — bounded memory", () => {
+	it("releases the least recently used documents beyond the bound, and modifies each afterwards", async () => {
+		const { store, reads } = countingStore();
+		const names = ["a", "b", "c", "d", "e"];
+		for (const name of names) await store.saveDoc(makeDoc(name));
+		const docs = bounded(store, 3);
+		for (const name of names) await docs.resolveOrLoad(name);
+		reads.length = 0;
+		await docs.resolveOrLoad("e");
+		expect(reads).toEqual([]);
+		await docs.resolveOrLoad("a");
+		await docs.resolveOrLoad("b");
+		expect(reads).toEqual(["a", "b"]);
+		for (const name of names) {
+			const changed = await docs.change(name, (document) => {
+				document.meta.teamNotes = `changed ${name}`;
+			});
+			expect(changed.ok).toBe(true);
+		}
+		for (const name of names)
+			expect((await store.loadOne(name))?.meta.teamNotes).toBe(
+				`changed ${name}`,
+			);
+		await store.close();
+	});
+
+	it("makes a document read again the most recently used one", async () => {
+		const { store, reads } = countingStore();
+		for (const name of ["a", "b", "c"]) await store.saveDoc(makeDoc(name));
+		const docs = bounded(store, 2);
+		await docs.resolveOrLoad("a");
+		await docs.resolveOrLoad("b");
+		await docs.resolveOrLoad("a");
+		await docs.resolveOrLoad("c");
+		reads.length = 0;
+		await docs.resolveOrLoad("a");
+		await docs.resolveOrLoad("c");
+		expect(reads).toEqual([]);
+		await docs.resolveOrLoad("b");
+		expect(reads).toEqual(["b"]);
+		await store.close();
+	});
+
+	it("reads the Store again for a released document and not for a kept one", async () => {
+		const { store, reads } = countingStore();
+		for (const name of ["first", "second", "third"])
+			await store.saveDoc(makeDoc(name));
+		const docs = bounded(store, 2);
+		for (const name of ["first", "second", "third"])
+			await docs.resolveOrLoad(name);
+		reads.length = 0;
+		await docs.resolveOrLoad("third");
+		expect(reads).toEqual([]);
+		await docs.resolveOrLoad("first");
+		expect(reads).toEqual(["first"]);
+		await store.close();
+	});
+
+	it("writes, renames, deletes, pins, unpins and focuses a document absent from memory as one in memory", async () => {
+		const run = async (warm: boolean) => {
+			const store = createSQLiteStore(":memory:");
+			for (const name of ["changed", "renamed", "deleted", "pinned", "focused"])
+				await store.saveDoc(pagedDoc(name));
+			const docs = bounded(store, 1);
+			if (warm)
+				for (const name of ["changed", "renamed", "deleted", "pinned"])
+					await docs.resolveOrLoad(name);
+			const outcome = await docs.change("changed", (document) => {
+				document.meta.teamNotes = "noted";
+				return document.name;
+			});
+			const created = await docs.create(makeDoc("created"));
+			const renamed = await docs.rename("renamed", "renamed later");
+			const deleted = await docs.delete("deleted");
+			const pinned = await docs.pin("pinned");
+			const unpinned = await docs.unpin("pinned");
+			const focused = await docs.focus("focused", 1);
+			const missingPage = await docs.focus("focused", 5);
+			const result = {
+				outcome: outcome.ok ? outcome.value : outcome,
+				created: created.name,
+				renamed,
+				deleted,
+				pinned: pinned?.name,
+				unpinned: unpinned?.pinnedAt,
+				focused: focused === "page-missing" ? focused : focused?.activePage,
+				missingPage,
+				stored: {
+					changed: (await store.loadOne("changed"))?.meta.teamNotes,
+					created: (await store.loadOne("created"))?.name,
+					renamed: (await store.loadOne("renamed later"))?.name,
+					oldName: await store.loadOne("renamed"),
+					deleted: await store.loadOne("deleted"),
+					pinned: (await store.loadOne("pinned"))?.pinnedAt,
+					focused: (await store.loadOne("focused"))?.activePage,
+				},
+			};
+			await store.close();
+			return result;
+		};
+		const cold = await run(false);
+		expect(cold).toEqual(await run(true));
+		expect(cold).toMatchObject({
+			outcome: "changed",
+			renamed: "renamed",
+			deleted: true,
+			focused: 1,
+			missingPage: "page-missing",
+			stored: { changed: "noted", focused: 1, deleted: null },
+		});
+	});
+
+	it("reads after a refresh the stored state of a document absent from memory that the Store renamed, then deleted", async () => {
+		const store = createSQLiteStore(":memory:");
+		await store.saveDoc(makeDoc("before"));
+		const docs = bounded(store, 1);
+		await store.renameDoc("before", "after");
+		await docs.refresh([{ from: "before", to: "after" }]);
+		expect(await docs.resolveOrLoad("before")).toBeNull();
+		expect((await docs.resolveOrLoad("after"))?.name).toBe("after");
+		await store.saveDoc(makeDoc("other"));
+		await docs.resolveOrLoad("other");
+		await store.deleteDoc("after");
+		await docs.refresh(["after"]);
+		expect(await docs.resolveOrLoad("after")).toBeNull();
+		await store.close();
+	});
+
+	it("keeps every one of twenty concurrent modifications while the memory releases the document", async () => {
+		const store = createSQLiteStore(":memory:");
+		await store.saveDoc(makeDoc("A"));
+		for (const name of ["B", "C", "D"]) await store.saveDoc(makeDoc(name));
+		const docs = bounded(store, 1);
+		const work: Promise<unknown>[] = [];
+		for (let index = 0; index < 20; index++) {
+			work.push(
+				docs.change("A", (document) => {
+					document.meta.teamNotes = `${document.meta.teamNotes ?? ""}[${index}]`;
+				}),
+			);
+			work.push(docs.resolveOrLoad(["B", "C", "D"][index % 3] ?? "B"));
+		}
+		await within(Promise.all(work));
+		const notes = (await store.loadOne("A"))?.meta.teamNotes ?? "";
+		for (let index = 0; index < 20; index++)
+			expect(notes).toContain(`[${index}]`);
+		expect((await docs.resolveOrLoad("A"))?.meta.teamNotes).toBe(notes);
+		await store.close();
+	});
+
+	it("caches the copy a queued modification wrote when a read of the absent document waited behind it", async () => {
+		const store = createSQLiteStore(":memory:");
+		await store.saveDoc(makeDoc("A"));
+		await store.saveDoc(makeDoc("other"));
+		const docs = bounded(store, 1);
+		const saving = gate();
+		const saveDoc = store.saveDoc.bind(store);
+		vi.spyOn(store, "saveDoc").mockImplementation(async (document) => {
+			await saving.opened;
+			await saveDoc(document);
+		});
+		const first = docs.change("A", (document) => {
+			document.meta.teamNotes = "first";
+		});
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		const read = docs.resolveOrLoad("A");
+		saving.open();
+		await first;
+		expect((await read)?.meta.teamNotes).toBe("first");
+		await docs.resolveOrLoad("other");
+		await docs.change("A", (document) => {
+			document.meta.designNotes = "second";
+		});
+		const stored = await store.loadOne("A");
+		expect([stored?.meta.teamNotes, stored?.meta.designNotes]).toEqual([
+			"first",
+			"second",
+		]);
+		await store.close();
+	});
+
+	it("applies a modification given a held object to the current copy once the object was released", async () => {
+		const store = createSQLiteStore(":memory:");
+		await store.saveDoc(makeDoc("A"));
+		await store.saveDoc(makeDoc("B"));
+		const docs = bounded(store, 1);
+		const held = await docs.resolveOrLoad("A");
+		if (!held) throw new Error("A is stored");
+		await docs.resolveOrLoad("B");
+		await docs.change("A", (document) => {
+			document.meta.teamNotes = "by another call";
+		});
+		await docs.resolveOrLoad("B");
+		await docs.change(held, (document) => {
+			document.meta.designNotes = "by the holder";
+		});
+		const stored = await store.loadOne("A");
+		expect([stored?.meta.teamNotes, stored?.meta.designNotes]).toEqual([
+			"by another call",
+			"by the holder",
+		]);
+		await store.close();
+	});
+
+	it("holds the cached document during a broadcast, keeps it beyond the bound, and comes back under the bound at the end", async () => {
+		const { store, reads } = countingStore();
+		for (const name of ["A", "B", "C"]) await store.saveDoc(makeDoc(name));
+		const docs = bounded(store, 1);
+		const saving = gate();
+		const saveDoc = store.saveDoc.bind(store);
+		vi.spyOn(store, "saveDoc").mockImplementationOnce(async (document) => {
+			await saving.opened;
+			await saveDoc(document);
+		});
+		const queued = docs.change("A", (document) => {
+			document.meta.teamNotes = "queued";
+		});
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		const using = gate();
+		const seen: string[] = [];
+		const holding = docs.hold("A", async (document) => {
+			seen.push(document?.meta.teamNotes ?? "");
+			await using.opened;
+			seen.push(document?.meta.designNotes ?? "");
+			return document;
+		});
+		saving.open();
+		await queued;
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		await docs.change("A", (document) => {
+			document.meta.designNotes = "during";
+		});
+		await docs.resolveOrLoad("B");
+		await docs.resolveOrLoad("C");
+		reads.length = 0;
+		const current = await docs.resolveOrLoad("A");
+		expect(reads).toEqual([]);
+		using.open();
+		const held = await holding;
+		expect(seen).toEqual(["queued", "during"]);
+		expect(held).toBe(current);
+		reads.length = 0;
+		await docs.resolveOrLoad("C");
+		await docs.resolveOrLoad("A");
+		expect(reads).toEqual(["C", "A"]);
+		await store.close();
+	});
+
+	it("releases no document while a modification is queued or an exclusive operation runs", async () => {
+		const { store, reads } = countingStore();
+		for (const name of ["A", "B", "C"]) await store.saveDoc(makeDoc(name));
+		const docs = bounded(store, 1);
+		const saving = gate();
+		const saveDoc = store.saveDoc.bind(store);
+		vi.spyOn(store, "saveDoc").mockImplementationOnce(async (document) => {
+			await saving.opened;
+			await saveDoc(document);
+		});
+		const queued = docs.change("A", (document) => {
+			document.meta.teamNotes = "queued";
+		});
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		await docs.resolveOrLoad("B");
+		reads.length = 0;
+		saving.open();
+		await queued;
+		expect(reads).toEqual([]);
+		const inside = gate();
+		const exclusive = docs.exclusive(async () => {
+			await docs.resolveOrLoad("B");
+			await docs.resolveOrLoad("C");
+			await inside.opened;
+			reads.length = 0;
+			await docs.resolveOrLoad("B");
+			await docs.resolveOrLoad("C");
+			return [...reads];
+		});
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		inside.open();
+		expect(await exclusive).toEqual([]);
+		reads.length = 0;
+		await docs.resolveOrLoad("B");
+		expect(reads).toEqual(["B"]);
+		await store.close();
+	});
+
+	it("an exclusive operation waits for an admitted read and a held-back read passes after it", async () => {
+		const store = createSQLiteStore(":memory:");
+		for (const name of ["X", "Y", "Z"]) await store.saveDoc(makeDoc(name));
+		const docs = bounded(store, 1);
+		const slow = gate();
+		const saveDoc = store.saveDoc.bind(store);
+		vi.spyOn(store, "saveDoc").mockImplementationOnce(async (document) => {
+			await slow.opened;
+			await saveDoc(document);
+		});
+		const loadById = store.loadById.bind(store);
+		const slowRead = gate();
+		vi.spyOn(store, "loadById").mockImplementation(async (id) => {
+			const found = await loadById(id);
+			if (found?.name === "Y") await slowRead.opened;
+			return found;
+		});
+		const order: string[] = [];
+		let guarded: Promise<unknown> | undefined;
+		const modification = docs.change("X", (document) => {
+			guarded = docs.resolveOrLoad("Y").catch((error: unknown) => error);
+			document.meta.teamNotes = "x";
+		});
+		const admittedRead = docs.resolveOrLoad("Y");
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		const exclusive = docs.exclusive(async () => {
+			order.push("exclusive");
+		});
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		const heldBack = docs.resolveOrLoad("Z").then((document) => {
+			order.push("Z");
+			return document;
+		});
+		slow.open();
+		slowRead.open();
+		await within(
+			Promise.all([modification, admittedRead, exclusive, heldBack]),
+		);
+		expect(order).toEqual(["exclusive", "Z"]);
+		expect(String(await guarded)).toMatch(
+			/asked during a modification of another document/,
+		);
+		await store.close();
+	});
+
+	it("a queued task never waits for another queue", async () => {
+		const store = createSQLiteStore(":memory:");
+		for (const name of ["X", "Y"]) await store.saveDoc(makeDoc(name));
+		const docs = bounded(store, 1);
+		const slow = gate();
+		const saveDoc = store.saveDoc.bind(store);
+		vi.spyOn(store, "saveDoc").mockImplementationOnce(async (document) => {
+			await slow.opened;
+			await saveDoc(document);
+		});
+		const onY = docs.change("Y", (document) => {
+			document.meta.teamNotes = "y";
+		});
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		let guarded: Promise<unknown> | undefined;
+		const onX = docs.change("X", (document) => {
+			guarded = docs
+				.change("Y", (other) => {
+					other.meta.designNotes = "from X";
+				})
+				.catch((error: unknown) => error);
+			document.meta.teamNotes = "x";
+		});
+		await within(onX);
+		expect(String(await guarded)).toMatch(
+			/asked during a modification of another document/,
+		);
+		slow.open();
+		await within(onY);
+		expect((await store.loadOne("Y"))?.meta.designNotes).toBeUndefined();
+		expect((await store.loadOne("X"))?.meta.teamNotes).toBe("x");
+		await store.close();
+	});
+
+	it("a listener reads a document absent from memory after a change and inside an exclusive operation", async () => {
+		const store = createSQLiteStore(":memory:");
+		for (const name of ["X", "Y", "Z"]) await store.saveDoc(makeDoc(name));
+		const docs = bounded(store, 1);
+		const listener = async () => (await docs.resolveOrLoad("Y"))?.name;
+		const slow = gate();
+		const saveDoc = store.saveDoc.bind(store);
+		const done = await docs.change("X", (document) => {
+			document.meta.teamNotes = "x";
+		});
+		expect(done.ok).toBe(true);
+		vi.spyOn(store, "saveDoc").mockImplementationOnce(async (document) => {
+			await slow.opened;
+			await saveDoc(document);
+		});
+		const busyY = docs.change("Y", (document) => {
+			document.meta.teamNotes = "y";
+		});
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		const afterChange = listener();
+		slow.open();
+		expect(await within(afterChange)).toBe("Y");
+		await busyY;
+		await docs.resolveOrLoad("Z");
+		const insideExclusive = await within(
+			docs.exclusive(async () => await listener()),
+		);
+		expect(insideExclusive).toBe("Y");
+		expect((await docs.resolveOrLoad("Y"))?.meta.teamNotes).toBe("y");
+		await store.close();
 	});
 });
 
@@ -505,7 +957,24 @@ type TableMethods = {
 		: K;
 }[keyof Documents];
 
+/** The methods of the service that give a document at once, without a
+ * promise, and receive no document: a lookup with no fallback to the Store. */
+type SynchronousLookups = {
+	[K in keyof Documents]: Documents[K] extends (...args: infer A) => infer R
+		? [Extract<R, Document>] extends [never]
+			? never
+			: [Extract<A[number], Document | null>] extends [never]
+				? K
+				: never
+		: never;
+}[keyof Documents];
+
 describe("documents service contract", () => {
+	it("gives no document at once from a name or an id, whatever the name of the method", () => {
+		const none: [SynchronousLookups] extends [never] ? true : false = true;
+		expect(none).toBe(true);
+	});
+
 	it("gives no table nor set of documents, whatever the name of the method", () => {
 		const none: [TableMethods] extends [never] ? true : false = true;
 		expect(none).toBe(true);

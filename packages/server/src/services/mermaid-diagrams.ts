@@ -19,16 +19,12 @@ export interface MermaidDiagramsDeps {
 
 const UNCHANGED = "unchanged";
 
-/** Rerender the Mermaid diagrams of a document with its charte; `load`
- * reads a document the registry does not hold. */
+/** Rerender the Mermaid diagrams of a document with its charte. */
 async function refreshDocument(
 	documents: Documents,
 	docName: string,
-	load: boolean,
 ): Promise<MermaidDiagramRefresh> {
-	const current = load
-		? await documents.resolveOrLoad(docName)
-		: documents.resolve(docName);
+	const current = await documents.resolveOrLoad(docName);
 	if (!current) return { docNames: [], errors: [] };
 	const charteName = current.meta.charte;
 	const resolvedCharte = await documents.charte(current);
@@ -70,7 +66,7 @@ async function refreshCharteDocuments(
 	const docNames: string[] = [];
 	const errors: MermaidDiagramRefresh["errors"] = [];
 	for (const reference of await deps.store.listDocumentsByCharte(name)) {
-		const result = await refreshDocument(deps.documents, reference.name, true);
+		const result = await refreshDocument(deps.documents, reference.name);
 		docNames.push(...result.docNames);
 		errors.push(...result.errors);
 	}
@@ -83,6 +79,6 @@ export function createMermaidDiagrams(
 	return {
 		refreshCharte: async (name) => await refreshCharteDocuments(deps, name),
 		refreshDocument: async (docName) =>
-			await refreshDocument(deps.documents, docName, false),
+			await refreshDocument(deps.documents, docName),
 	};
 }

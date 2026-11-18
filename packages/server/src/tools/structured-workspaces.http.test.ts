@@ -275,10 +275,13 @@ describe("HTTP source through public MCP and document commands", () => {
 		expect(page).not.toHaveProperty("total");
 		expect(await f.store.loadStructuredWorkspaceItem(f.id, "A")).toBeNull();
 		expect(
-			(await f.store.loadAll()).filter(
-				(doc) => doc.meta.structuredWorkspace?.role === "item",
-			),
-		).toHaveLength(0);
+			(await f.store.listDocumentNames()).length -
+				(
+					await f.store.listDocumentNames({
+						withoutItemDocuments: true,
+					})
+				).length,
+		).toBe(0);
 		const next = await f.call({
 			action: "view",
 			workspace: f.id,
@@ -485,7 +488,7 @@ describe("HTTP source through public MCP and document commands", () => {
 		);
 		await vi.waitFor(() => expect(toasts).toHaveLength(1));
 		expect(f.sent).toHaveLength(0);
-		expect(f.documents.resolve(name)).toBeNull();
+		expect(await f.documents.resolveOrLoad(name)).toBeNull();
 		f.removeDetail();
 		await f.handler(
 			{

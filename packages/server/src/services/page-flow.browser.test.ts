@@ -128,7 +128,6 @@ describe("page flow — lists longer than their page, laid out in Chromium", () 
 				],
 			}),
 		);
-		await documents.loadAll();
 		await documentStates.initialize("decisions", ITEMS_SCHEMA, {
 			items: Array.from({ length: 12 }, (_, index) => ({
 				label: `Decision ${index + 1}`,
@@ -147,7 +146,7 @@ describe("page flow — lists longer than their page, laid out in Chromium", () 
 			},
 			pageFlow,
 		});
-		const doc = documents.resolve("decisions");
+		const doc = await documents.resolveOrLoad("decisions");
 		if (!doc) throw new Error("Expected the decisions document");
 		try {
 			expect((await documentRenderer.render(doc)).pages).toHaveLength(2);
@@ -314,7 +313,7 @@ describe("page flow — lists longer than their page, laid out in Chromium", () 
 			});
 			expect(cards.map((page) => page.length)).toEqual([4, 4, 4]);
 			expect(new Set(cards.flat()).size).toBe(12);
-			const collectionDocument = documents.resolve(rendered.name);
+			const collectionDocument = await documents.resolveOrLoad(rendered.name);
 			if (!collectionDocument) throw new Error("Expected the index document");
 			for (const page of rendered.pages) {
 				expect(page.html).toContain(">Projects</h1>");
@@ -345,7 +344,6 @@ describe("page flow — lists longer than their page, laid out in Chromium", () 
 				],
 			}),
 		);
-		await documents.loadAll();
 		const heights = [50, 150, 20, 20, 20, 20];
 		await documentStates.initialize(
 			"tall",
@@ -377,7 +375,7 @@ describe("page flow — lists longer than their page, laid out in Chromium", () 
 			},
 			pageFlow,
 		});
-		const doc = documents.resolve("tall");
+		const doc = await documents.resolveOrLoad("tall");
 		if (!doc) throw new Error("Expected the tall document");
 		try {
 			const rendered = await documentRenderer.renderSettled(doc);

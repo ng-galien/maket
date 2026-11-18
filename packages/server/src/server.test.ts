@@ -168,6 +168,70 @@ describe("embedded Maket server", () => {
 		}
 	});
 
+	it("startup reads no document", async () => {
+		const dataDir = mkdtempSync(join(tmpdir(), "maket-startup-reads-"));
+		directories.push(dataDir);
+		const config = createConfig({
+			packageDir: resolve(import.meta.dirname, "../../.."),
+			packaged: true,
+			env: {
+				MAKET_DATA_DIR: dataDir,
+				MAKET_SETTINGS_FILE: join(dataDir, "settings.json"),
+				MAKET_PORT: "0",
+				MAKET_BIND_HOST: "127.0.0.1",
+			},
+		});
+		const store = createSQLiteStore(":memory:");
+		for (const name of ["oldest", "middle", "newest"])
+			await store.saveDoc(
+				createDocument({
+					name,
+					canvas: {
+						format: "A4",
+						orientation: "portrait",
+						w: 210,
+						h: 297,
+						bg: "#fff",
+					},
+					pages: [
+						{ elements: [], html: `<p>${name} one</p>` },
+						{ elements: [], html: `<p>${name} two</p>` },
+					],
+				}),
+			);
+		const library = await store.listDocumentNames();
+		const reads: string[] = [];
+		for (const method of ["loadOne", "loadById"] as const)
+			vi.spyOn(store, method).mockImplementation(async (key: string) => {
+				reads.push(`${method}(${key})`);
+				throw new Error(`${method} reads a whole document`);
+			});
+		const server = await startMaketServer({
+			config,
+			bootstrap: { store, browserPool },
+			loadEnvironment: false,
+			log: () => {},
+		});
+		const socket = new WebSocket(server.url.replace(/^http/, "ws"));
+		try {
+			const received = once(socket, "message");
+			await once(socket, "open");
+			const [payload] = await received;
+			const state = JSON.parse(String(payload)) as {
+				type: string;
+				docList: { name: string; pageCount: number }[];
+			};
+			expect(state.type).toBe("state");
+			expect(state.docList.map((entry) => entry.name)).toEqual(library);
+			expect(state.docList.map((entry) => entry.pageCount)).toEqual([2, 2, 2]);
+			expect(reads).toEqual([]);
+		} finally {
+			socket.close();
+			await once(socket, "close");
+			await server.close();
+		}
+	});
+
 	it("opens a connection without imposing a document and answers a connection check to its sender only", async () => {
 		const dataDir = mkdtempSync(join(tmpdir(), "maket-connection-state-"));
 		directories.push(dataDir);

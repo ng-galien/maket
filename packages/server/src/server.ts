@@ -212,10 +212,8 @@ async function prepareDocuments(
 			`[boot] Thumb migration: migrated=${migration.migrated} orphans=${migration.orphansDeleted} ambiguous=${migration.ambiguous}`,
 		);
 	}
-	log("[boot] Loading documents...");
-	await services.documents.loadAll();
 	await services.collectionCursors.load();
-	log("[boot] Documents loaded");
+	log("[boot] Collection cursors loaded");
 }
 
 function registerExecutableTools(
@@ -520,7 +518,7 @@ export async function startMaketServer(
 		await prepareDocuments(services, log);
 		const registry = registerExecutableTools(container, log);
 		assertManifestMatchesRegistry(config, registry);
-		registerServerEvents({ ...services });
+		registerServerEvents({ ...services, config });
 		if (options.onSettingsChanged) {
 			services.bus.on("settings:changed", options.onSettingsChanged);
 		}

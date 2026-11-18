@@ -55,8 +55,6 @@ describe("maket_canvas (setup)", () => {
 	it("updates canvas format/orientation and emits canvas:changed", async () => {
 		const { store, bus, documents } = fixture();
 		await store.saveDoc(makeDoc("d"));
-		await documents.loadAll();
-
 		const listener = vi.fn();
 		bus.on("canvas:changed", listener);
 
@@ -69,7 +67,7 @@ describe("maket_canvas (setup)", () => {
 			NO_EXTRA,
 		);
 		expect(res.isError).toBeUndefined();
-		const d = documents.resolve("d");
+		const d = await documents.resolveOrLoad("d");
 		expect(d?.canvas.format).toBe("A3");
 		expect(d?.canvas.orientation).toBe("landscape");
 		expect(d?.canvas.w).toBe(420);
@@ -101,8 +99,7 @@ describe("maket_canvas (setup)", () => {
 			},
 			{ title: "Safe" },
 		);
-		await documents.loadAll();
-		const cached = documents.resolve(doc.name);
+		const cached = await documents.resolveOrLoad(doc.name);
 		if (!cached?.pages[0]) throw new Error("Fixture page missing.");
 		cached.pages[0].html = '<p data-id="bad">{{ page.number }}</p>';
 
@@ -119,7 +116,7 @@ describe("maket_canvas (setup)", () => {
 				NO_EXTRA,
 			),
 		).rejects.toThrow(/state namespace/);
-		expect(documents.resolve(doc.name)?.canvas).toMatchObject({
+		expect((await documents.resolveOrLoad(doc.name))?.canvas).toMatchObject({
 			format: "A4",
 			orientation: "portrait",
 			w: 210,

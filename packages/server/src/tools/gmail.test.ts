@@ -349,7 +349,6 @@ describe("maket_gmail — action=draft", () => {
 			pages: [{ name: "P1", elements: [], html: `<p>hi</p>` }],
 		});
 		await store.saveDoc(d);
-		await documents.loadAll();
 		const tool = createMaketGmailTool({ store, documents, ...deps });
 		const res = await tool.handler(
 			{ action: "draft", doc: "bare", page: 1 },
@@ -365,8 +364,6 @@ describe("maket_gmail — action=draft", () => {
 			connected: true,
 		});
 		await store.saveDoc(makeEmailDoc("mail"));
-		await documents.loadAll();
-
 		const tool = createMaketGmailTool({
 			store,
 			documents,
@@ -380,7 +377,9 @@ describe("maket_gmail — action=draft", () => {
 		expect(res.isError).toBeUndefined();
 		expect((res.content[0] as any).text).toMatch(/DRAFT_123/);
 		expect(gmailClient.api.users.drafts.create).toHaveBeenCalled();
-		expect(documents.resolve("mail")?.meta.emailDraftId).toBe("DRAFT_123");
+		expect((await documents.resolveOrLoad("mail"))?.meta.emailDraftId).toBe(
+			"DRAFT_123",
+		);
 		await cleanup();
 	});
 
@@ -407,7 +406,6 @@ describe("maket_gmail — action=draft", () => {
 			api,
 		});
 		await store.saveDoc(makeEmailDoc("mail"));
-		await documents.loadAll();
 		const tool = createMaketGmailTool({
 			store,
 			documents,
@@ -420,7 +418,7 @@ describe("maket_gmail — action=draft", () => {
 		);
 		const txt = (res.content[0] as any).text as string;
 		expect(txt).toMatch(/mail\.google\.com\/mail\/u\/0\/#drafts\/MSG_X/);
-		const meta = documents.resolve("mail")?.meta;
+		const meta = (await documents.resolveOrLoad("mail"))?.meta;
 		expect(meta?.emailDraftUrl).toBe(
 			"https://mail.google.com/mail/u/0/#drafts/MSG_X",
 		);
@@ -462,7 +460,6 @@ describe("maket_gmail — action=draft", () => {
 				pages: [{ name: "P1", elements: [], html: `<p>att</p>` }],
 			}),
 		);
-		await documents.loadAll();
 		const tool = createMaketGmailTool({
 			store,
 			documents,
@@ -479,7 +476,7 @@ describe("maket_gmail — action=draft", () => {
 			},
 			NO_EXTRA,
 		);
-		const brochureMeta = documents.resolve("brochure")?.meta;
+		const brochureMeta = (await documents.resolveOrLoad("brochure"))?.meta;
 		expect(brochureMeta?.emailDraftUrl).toBe(
 			"https://mail.google.com/mail/u/0/#drafts/MSG_42",
 		);
@@ -503,8 +500,6 @@ describe("maket_gmail — action=draft", () => {
 			pages: [{ name: "P1", elements: [], html: `<p>att</p>` }],
 		});
 		await store.saveDoc(attachmentDoc);
-		await documents.loadAll();
-
 		const tool = createMaketGmailTool({
 			store,
 			documents,

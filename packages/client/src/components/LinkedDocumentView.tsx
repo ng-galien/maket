@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "../i18n/useT";
 import { useStore } from "../store/useStore";
-import { sendLoadDoc } from "../store/ws";
+import { sendLoadDoc, sendLoadLinkedDoc } from "../store/ws";
 import { ReaderSurface, scrollToReadingPage } from "./ReadingWorkspace";
 import { collectionPageViews } from "./WorkspaceDoc";
 
@@ -13,16 +13,21 @@ export function LinkedDocumentView({ documentId }: { documentId: string }) {
 	const t = useT();
 	const connected = useStore((state) => state.connected);
 	const ready = useStore((state) => state.settingsHydrated);
-	const docList = useStore((state) => state.docList);
+	const missing = useStore(
+		(state) => state.missingLinkedDocumentId === documentId,
+	);
 	const docs = useStore((state) => state.docs);
 	const focusedDocName = useStore((state) => state.focusedDocName);
 	const requested = useRef<string | null>(null);
 	const [pageIndex, setPageIndex] = useState(0);
 	const [timedOut, setTimedOut] = useState(false);
-	const summary = docList.find((entry) => entry.id === documentId);
 	const sourceDocument = [...docs.values()].find(
 		(entry) => entry.id === documentId,
 	);
+	const [linkedName, setLinkedName] = useState<string | null>(null);
+	useEffect(() => {
+		if (sourceDocument) setLinkedName(sourceDocument.name);
+	}, [sourceDocument]);
 	const doc =
 		(requested.current ? docs.get(focusedDocName ?? "") : undefined) ??
 		sourceDocument;
@@ -55,23 +60,18 @@ export function LinkedDocumentView({ documentId }: { documentId: string }) {
 			requested.current = null;
 			return;
 		}
-		if (!ready || !summary || requested.current === summary.id) return;
-		const params = new URLSearchParams(window.location.search);
-		const workspaceId = params.get("workspace");
-		const collectionId = params.get("collection");
-		const owner = workspaceId
-			? { workspaceId, ...(collectionId ? { collectionId } : {}) }
-			: undefined;
-		if (sendLoadDoc(summary.name, owner)) requested.current = summary.id;
-	}, [connected, ready, summary]);
+		if (!ready || requested.current === documentId) return;
+		if (sendLoadLinkedDoc(documentId, linkOwner()))
+			requested.current = documentId;
+	}, [connected, ready, documentId]);
 
 	useEffect(() => {
 		if (!requested.current || doc) return;
 		const timeout = window.setTimeout(() => setTimedOut(true), 10_000);
 		return () => window.clearTimeout(timeout);
-	}, [doc, summary]);
+	}, [doc]);
 
-	if (ready && !summary && !doc) {
+	if (missing && !doc) {
 		return (
 			<div className="grid h-full place-items-center px-6 text-center text-text-2">
 				{t("linked_document_not_found")}
@@ -100,22 +100,14 @@ export function LinkedDocumentView({ documentId }: { documentId: string }) {
 	return (
 		<div data-linked-document={doc.id} className="relative h-full w-full">
 			<header className="fixed inset-x-0 top-0 z-[var(--z-bar)] flex min-h-14 items-center gap-3 border-b border-border bg-panel/95 px-4 pt-[env(safe-area-inset-top)] backdrop-blur-lg">
-				{doc.id !== documentId && summary && (
+				{doc.id !== documentId && linkedName && (
 					<button
 						type="button"
 						aria-label={t("linked_document_back")}
 						title={t("linked_document_back")}
 						className="grid h-10 w-10 shrink-0 place-items-center rounded-md hover:bg-input"
 						onClick={() => {
-							const params = new URLSearchParams(window.location.search);
-							const workspaceId = params.get("workspace");
-							const collectionId = params.get("collection");
-							sendLoadDoc(
-								summary.name,
-								workspaceId
-									? { workspaceId, ...(collectionId ? { collectionId } : {}) }
-									: undefined,
-							);
+							sendLoadDoc(linkedName, linkOwner());
 							setPageIndex(0);
 						}}
 					>
@@ -164,4 +156,16 @@ export function LinkedDocumentView({ documentId }: { documentId: string }) {
 			/>
 		</div>
 	);
+}
+
+/** The Workspace and collection the reading link names in its address. */
+function linkOwner():
+	| { workspaceId: string; collectionId?: string }
+	| undefined {
+	const params = new URLSearchParams(window.location.search);
+	const workspaceId = params.get("workspace");
+	const collectionId = params.get("collection");
+	return workspaceId
+		? { workspaceId, ...(collectionId ? { collectionId } : {}) }
+		: undefined;
 }

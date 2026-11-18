@@ -78,10 +78,10 @@ describe("bundle import — a failed import", () => {
 		expect(await store.listDocumentNames()).toEqual(before.names);
 		expect(await store.loadOne("existing")).toEqual(before.existing);
 		for (const name of ["fresh", "existing (imported)"]) {
-			expect(documents.resolve(name)).toBeNull();
+			expect(await documents.resolveOrLoad(name)).toBeNull();
 			expect(await documents.resolveOrLoad(name)).toBeNull();
 		}
-		expect(documents.resolve("existing")).toBe(existing);
+		expect(await documents.resolveOrLoad("existing")).toBe(existing);
 		rmSync(assetsDir, { recursive: true, force: true });
 		await store.close();
 	});

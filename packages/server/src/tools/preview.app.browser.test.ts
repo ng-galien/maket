@@ -133,7 +133,6 @@ async function maketHost() {
 		}),
 	});
 	const documents = container.resolve<Documents>("documents");
-	await documents.loadAll();
 	container.register({
 		toolRegistry: asValue(
 			new Map([
@@ -667,7 +666,6 @@ describe("the Maket reader in a minimal MCP Apps host", () => {
 			},
 			{ title: "Draft", done: false },
 		);
-		await host.documents.loadAll();
 		const current = async () =>
 			await host.store.loadCurrentDocumentState(survey.id);
 		expect((await current())?.revision).toBe(1);
@@ -749,7 +747,7 @@ describe("the Maket reader in a minimal MCP Apps host", () => {
 			);
 			expect((await current())?.revision).toBe(4);
 
-			const locked = host.documents.resolve("Survey");
+			const locked = await host.documents.resolveOrLoad("Survey");
 			if (!locked) throw new Error("Survey missing.");
 			locked.meta = { ...locked.meta, locked: true };
 			await host.documents.change("Survey", () => undefined);

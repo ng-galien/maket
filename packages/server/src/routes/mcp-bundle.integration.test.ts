@@ -70,8 +70,6 @@ describe("bundle export/import through Streamable HTTP MCP", () => {
 		});
 		await source.store.saveDoc(document);
 		writeFileSync(join(source.config.ASSETS_DIR, "logo.png"), "bundle-logo");
-		await source.documents.loadAll();
-
 		const exportResult = await callMcp(source, "maket_doc", {
 			action: "export",
 			doc: "asset-poster",
@@ -174,8 +172,6 @@ async function createRuntime(prefix: string): Promise<TestRuntime> {
 	});
 	registerToolPacks(container, { packs: { documents: {} } }, [documentsPack]);
 	const documents = container.resolve<Documents>("documents");
-	await documents.loadAll();
-
 	const app = express();
 	app.use(express.json());
 	app.use(container.resolve("mcpRouter"));

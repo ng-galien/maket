@@ -97,7 +97,9 @@ async function seed(store: Store, marker: string): Promise<void> {
 /** Everything a Store holds, as the contract reads it. */
 async function snapshot(store: Store) {
 	return {
-		documents: await store.loadAll(),
+		documents: await Promise.all(
+			(await store.listDocumentNames()).map((name) => store.loadOne(name)),
+		),
 		timestamps: [...(await store.listTimestamps())],
 		chartes: await store.loadAllChartes(),
 		collections: await store.loadAllCollections(),
@@ -126,7 +128,6 @@ function exercises(marker: string): Exercise[] {
 		createDocument({ id, name, canvas, meta: { teamNotes: marker } });
 	return [
 		["isEmpty", async (s) => expect(await s.isEmpty()).toBe(false)],
-		["loadAll", async (s) => own(await s.loadAll())],
 		[
 			"loadOne",
 			async (s) =>
@@ -343,6 +344,7 @@ function exercises(marker: string): Exercise[] {
 			"setDocumentPin",
 			(s) => s.setDocumentPin("Shared", "2026-11-15T10:00:00.000Z"),
 		],
+		["setDocumentActivePage", (s) => s.setDocumentActivePage("Shared", 0)],
 		["renameDoc", (s) => s.renameDoc("Extra", "Extra renamed")],
 		["deleteDoc", (s) => s.deleteDoc("Extra renamed")],
 		[

@@ -38,7 +38,6 @@ async function engine(store: Store) {
 		}),
 	});
 	const documents = container.resolve<Documents>("documents");
-	await documents.loadAll();
 	return {
 		documents,
 		annotations: container.resolve<Annotations>("pending"),

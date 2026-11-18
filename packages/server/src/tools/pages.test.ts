@@ -68,7 +68,6 @@ describe("maket_page — action=add", () => {
 		if (!firstPage) throw new Error("Missing fixture page");
 		firstPage.html = html;
 		await store.saveDoc(doc);
-		await documents.loadAll();
 		const states = createDocumentStates({ store, bus, documents });
 		await states.initialize(
 			"refinement",
@@ -136,7 +135,7 @@ describe("maket_page — action=add", () => {
 		expect(saved.pages[0]?.html).toBe(html);
 		expect(saved.pages[0]?.jsonForms).toEqual(second);
 		const renderer = createStateRenderer({ documentStates: states });
-		const loaded = documents.resolve("refinement");
+		const loaded = await documents.resolveOrLoad("refinement");
 		if (!loaded) throw new Error("Missing loaded document");
 		const rendered = (await renderer.render(loaded)).pages[0]?.html ?? "";
 		expect(rendered).toContain("Portfolio");
@@ -169,13 +168,14 @@ describe("maket_page — action=add", () => {
 		expect((await store.loadOne("refinement"))?.pages[0]).toEqual(
 			saved.pages[0],
 		);
-		expect(documents.resolve("refinement")?.pages[0]).toEqual(saved.pages[0]);
+		expect((await documents.resolveOrLoad("refinement"))?.pages[0]).toEqual(
+			saved.pages[0],
+		);
 		await store.close();
 	});
 	it("appends a page and sets it active", async () => {
 		const { store, bus, documents } = fixture();
 		await store.saveDoc(makeDoc("d"));
-		await documents.loadAll();
 		const listener = vi.fn();
 		bus.on("document:loaded", listener);
 
@@ -194,7 +194,7 @@ describe("maket_page — action=add", () => {
 			NO_EXTRA,
 		);
 		expect(res.isError).toBeUndefined();
-		const d = documents.resolve("d");
+		const d = await documents.resolveOrLoad("d");
 		expect(d?.pages).toHaveLength(2);
 		expect(d?.pages[1]?.name).toBe("Second");
 		expect(d?.activePage).toBe(1);
@@ -205,7 +205,6 @@ describe("maket_page — action=add", () => {
 	it("refuses Mustache in a page link", async () => {
 		const { store, bus, documents } = fixture();
 		await store.saveDoc(makeDoc("d"));
-		await documents.loadAll();
 		const tool = createMaketPageTool({
 			bus,
 			documents,
@@ -224,7 +223,7 @@ describe("maket_page — action=add", () => {
 		expect((res.content[0] as any).text).toContain(
 			'`#page={{n}}` on data-id="back"',
 		);
-		expect(documents.resolve("d")?.pages).toHaveLength(1);
+		expect((await documents.resolveOrLoad("d"))?.pages).toHaveLength(1);
 		await store.close();
 	});
 
@@ -246,7 +245,6 @@ describe("maket_page — action=add", () => {
 	it("errors when required args are missing", async () => {
 		const { store, bus, documents } = fixture();
 		await store.saveDoc(makeDoc("d"));
-		await documents.loadAll();
 		const tool = createMaketPageTool({
 			bus,
 			documents,
@@ -260,7 +258,6 @@ describe("maket_page — action=add", () => {
 	it("normalizes relative image src paths to /assets/...", async () => {
 		const { store, bus, documents } = fixture();
 		await store.saveDoc(makeDoc("d"));
-		await documents.loadAll();
 		const tool = createMaketPageTool({
 			bus,
 			documents,
@@ -275,7 +272,7 @@ describe("maket_page — action=add", () => {
 			},
 			NO_EXTRA,
 		);
-		const added = documents.resolve("d")?.pages[1];
+		const added = (await documents.resolveOrLoad("d"))?.pages[1];
 		expect(added?.html).toMatch(/src="\/assets\/logo\.png"/);
 		await store.close();
 	});
@@ -283,7 +280,6 @@ describe("maket_page — action=add", () => {
 	it("stores and reads a JSON Forms page as an alternative to HTML", async () => {
 		const { store, bus, documents } = fixture();
 		await store.saveDoc(makeDoc("d"));
-		await documents.loadAll();
 		const tool = createMaketPageTool({
 			bus,
 			documents,
@@ -306,7 +302,7 @@ describe("maket_page — action=add", () => {
 		);
 
 		expect(added.isError).toBeUndefined();
-		expect(documents.resolve("d")?.pages[1]).toMatchObject({
+		expect((await documents.resolveOrLoad("d"))?.pages[1]).toMatchObject({
 			html: undefined,
 			jsonForms: {
 				uischema: { type: "Control", scope: "#/properties/title" },
@@ -331,7 +327,6 @@ describe("maket_page — action=add", () => {
 		if (!page) throw new Error("Fixture page missing.");
 		page.html = '<h1 data-id="title">Sign up</h1>';
 		await store.saveDoc(doc);
-		await documents.loadAll();
 		const tool = createMaketPageTool({
 			bus,
 			documents,
@@ -371,7 +366,6 @@ describe("maket_page — action=add", () => {
 			},
 			{ title: "Safe" },
 		);
-		await documents.loadAll();
 		const tool = createMaketPageTool({
 			bus,
 			documents,
@@ -389,7 +383,7 @@ describe("maket_page — action=add", () => {
 		);
 
 		expect(result.isError).toBe(true);
-		expect(documents.resolve("living")?.pages).toHaveLength(1);
+		expect((await documents.resolveOrLoad("living"))?.pages).toHaveLength(1);
 		expect((await store.loadOne("living"))?.pages).toHaveLength(1);
 		await store.close();
 	});
@@ -405,7 +399,6 @@ describe("maket_page — action=add", () => {
 			bindingId: "task",
 		};
 		await store.saveDoc(doc);
-		await documents.loadAll();
 		const tool = createMaketPageTool({
 			bus,
 			documents,
@@ -423,7 +416,9 @@ describe("maket_page — action=add", () => {
 		);
 
 		expect(result.isError).toBeUndefined();
-		expect(documents.resolve("instance")?.pages[1]?.provenance).toEqual({
+		expect(
+			(await documents.resolveOrLoad("instance"))?.pages[1]?.provenance,
+		).toEqual({
 			kind: "instance",
 			workspaceId: "workspace-1",
 		});
@@ -435,7 +430,6 @@ describe("maket_page — action=remove", () => {
 	it("refuses to remove the last page", async () => {
 		const { store, bus, documents } = fixture();
 		await store.saveDoc(makeDoc("d", 1));
-		await documents.loadAll();
 		const tool = createMaketPageTool({
 			bus,
 			documents,
@@ -454,8 +448,6 @@ describe("maket_page — action=remove", () => {
 		const d = makeDoc("d", 3);
 		d.activePage = 2;
 		await store.saveDoc(d);
-		await documents.loadAll();
-
 		const tool = createMaketPageTool({
 			bus,
 			documents,
@@ -466,7 +458,7 @@ describe("maket_page — action=remove", () => {
 			NO_EXTRA,
 		);
 		expect(res.isError).toBeUndefined();
-		const doc = documents.resolve("d");
+		const doc = await documents.resolveOrLoad("d");
 		expect(doc?.pages).toHaveLength(2);
 		expect(doc?.activePage).toBe(1);
 		await store.close();
@@ -475,7 +467,6 @@ describe("maket_page — action=remove", () => {
 	it("errors for an out-of-range page", async () => {
 		const { store, bus, documents } = fixture();
 		await store.saveDoc(makeDoc("d", 2));
-		await documents.loadAll();
 		const tool = createMaketPageTool({
 			bus,
 			documents,
@@ -508,7 +499,6 @@ describe("maket_page — Structured Workspace template protection", () => {
 			workspaceId: "workspace-1",
 		};
 		await store.saveDoc(doc);
-		await documents.loadAll();
 		const tool = createMaketPageTool({
 			bus,
 			documents,
@@ -520,14 +510,16 @@ describe("maket_page — Structured Workspace template protection", () => {
 			NO_EXTRA,
 		);
 		expect(removed.isError).toBe(true);
-		expect(documents.resolve("instance")?.pages).toHaveLength(2);
+		expect((await documents.resolveOrLoad("instance"))?.pages).toHaveLength(2);
 
 		const moved = await tool.handler(
 			{ action: "reorder", doc: "instance", from: 1, to: 2 },
 			NO_EXTRA,
 		);
 		expect(moved.isError).toBe(true);
-		expect(documents.resolve("instance")?.pages[0]?.name).toBe("P1");
+		expect((await documents.resolveOrLoad("instance"))?.pages[0]?.name).toBe(
+			"P1",
+		);
 		await store.close();
 	});
 
@@ -546,7 +538,6 @@ describe("maket_page — Structured Workspace template protection", () => {
 					: { kind: "instance", workspaceId: "workspace-1" };
 		}
 		await store.saveDoc(doc);
-		await documents.loadAll();
 		const tool = createMaketPageTool({
 			bus,
 			documents,
@@ -559,7 +550,9 @@ describe("maket_page — Structured Workspace template protection", () => {
 		);
 		expect(result.isError).toBe(true);
 		expect(
-			documents.resolve("instance")?.pages.map((page) => page.name),
+			(await documents.resolveOrLoad("instance"))?.pages.map(
+				(page) => page.name,
+			),
 		).toEqual(["P1", "P2", "P3"]);
 		await store.close();
 	});
@@ -569,7 +562,6 @@ describe("maket_page — action=rename", () => {
 	it("renames by 1-based index", async () => {
 		const { store, bus, documents } = fixture();
 		await store.saveDoc(makeDoc("d", 2));
-		await documents.loadAll();
 		const tool = createMaketPageTool({
 			bus,
 			documents,
@@ -580,7 +572,7 @@ describe("maket_page — action=rename", () => {
 			NO_EXTRA,
 		);
 		expect(res.isError).toBeUndefined();
-		expect(documents.resolve("d")?.pages[1]?.name).toBe("Cover");
+		expect((await documents.resolveOrLoad("d"))?.pages[1]?.name).toBe("Cover");
 		await store.close();
 	});
 
@@ -606,8 +598,6 @@ describe("maket_page — action=reorder", () => {
 		const d = makeDoc("d", 3);
 		d.activePage = 0;
 		await store.saveDoc(d);
-		await documents.loadAll();
-
 		const tool = createMaketPageTool({
 			bus,
 			documents,
@@ -618,7 +608,7 @@ describe("maket_page — action=reorder", () => {
 			NO_EXTRA,
 		);
 		expect(res.isError).toBeUndefined();
-		const doc = documents.resolve("d");
+		const doc = await documents.resolveOrLoad("d");
 		expect(doc?.pages[2]?.name).toBe("P1");
 		expect(doc?.activePage).toBe(2);
 		await store.close();
@@ -627,7 +617,6 @@ describe("maket_page — action=reorder", () => {
 	it("errors when from is out of range", async () => {
 		const { store, bus, documents } = fixture();
 		await store.saveDoc(makeDoc("d", 2));
-		await documents.loadAll();
 		const tool = createMaketPageTool({
 			bus,
 			documents,
@@ -648,8 +637,6 @@ describe("maket_page — action=list", () => {
 		const d = makeDoc("d", 3);
 		d.activePage = 1;
 		await store.saveDoc(d);
-		await documents.loadAll();
-
 		const tool = createMaketPageTool({
 			bus,
 			documents,

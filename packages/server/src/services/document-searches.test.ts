@@ -56,7 +56,7 @@ function makeDoc(
 
 /** Make every read of a whole document fail from now on. */
 function refuseDocumentReads(store: Store): void {
-	for (const method of ["loadAll", "loadOne", "loadById"] as const)
+	for (const method of ["loadOne", "loadById"] as const)
 		vi.spyOn(store, method).mockImplementation(async () => {
 			throw new Error(`${method} reads a whole document`);
 		});
@@ -74,7 +74,6 @@ async function populated() {
 	stores.push(store);
 	const bus = createBus();
 	const documents = createDocuments({ store });
-	await documents.loadAll();
 	await store.saveCollection({
 		name: "clients",
 		schema: { type: "object", properties: { name: { type: "string" } } },
@@ -102,7 +101,6 @@ describe("searches across documents read the Store", () => {
 			'Collection "clients" is used by bound. Unbind it before deleting.',
 		);
 		expect(await collections.delete("unused")).toBe(true);
-		expect(documents.resolve("bound")).toBeNull();
 	});
 
 	it("takes the cursor of a stored page bound to a collection into the snapshot, and drops a cursor whose page left the collection, without reading a whole document", async () => {
@@ -223,7 +221,6 @@ describe("searches across documents read the Store", () => {
 				html: `<div data-id="diagram" ${mermaidSpecAttribute(spec)}>${renderMermaidDiagram(spec, null)}</div>`,
 			}),
 		);
-		expect(documents.resolve("diagram")).toBeNull();
 		const refreshed = await createMermaidDiagrams({
 			documents,
 			store,
@@ -313,7 +310,6 @@ describe("searches across documents with every read of a whole document failing"
 		const documents = createDocuments({ store });
 		await documents.create(makeDoc("held"));
 		await store.saveDoc(makeDoc("stored only"));
-		expect(documents.resolve("stored only")).toBeNull();
 		const tool = docTool(store, documents);
 		refuseDocumentReads(store);
 		const deleted = await tool.handler(
@@ -335,7 +331,13 @@ describe("library order after a category move", () => {
 		source: string,
 		destination: string,
 	) {
-		const held = await store.loadAll({ withoutItemDocuments: true });
+		const held = [];
+		for (const name of await store.listDocumentNames({
+			withoutItemDocuments: true,
+		})) {
+			const doc = await store.loadOne(name);
+			if (doc) held.push(doc);
+		}
 		const affected = held.filter(
 			(doc) => doc.category === source || doc.category.startsWith(`${source}/`),
 		);
@@ -374,7 +376,6 @@ describe("library order after a category move", () => {
 			const after = createSQLiteStore(join(dir, "after.db"));
 			stores.push(after);
 			const documents = createDocuments({ store: after });
-			await documents.loadAll();
 			const result = await documents.moveCategory("Shelf", "Archive");
 			const library = (await documents.list()).map(
 				(entry) => `${entry.name}@${entry.category}`,

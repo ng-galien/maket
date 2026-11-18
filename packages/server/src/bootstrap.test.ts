@@ -10,7 +10,6 @@ import { type BootstrapInputs, createAppContainer } from "./bootstrap.js";
 import { assertActivityContract } from "./core/activity-contract.js";
 import { registerToolPacks } from "./core/tool-pack-registry.js";
 import { createConfig } from "./services/config.js";
-import type { Documents } from "./services/documents.js";
 import { isItemSourceError } from "./services/item-sources/item-source-error.js";
 import type { ItemSources } from "./services/item-sources/item-sources.js";
 import type { StructuredWorkspaces } from "./services/structured-workspaces.js";
@@ -64,7 +63,7 @@ describe("createAppContainer", () => {
 		const c = createTestContainer({ config: testConfig() });
 		expect(c.resolve("config")).toBeDefined();
 		expect(typeof c.resolve<{ emit: unknown }>("bus").emit).toBe("function");
-		expect(typeof c.resolve<{ loadAll: unknown }>("store").loadAll).toBe(
+		expect(typeof c.resolve<{ loadOne: unknown }>("store").loadOne).toBe(
 			"function",
 		);
 		expect(typeof c.resolve<{ list: unknown }>("documents").list).toBe(
@@ -90,11 +89,8 @@ describe("createAppContainer", () => {
 	it("documents service is wired to the store singleton", async () => {
 		const c = createTestContainer({ config: testConfig() });
 		const store = c.resolve<Store>("store");
-		const documents = c.resolve<Documents>("documents");
 
-		// Empty store + loadAll = empty registry
 		expect(await store.isEmpty()).toBe(true);
-		await documents.loadAll();
 		await c.dispose();
 	});
 
@@ -102,11 +98,11 @@ describe("createAppContainer", () => {
 		const c = createTestContainer({ config: testConfig() });
 		const store = c.resolve<Store>("store");
 		// Reading works pre-dispose
-		expect(await store.loadAll()).toEqual([]);
+		expect(await store.listDocumentNames()).toEqual([]);
 
 		await c.dispose();
 		// After dispose, calling into the closed DB throws
-		await expect(store.loadAll()).rejects.toThrow();
+		await expect(store.listDocumentNames()).rejects.toThrow();
 	});
 
 	it("resolves every registered key (boot smoke)", () => {

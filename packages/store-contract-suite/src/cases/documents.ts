@@ -105,31 +105,6 @@ export const documentCases: ContractCase[] = [
 		},
 	},
 	{
-		name: "loadAll returns every saved document, without item documents on demand",
-		covers: ["saveDocs", "loadAll"],
-		async run({ store }) {
-			await store.saveDocs([
-				makeDoc("a"),
-				makeDoc("b"),
-				makeDoc("item", {
-					meta: {
-						structuredWorkspace: {
-							role: "item",
-							workspaceId: "ws",
-							collectionId: "items",
-							itemId: "one",
-							bindingId: "item",
-						},
-					},
-				}),
-			]);
-			const all = await store.loadAll();
-			expect(all.map((doc) => doc.name).sort()).toEqual(["a", "b", "item"]);
-			const withoutItems = await store.loadAll({ withoutItemDocuments: true });
-			expect(withoutItems.map((doc) => doc.name).sort()).toEqual(["a", "b"]);
-		},
-	},
-	{
 		name: "rolls back every document of a failed bulk save",
 		covers: ["saveDocs"],
 		async run({ store }) {
@@ -186,6 +161,28 @@ export const documentCases: ContractCase[] = [
 			expect((await store.listTimestamps()).get("pinned")).toBe(before);
 			await store.setDocumentPin("pinned", null);
 			expect((await store.loadOne("pinned"))?.pinnedAt).toBeNull();
+		},
+	},
+	{
+		name: "sets the active page without moving the document in the list",
+		covers: ["setDocumentActivePage"],
+		async run({ store }) {
+			await store.saveDoc(
+				makeDoc("focused", {
+					pages: [
+						{ id: "one", name: "One", elements: [], html: "<p>1</p>" },
+						{ id: "two", name: "Two", elements: [], html: "<p>2</p>" },
+					],
+				}),
+			);
+			await store.saveDoc(makeDoc("later"));
+			const before = (await store.listTimestamps()).get("focused");
+			await store.setDocumentActivePage("focused", 1);
+			expect((await store.loadOne("focused"))?.activePage).toBe(1);
+			expect((await store.listTimestamps()).get("focused")).toBe(before);
+			expect(
+				(await store.listDocumentSummaries()).map((entry) => entry.name),
+			).toEqual(["focused", "later"]);
 		},
 	},
 	{
@@ -287,9 +284,8 @@ export const documentCases: ContractCase[] = [
 			const names = (await store.listDocumentSummaries()).map(
 				(entry) => entry.name,
 			);
-			expect(names).toEqual(
-				(await store.loadAll()).map((document) => document.name),
-			);
+			expect(names).toEqual(await store.listDocumentNames());
+			expect([...names].sort()).toEqual(["a-third", "b-second", "c-first"]);
 			expect(names.at(-1)).toBe("b-second");
 		},
 	},

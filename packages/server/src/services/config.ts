@@ -52,6 +52,9 @@ export interface Config {
 	/** User-level settings file. Anchored to the home directory, never to
 	 *  DATA_DIR, so panel preferences survive a workspace switch. */
 	SETTINGS_PATH: string;
+	/** How many documents the server keeps in memory, besides those a
+	 *  modification, an exclusive operation or a broadcast holds. */
+	DOCUMENT_CACHE_SIZE: number;
 }
 
 export interface ConfigInputs {
@@ -64,6 +67,7 @@ export interface ConfigInputs {
 }
 
 const DEFAULT_PORT = 24842;
+export const DEFAULT_DOCUMENT_CACHE_SIZE = 64;
 
 export function createConfig(inputs: ConfigInputs = {}): Config {
 	const env = inputs.env ?? process.env;
@@ -109,6 +113,9 @@ export function createConfig(inputs: ConfigInputs = {}): Config {
 
 	const SETTINGS_PATH =
 		env.MAKET_SETTINGS_FILE || join(homedir(), ".maket", SETTINGS_FILE);
+	const DOCUMENT_CACHE_SIZE = parseDocumentCacheSize(
+		env.MAKET_DOCUMENT_CACHE_SIZE,
+	);
 
 	return {
 		COMPILED,
@@ -129,7 +136,19 @@ export function createConfig(inputs: ConfigInputs = {}): Config {
 		APP_SUBTITLE,
 		VERSION,
 		SETTINGS_PATH,
+		DOCUMENT_CACHE_SIZE,
 	};
+}
+
+function parseDocumentCacheSize(raw: string | undefined): number {
+	if (raw === undefined || raw === "") return DEFAULT_DOCUMENT_CACHE_SIZE;
+	const size = Number(raw);
+	if (!/^\d+$/.test(raw.trim()) || !Number.isSafeInteger(size) || size < 1) {
+		throw new Error(
+			"MAKET_DOCUMENT_CACHE_SIZE must be a whole number of documents, at least 1",
+		);
+	}
+	return size;
 }
 
 /** manifest.json ships next to public/ in every distribution and is version-checked. */

@@ -45,6 +45,59 @@ async function fixture() {
 }
 
 describe("DocumentStates", () => {
+	it("leaves a document already backed by state unwritten when its state is mirrored again, in memory or not", async () => {
+		for (const size of [64, 1]) {
+			const store = createSQLiteStore(":memory:");
+			const bus = createBus();
+			const documents = createDocuments({
+				store,
+				config: { DOCUMENT_CACHE_SIZE: size },
+			});
+			await documents.create(
+				createDocument({
+					name: "audit",
+					canvas: {
+						format: "A4",
+						orientation: "portrait",
+						w: 210,
+						h: 297,
+						bg: "#fff",
+					},
+					pages: [{ elements: [], html: "<h1>{{ state.title }}</h1>" }],
+				}),
+			);
+			const states = createDocumentStates({ store, documents, bus });
+			await states.initialize("audit", schema, { title: "Audit", done: false });
+			expect((await store.loadOne("audit"))?.dataModel).toBe("state");
+			await documents.create(
+				createDocument({
+					name: "other",
+					canvas: {
+						format: "A4",
+						orientation: "portrait",
+						w: 210,
+						h: 297,
+						bg: "#fff",
+					},
+				}),
+			);
+			const saveDoc = vi.spyOn(store, "saveDoc");
+			const current = await store.loadCurrentDocumentState(
+				(await store.loadOne("audit"))?.id ?? "",
+			);
+			await states.mirror(
+				"audit",
+				(current?.revision ?? 0) + 1,
+				schema,
+				{ title: "Mirrored", done: true },
+				{ announce: false },
+			);
+			expect(saveDoc).not.toHaveBeenCalled();
+			expect((await store.loadOne("audit"))?.dataModel).toBe("state");
+			await store.close();
+		}
+	});
+
 	it("renders JSON Forms pages and exposes their generated controls to state patches", async () => {
 		const { store, documents, doc, states } = await fixture();
 		const page = doc.pages[0];

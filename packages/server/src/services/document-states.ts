@@ -21,7 +21,7 @@ import type {
 } from "@maket/store";
 import { assertStateMermaidSources } from "../lib/state-mermaid.js";
 import type { Bus } from "./bus.js";
-import type { Documents } from "./documents.js";
+import { type Documents, refuse } from "./documents.js";
 
 export interface DocumentStateView {
 	definition: StoredDocumentState;
@@ -405,8 +405,8 @@ async function markStateBacked(
 	documents: Documents,
 	doc: Document,
 ): Promise<void> {
-	if (doc.dataModel === "state" && documents.resolve(doc.name) === doc) return;
 	await documents.change(doc.name, (current) => {
+		if (current.dataModel === "state") return refuse("already state");
 		current.dataModel = "state";
 	});
 }

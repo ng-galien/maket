@@ -44,7 +44,6 @@ describe("thumbnail routes", () => {
 			pages: [{ name: "P1", elements: [], html: '<div data-id="a">A</div>' }],
 		});
 		await store.saveDoc(doc);
-		await documents.loadAll();
 		return doc;
 	}
 

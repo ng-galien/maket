@@ -58,7 +58,6 @@ async function maket() {
 	});
 	const resolve = <T>(name: string) => container.resolve<T>(name);
 	const documents = resolve<Documents>("documents");
-	await documents.loadAll();
 	return {
 		store,
 		documents,
@@ -160,8 +159,8 @@ describe("Structured Workspaces in a .maket bundle", () => {
 		);
 		expect(bundledAlphaOne?.dataModel).toBe("static");
 		expect(JSON.stringify(bundledAlphaOne?.pages)).toContain("Alpha a-1");
-		expect(source.documents.resolve("Alpha a-2")).toBeNull();
-		expect(source.documents.resolve("Alpha a-1")).toBe(opened);
+		expect(await source.documents.resolveOrLoad("Alpha a-2")).toBeNull();
+		expect(await source.documents.resolveOrLoad("Alpha a-1")).toBe(opened);
 
 		const target = await maket();
 		const restored = await target.bundleImport.restore(bundle);

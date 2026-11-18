@@ -48,6 +48,7 @@ import {
 	handleDeleteDocument,
 	handleDuplicateDocument,
 	handleLoadDocument,
+	handleLoadLinkedDocument,
 	handleLockDocument,
 	handleMoveCategory,
 	handlePinDocument,
@@ -127,16 +128,27 @@ export function createWsHandler(deps: WsHandlerDeps): WorkspaceCommandHandler {
 	return async (msg, ws) => await dispatchWorkspaceCommand(ctx, msg, ws);
 }
 
+/** The only commands a reader may send: opening a document by its name or
+ * by the identifier of a reading link. */
+const READER_COMMANDS: ReadonlySet<WorkspaceCommand["type"]> = new Set([
+	"load_document",
+	"load_linked_document",
+]);
+
 async function dispatchWorkspaceCommand(
 	ctx: WsHandlerContext,
 	msg: WorkspaceCommand,
 	ws: WebSocket,
 ): Promise<void> {
-	if (ctx.wsRegistry.isViewer(ws) && msg.type !== "load_document") return;
+	if (ctx.wsRegistry.isViewer(ws) && !READER_COMMANDS.has(msg.type)) return;
 	switch (msg.type) {
 		case "load_document":
 			// biome-ignore lint/complexity/noVoid: the load answers its errors as a toast and may wait for a remote item source
 			void handleLoadDocument(ctx, msg, ws);
+			break;
+		case "load_linked_document":
+			// biome-ignore lint/complexity/noVoid: the load answers its errors as a toast and may wait for a remote item source
+			void handleLoadLinkedDocument(ctx, msg, ws);
 			break;
 		case "annotation_create":
 			await handleAnnotationCreate(ctx, msg, ws);

@@ -192,13 +192,12 @@ describe("createThumbnailService", () => {
 	});
 
 	it("neutralises a charte CSS that tries to close the <style> tag", async () => {
-		const { service, snapshot, store, documents, cleanup } = fixture();
+		const { service, snapshot, store, cleanup } = fixture();
 		// Store a raw-data charte whose token value embeds a </style> break.
 		await store.saveCharte({
 			name: "sneaky",
 			tokens: { color: { primary: "#000</style><script>alert(1)</script>" } },
 		});
-		await documents.loadAll();
 		const doc = makeDoc({ meta: { charte: "sneaky" } });
 		await service.render(doc);
 		const html = snapshot.mock.calls[0]?.[0];
@@ -217,12 +216,11 @@ describe("createThumbnailService", () => {
 	});
 
 	it("injects the doc's charte CSS into the rendered HTML", async () => {
-		const { service, snapshot, store, documents, cleanup } = fixture();
+		const { service, snapshot, store, cleanup } = fixture();
 		await store.saveCharte({
 			name: "brand",
 			tokens: { color: { primary: "#ff00ff" } },
 		});
-		await documents.loadAll();
 		const doc = makeDoc({ meta: { charte: "brand" } });
 		await service.render(doc);
 		const html = snapshot.mock.calls[0]?.[0];

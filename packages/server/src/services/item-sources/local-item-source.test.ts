@@ -505,7 +505,7 @@ describe("createLocalItemSource", () => {
 			document: { id: "doc-6", name: "Tracker Foxtrot" },
 		});
 		expect(await current.store.listDocumentNames()).toEqual(documentsBefore);
-		expect(current.documents.resolve("Tracker Alpha")).toBeNull();
+		expect(await current.documents.resolveOrLoad("Tracker Alpha")).toBeNull();
 		expect(await current.store.loadOne("Tracker Alpha")).toBeNull();
 		expect(
 			await current.store.loadStructuredWorkspaceItem(

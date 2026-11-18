@@ -3,6 +3,7 @@
  */
 
 import {
+	type LinkedDocumentMissingSignal,
 	normalizeCategoryPath,
 	type WorkspaceCommand,
 	type WorkspaceStateSignal,
@@ -90,33 +91,9 @@ export async function handleLoadDocument(
 					}
 				: undefined;
 		ctx.wsRegistry.watch(ws, requested.name);
-		const state: WorkspaceStateSignal = {
-			type: "state",
-			doc: ctx.documents.lightView(
-				await ctx.documentRenderer.render(requested, { structuredWorkspace }),
-			),
-			documentState: await ctx.documentRenderer.stateView(requested),
-			docList: await ctx.documents.list({
-				includeWorkspaceDocuments: ctx.wsRegistry.isViewer(ws),
-			}),
-			collections: await ctx.collections.loadAll(),
-			...(structuredWorkspace
-				? {
-						structuredWindows: [
-							await ctx.itemWindows.current(
-								structuredWorkspace.workspaceId,
-								structuredWorkspace.collectionId,
-							),
-						],
-					}
-				: {}),
-			collectionCursors: await ctx.collectionCursors.snapshot(),
-			annotations: await ctx.pending.all(),
-			charteCss: await ctx.documents.charteCss(requested),
-			addToWorkspace: true,
-			focus: true,
-		};
-		ws.send(JSON.stringify(state));
+		await ctx.documents.hold(requested.name, async (held) => {
+			if (held) await sendOpenedState(ctx, ws, held, structuredWorkspace);
+		});
 	} catch (error) {
 		await ctx.bus.emit("toast", {
 			key: "toast_detail",
@@ -127,6 +104,75 @@ export async function handleLoadDocument(
 		});
 		return;
 	}
+}
+
+// The opening state assembles one wire snapshot from domain-owned services.
+// code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
+async function sendOpenedState(
+	ctx: WsHandlerContext,
+	ws: WebSocket,
+	document: Document,
+	structuredWorkspace:
+		| { workspaceId: string; collectionId: string }
+		| undefined,
+): Promise<void> {
+	const state: WorkspaceStateSignal = {
+		type: "state",
+		doc: ctx.documents.lightView(
+			await ctx.documentRenderer.render(document, { structuredWorkspace }),
+		),
+		documentState: await ctx.documentRenderer.stateView(document),
+		docList: await ctx.documents.list({
+			includeWorkspaceDocuments: ctx.wsRegistry.isViewer(ws),
+		}),
+		collections: await ctx.collections.loadAll(),
+		...(structuredWorkspace
+			? {
+					structuredWindows: [
+						await ctx.itemWindows.current(
+							structuredWorkspace.workspaceId,
+							structuredWorkspace.collectionId,
+						),
+					],
+				}
+			: {}),
+		collectionCursors: await ctx.collectionCursors.snapshot(),
+		annotations: await ctx.pending.all(),
+		charteCss: await ctx.documents.charteCss(document),
+		addToWorkspace: true,
+		focus: true,
+	};
+	ws.send(JSON.stringify(state));
+}
+
+/** Open the document a reading link names by its identifier, as
+ * `load_document` opens it by its name; answer `linked_document_missing` to
+ * the asking reader when no document bears the identifier. */
+export async function handleLoadLinkedDocument(
+	ctx: WsHandlerContext,
+	msg: Extract<WorkspaceCommand, { type: "load_linked_document" }>,
+	ws: WebSocket,
+): Promise<void> {
+	const document = await ctx.documents.resolveById(msg.documentId);
+	if (!document) {
+		const missing: LinkedDocumentMissingSignal = {
+			type: "linked_document_missing",
+			documentId: msg.documentId,
+		};
+		ws.send(JSON.stringify(missing));
+		return;
+	}
+	await handleLoadDocument(
+		ctx,
+		{
+			type: "load_document",
+			name: document.name,
+			...(msg.structuredWorkspace
+				? { structuredWorkspace: msg.structuredWorkspace }
+				: {}),
+		},
+		ws,
+	);
 }
 
 /** An item document opened from its Workspace: created on first open, its
@@ -184,7 +230,7 @@ export async function handleUpdateMeta(
 		return;
 	}
 	if (outcome.missing) return;
-	const doc = ctx.documents.resolve(msg.docName)?.name ?? msg.docName;
+	const doc = msg.docName;
 	await ctx.bus.emit(
 		"toast",
 		outcome.message === "owned"

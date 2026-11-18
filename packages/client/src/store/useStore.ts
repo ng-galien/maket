@@ -400,6 +400,9 @@ interface AppState
 	// UI
 	/** Viewer mode: hides edit affordances and disables workspace persistence */
 	readOnly: boolean;
+	/** The identifier of a reading link the server answered no document
+	 * bears. */
+	missingLinkedDocumentId: string | null;
 	selectedIds: string[];
 	editingElementId: string | null;
 	/** Transient annotation tool; never part of the document or saved workspace. */
@@ -813,6 +816,7 @@ export const useStore = create<AppState>((set, get) => ({
 	activeStructuredWorkspaceId: null,
 	activeStructuredCollectionId: null,
 	readOnly: false,
+	missingLinkedDocumentId: null,
 	selectedIds: [],
 	editingElementId: null,
 	messageAnchor: null,

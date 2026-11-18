@@ -23,11 +23,19 @@ interface IsolatedServer {
 	url: string;
 }
 
-export const test = base.extend<{ gatewayBasePath: string }>({
+export const test = base.extend<{
+	gatewayBasePath: string;
+	documentCacheSize: string;
+}>({
 	gatewayBasePath: ["", { option: true }],
-	baseURL: async ({ gatewayBasePath }, use) => {
+	documentCacheSize: ["", { option: true }],
+	baseURL: async ({ gatewayBasePath, documentCacheSize }, use) => {
 		const dataDir = await mkdtemp(path.join(tmpdir(), "maket-playwright-"));
-		const server = await startServer(dataDir, gatewayBasePath);
+		const server = await startServer(
+			dataDir,
+			gatewayBasePath,
+			documentCacheSize,
+		);
 		try {
 			await use(server.url);
 		} finally {
@@ -44,6 +52,7 @@ export { expect };
 async function startServer(
 	dataDir: string,
 	gatewayBasePath: string,
+	documentCacheSize: string,
 ): Promise<IsolatedServer> {
 	const child = spawn(process.execPath, [TSX_CLI, SERVER_ENTRY], {
 		cwd: ROOT,
@@ -55,6 +64,9 @@ async function startServer(
 			MAKET_DATA_DIR: dataDir,
 			MAKET_SETTINGS_FILE: path.join(dataDir, "settings.json"),
 			MAKET_BASE_PATH: gatewayBasePath,
+			...(documentCacheSize
+				? { MAKET_DOCUMENT_CACHE_SIZE: documentCacheSize }
+				: {}),
 		},
 		stdio: ["ignore", "pipe", "pipe"],
 	});

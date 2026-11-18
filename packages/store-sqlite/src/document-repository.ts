@@ -104,14 +104,6 @@ export function createDocumentRepository(
 				throw e;
 			}
 		},
-		loadAll(options) {
-			const rows = (
-				options?.withoutItemDocuments
-					? statements.docSelectAllButItems
-					: statements.docSelectAll
-			).all() as any[];
-			return rows.map((row) => rowToDoc(row, statements.pageSelectByDoc));
-		},
 		loadOne(name) {
 			const row = statements.docSelectOne.get({ name }) as any;
 			if (!row) return null;
@@ -138,6 +130,9 @@ export function createDocumentRepository(
 		},
 		setDocumentPin(name, pinnedAt) {
 			statements.docSetPin.run({ name, pinned_at: pinnedAt });
+		},
+		setDocumentActivePage(name, activePage) {
+			statements.docSetActivePage.run({ name, active_page: activePage });
 		},
 		deleteDoc(name) {
 			statements.docDelete.run({ name });
@@ -281,12 +276,11 @@ const SUMMARY_PAGES_SQL = `
 // SQLite repository setup owns the prepared-statement catalog for this persistence adapter.
 function prepareDocumentStatements(db: DatabaseSync): {
 	docUpsert: StatementSync;
-	docSelectAll: StatementSync;
-	docSelectAllButItems: StatementSync;
 	docSelectOne: StatementSync;
 	docDelete: StatementSync;
 	docRename: StatementSync;
 	docSetPin: StatementSync;
+	docSetActivePage: StatementSync;
 	pageUpsert: StatementSync;
 	pageDeleteByDoc: StatementSync;
 	pageRenameDoc: StatementSync;
@@ -294,12 +288,6 @@ function prepareDocumentStatements(db: DatabaseSync): {
 } {
 	return {
 		docUpsert: db.prepare(DOC_UPSERT_SQL),
-		docSelectAll: db.prepare(
-			"SELECT * FROM documents ORDER BY updated_at ASC, name ASC",
-		),
-		docSelectAllButItems: db.prepare(
-			"SELECT * FROM documents WHERE json_extract(meta, '$.structuredWorkspace.role') IS NOT 'item' ORDER BY updated_at ASC, name ASC",
-		),
 		docSelectOne: db.prepare("SELECT * FROM documents WHERE name = $name"),
 		docDelete: db.prepare("DELETE FROM documents WHERE name = $name"),
 		docRename: db.prepare(
@@ -307,6 +295,9 @@ function prepareDocumentStatements(db: DatabaseSync): {
 		),
 		docSetPin: db.prepare(
 			"UPDATE documents SET pinned_at = $pinned_at WHERE name = $name",
+		),
+		docSetActivePage: db.prepare(
+			"UPDATE documents SET active_page = $active_page WHERE name = $name",
 		),
 		pageUpsert: db.prepare(PAGE_UPSERT_SQL),
 		pageDeleteByDoc: db.prepare("DELETE FROM pages WHERE doc_name = $doc_name"),

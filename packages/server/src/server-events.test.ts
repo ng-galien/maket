@@ -1,6 +1,18 @@
+import { createDocument, type Document } from "@maket/store";
+import { createSQLiteStore } from "@maket/store-sqlite";
 import { describe, expect, it, vi } from "vitest";
 import { registerServerEvents } from "./server-events.js";
 import { createBus } from "./services/bus.js";
+import { createDocuments } from "./services/documents.js";
+
+/** The lookups of the documents service, answered by `find`. */
+function lookups(find: (name: string) => unknown) {
+	return {
+		resolveOrLoad: async (name: string) => find(name),
+		hold: async (name: string, use: (document: unknown) => Promise<unknown>) =>
+			await use(find(name)),
+	};
+}
 
 describe("server Mermaid refresh propagation", () => {
 	it("refreshes durable diagrams before broadcasting a charte update", async () => {
@@ -16,7 +28,7 @@ describe("server Mermaid refresh propagation", () => {
 			bus,
 			collections: { loadAll: () => [] } as never,
 			collectionCursors: { snapshot: () => [] } as never,
-			documents: { resolve: () => null } as never,
+			documents: lookups(() => null) as never,
 			documentRenderer: {} as never,
 			itemWindows: {} as never,
 			mermaidDiagrams: {
@@ -68,9 +80,7 @@ describe("server Mermaid refresh propagation", () => {
 			collections: { loadAll: () => [] } as never,
 			collectionCursors: { snapshot: () => [] } as never,
 			documents: {
-				resolve: (name: string) => (name === "flow" ? slotDoc : otherDoc),
-				resolveOrLoad: async (name: string) =>
-					name === "flow" ? slotDoc : otherDoc,
+				...lookups((name) => (name === "flow" ? slotDoc : otherDoc)),
 				lightView: (doc: unknown) => doc,
 				list: () => [],
 				charteCss: () => "",
@@ -122,7 +132,7 @@ describe("server Mermaid refresh propagation", () => {
 			collections: { loadAll: () => [] } as never,
 			collectionCursors: { snapshot: () => [] } as never,
 			documents: {
-				resolve: () => ({ name: "doc", pages: [], meta: {} }),
+				...lookups(() => ({ name: "doc", pages: [], meta: {} })),
 				lightView: (doc: unknown) => doc,
 				list: () => [],
 				charteCss: () => "",
@@ -160,7 +170,7 @@ describe("server document-state retention notice", () => {
 			bus,
 			collections: { loadAll: () => [] } as never,
 			collectionCursors: { snapshot: () => [] } as never,
-			documents: { resolve: () => null } as never,
+			documents: lookups(() => null) as never,
 			documentRenderer: {} as never,
 			itemWindows: {} as never,
 			mermaidDiagrams: {
@@ -201,7 +211,7 @@ describe("server Structured Workspace propagation", () => {
 			bus,
 			collections: { loadAll: () => [] } as never,
 			collectionCursors: { snapshot: () => [] } as never,
-			documents: { resolve: () => null } as never,
+			documents: lookups(() => null) as never,
 			documentRenderer: {} as never,
 			itemWindows: {} as never,
 			mermaidDiagrams: {
@@ -256,7 +266,7 @@ describe("server Structured Workspace propagation", () => {
 			collections: { loadAll: () => [] } as never,
 			collectionCursors: { snapshot: () => [] } as never,
 			documents: {
-				resolve: (name: string) => (name === index.name ? index : null),
+				...lookups((name) => (name === index.name ? index : null)),
 				list: () => [],
 			} as never,
 			documentRenderer: {
@@ -320,7 +330,7 @@ describe("server document pin propagation", () => {
 			bus,
 			collections: { loadAll: () => [] } as never,
 			collectionCursors: { snapshot: () => [] } as never,
-			documents: { resolve: () => null } as never,
+			documents: lookups(() => null) as never,
 			documentRenderer: {} as never,
 			itemWindows: {} as never,
 			mermaidDiagrams: {
@@ -352,5 +362,151 @@ describe("server document pin propagation", () => {
 			],
 			[{ type: "doc_pinned", name: "synthesis", pinnedAt: null }],
 		]);
+	});
+});
+
+describe("server broadcasts of documents absent from memory", () => {
+	function page(id: string, html: string) {
+		return { id, name: id, elements: [], html };
+	}
+
+	async function setup(size = 1) {
+		const store = createSQLiteStore(":memory:");
+		const documents = createDocuments({
+			store,
+			config: { DOCUMENT_CACHE_SIZE: size },
+		});
+		const bus = createBus();
+		const broadcast = vi.fn();
+		registerServerEvents({
+			bus,
+			collections: { loadAll: () => [] } as never,
+			collectionCursors: { snapshot: () => [] } as never,
+			documents,
+			documentRenderer: {
+				render: async (doc: Document) => doc,
+				stateView: async (doc: Document) =>
+					doc.dataModel === "state" ? { schema: {}, data: {} } : null,
+				statePages: async (doc: Document) => ({
+					restructured: false,
+					pages: doc.pages.map((entry) => ({
+						id: entry.id,
+						html: entry.html,
+					})),
+					pageCount: doc.pages.length,
+				}),
+			} as never,
+			itemWindows: {} as never,
+			mermaidDiagrams: {
+				refreshCharte: vi.fn(async () => ({ docNames: [], errors: [] })),
+				refreshDocument: vi.fn(async () => ({ docNames: [], errors: [] })),
+			},
+			structuredWorkspaces: { listViews: async () => ["views"] } as never,
+			wsRegistry: { broadcast } as never,
+			pending: { all: () => [] } as never,
+			store,
+			config: { DOCUMENT_CACHE_SIZE: size },
+		});
+		const sent = (type: string) =>
+			broadcast.mock.calls
+				.map(([message]) => message)
+				.filter((message) => message.type === type);
+		return { store, documents, bus, broadcast, sent };
+	}
+
+	function stored(name: string, init: Partial<Document> = {}) {
+		return createDocument({
+			name,
+			canvas: {
+				format: "A4",
+				orientation: "portrait",
+				w: 210,
+				h: 297,
+				bg: "#fff",
+			},
+			pages: [page(`${name}-1`, `<p>${name}</p>`)],
+			...init,
+		});
+	}
+
+	it("broadcasts a saved, a renamed and a state document read from the Store", async () => {
+		const { store, bus, sent } = await setup();
+		await store.saveDoc(stored("saved"));
+		await store.saveDoc(stored("renamed"));
+		await store.renameDoc("renamed", "renamed later");
+		await store.saveDoc(stored("stateful", { dataModel: "state" }));
+		await bus.emit("document:saved", { docName: "saved" });
+		await bus.emit("document:renamed", {
+			oldName: "renamed",
+			docName: "renamed later",
+		});
+		await bus.emit("document-state:changed", {
+			docName: "stateful",
+			revision: 1,
+			paths: [""],
+		});
+		expect(sent("state").map((message) => message.doc.name)).toEqual(["saved"]);
+		expect(sent("state")[0].doc.pages[0].html).toBe("<p>saved</p>");
+		expect(sent("doc_renamed")).toEqual([
+			expect.objectContaining({
+				oldName: "renamed",
+				doc: expect.objectContaining({ name: "renamed later" }),
+			}),
+		]);
+		expect(sent("state_pages")).toEqual([
+			expect.objectContaining({
+				docName: "stateful",
+				pages: [{ id: "stateful-1", html: "<p>stateful</p>" }],
+			}),
+		]);
+		await store.close();
+	});
+
+	it("tells the Workspaces of a pinned item document absent from memory", async () => {
+		const { store, documents, bus, sent } = await setup();
+		await store.saveDoc(
+			stored("Item", {
+				meta: {
+					structuredWorkspace: {
+						role: "item",
+						workspaceId: "w",
+						collectionId: "items",
+						itemId: "one",
+						bindingId: "item",
+					},
+				},
+			}),
+		);
+		const pinned = await documents.pin("Item");
+		await store.saveDoc(stored("other"));
+		await documents.resolveOrLoad("other");
+		await bus.emit("document:pinned", {
+			docName: "Item",
+			pinnedAt: pinned?.pinnedAt ?? null,
+		});
+		expect(sent("doc_pinned")).toHaveLength(1);
+		expect(sent("structured_workspaces_changed")).toEqual([
+			{ type: "structured_workspaces_changed", workspaces: ["views"] },
+		]);
+		await store.close();
+	});
+
+	it("keeps the last pages sent for a bounded number of documents, and sends whole the pages of a forgotten one", async () => {
+		const { store, bus, sent } = await setup(2);
+		for (const name of ["first", "second", "third"]) {
+			await store.saveDoc(stored(name, { dataModel: "state" }));
+			await bus.emit("document:saved", { docName: name });
+		}
+		for (const docName of ["first", "third"])
+			await bus.emit("document-state:changed", {
+				docName,
+				revision: 1,
+				paths: [""],
+			});
+		const [first, third] = sent("state_pages");
+		expect(first).toMatchObject({ docName: "first" });
+		expect(first.pages).toEqual([{ id: "first-1", html: "<p>first</p>" }]);
+		expect(third).toMatchObject({ docName: "third", pages: [] });
+		await store.close();
 	});
 });

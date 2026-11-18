@@ -4,6 +4,7 @@ import type { Annotations } from "./services/annotations.js";
 import type { Bus } from "./services/bus.js";
 import type { CollectionCursors } from "./services/collection-cursor.js";
 import type { Collections } from "./services/collections.js";
+import { type Config, DEFAULT_DOCUMENT_CACHE_SIZE } from "./services/config.js";
 import type { DocumentRenderer } from "./services/document-renderer.js";
 import type { Documents } from "./services/documents.js";
 import type { ItemWindows } from "./services/item-windows.js";
@@ -26,17 +27,34 @@ export interface ServerEventDeps {
 		Store,
 		"listDocumentsByCharte" | "listStructuredWorkspaceDocuments"
 	>;
+	/** The bound of the last pages sent, the bound of the document cache. */
+	config?: Pick<Config, "DOCUMENT_CACHE_SIZE">;
 }
 
 type BroadcastDeps = Omit<
 	ServerEventDeps,
-	"bus" | "mermaidDiagrams" | "itemWindows" | "store"
+	"bus" | "mermaidDiagrams" | "itemWindows" | "store" | "config"
 > & {
 	/** Page HTML last sent per document and page id. */
 	sentPages: SentPages;
 };
 
-type SentPages = Map<string, Map<string, string | undefined>>;
+/** The page HTML last sent, by page id, for a bounded number of documents:
+ * the least recently sent document is forgotten first, and its next update
+ * is sent whole. */
+interface SentPages {
+	remember(docName: string, pages: { id: string; html?: string }[]): void;
+	/**
+	 * The projections a client lacks. A full page list (`pageCount` set) whose
+	 * page ids match the last one sent keeps only the pages whose HTML
+	 * changed; any other update is sent whole.
+	 */
+	unsent(
+		docName: string,
+		update: { pages: StatePageProjection[]; pageCount?: number },
+	): StatePageProjection[];
+	forget(docName: string): void;
+}
 
 // State broadcasts deliberately assemble one wire snapshot from domain-owned services.
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
@@ -54,21 +72,22 @@ async function broadcastDoc(
 		wsRegistry,
 		pending,
 	} = deps;
-	const doc = documents.resolve(docName);
-	if (!doc) return;
-	const rendered = await documentRenderer.render(doc);
-	rememberSentPages(deps.sentPages, docName, rendered.pages);
-	wsRegistry.broadcast({
-		type: "state",
-		doc: documents.lightView(rendered, doc.activePage),
-		documentState: await documentRenderer.stateView(doc),
-		docList: await documents.list(),
-		collections: await collections.loadAll(),
-		collectionCursors: await collectionCursors.snapshot(),
-		annotations: await pending.all(),
-		charteCss: await documents.charteCss(doc),
-		addToWorkspace,
-		focus,
+	await documents.hold(docName, async (doc) => {
+		if (!doc) return;
+		const rendered = await documentRenderer.render(doc);
+		deps.sentPages.remember(docName, rendered.pages);
+		wsRegistry.broadcast({
+			type: "state",
+			doc: documents.lightView(rendered, doc.activePage),
+			documentState: await documentRenderer.stateView(doc),
+			docList: await documents.list(),
+			collections: await collections.loadAll(),
+			collectionCursors: await collectionCursors.snapshot(),
+			annotations: await pending.all(),
+			charteCss: await documents.charteCss(doc),
+			addToWorkspace,
+			focus,
+		});
 	});
 }
 
@@ -88,22 +107,23 @@ async function broadcastRenamedDoc(
 		wsRegistry,
 		pending,
 	} = deps;
-	const doc = documents.resolve(docName);
-	if (!doc) return;
-	wsRegistry.broadcast({
-		type: "doc_renamed",
-		oldName,
-		doc: documents.lightView(
-			await documentRenderer.render(doc),
-			doc.activePage,
-		),
-		documentState: await documentRenderer.stateView(doc),
-		docList: await documents.list(),
-		collections: await collections.loadAll(),
-		structuredWorkspaces: await structuredWorkspaces.listViews(),
-		collectionCursors: await collectionCursors.snapshot(),
-		annotations: await pending.all(),
-		charteCss: await documents.charteCss(doc),
+	await documents.hold(docName, async (doc) => {
+		if (!doc) return;
+		wsRegistry.broadcast({
+			type: "doc_renamed",
+			oldName,
+			doc: documents.lightView(
+				await documentRenderer.render(doc),
+				doc.activePage,
+			),
+			documentState: await documentRenderer.stateView(doc),
+			docList: await documents.list(),
+			collections: await collections.loadAll(),
+			structuredWorkspaces: await structuredWorkspaces.listViews(),
+			collectionCursors: await collectionCursors.snapshot(),
+			annotations: await pending.all(),
+			charteCss: await documents.charteCss(doc),
+		});
 	});
 }
 
@@ -115,26 +135,26 @@ async function broadcastStatePages(
 	paths: string[],
 ): Promise<void> {
 	const { documents, documentRenderer, wsRegistry } = deps;
-	const doc = documents.resolve(docName);
-	if (doc?.dataModel !== "state") return;
-	const documentState = await documentRenderer.stateView(doc);
-	if (!documentState) return;
-	const { restructured, ...update } = await documentRenderer.statePages(
-		doc,
-		paths,
-	);
-	if (restructured) {
-		await broadcastDoc(deps, docName);
-		return;
-	}
-	wsRegistry.broadcast({
-		type: "state_pages",
-		docName,
-		documentState,
-		...update,
-		pages: unsentPages(deps.sentPages, docName, update),
-		docList: await documents.list(),
+	const restructured = await documents.hold(docName, async (doc) => {
+		if (doc?.dataModel !== "state") return false;
+		const documentState = await documentRenderer.stateView(doc);
+		if (!documentState) return false;
+		const { restructured, ...update } = await documentRenderer.statePages(
+			doc,
+			paths,
+		);
+		if (restructured) return true;
+		wsRegistry.broadcast({
+			type: "state_pages",
+			docName,
+			documentState,
+			...update,
+			pages: deps.sentPages.unsent(docName, update),
+			docList: await documents.list(),
+		});
+		return false;
 	});
+	if (restructured) await broadcastDoc(deps, docName);
 }
 
 // This listener adapter is the intentional fan-out boundary between the bus and WebSocket clients.
@@ -152,9 +172,12 @@ export function registerServerEvents(deps: ServerEventDeps): void {
 		wsRegistry,
 		pending,
 		store,
+		config,
 	} = deps;
 	const broadcasters: BroadcastDeps = {
-		sentPages: new Map(),
+		sentPages: createSentPages(
+			config?.DOCUMENT_CACHE_SIZE ?? DEFAULT_DOCUMENT_CACHE_SIZE,
+		),
 		collections,
 		collectionCursors,
 		documents,
@@ -190,7 +213,8 @@ export function registerServerEvents(deps: ServerEventDeps): void {
 	});
 	bus.on("document:pinned", async ({ docName, pinnedAt }) => {
 		wsRegistry.broadcast({ type: "doc_pinned", name: docName, pinnedAt });
-		if (documents.resolve(docName)?.meta.structuredWorkspace?.role === "item")
+		const pinned = await documents.resolveOrLoad(docName);
+		if (pinned?.meta.structuredWorkspace?.role === "item")
 			wsRegistry.broadcast({
 				type: "structured_workspaces_changed",
 				workspaces: await structuredWorkspaces.listViews(),
@@ -297,7 +321,7 @@ export function registerServerEvents(deps: ServerEventDeps): void {
 		});
 	});
 	bus.on("document:deleted", async ({ docName }) => {
-		broadcasters.sentPages.delete(docName);
+		broadcasters.sentPages.forget(docName);
 		wsRegistry.broadcast({ type: "doc_removed", name: docName });
 		wsRegistry.broadcast({
 			type: "annotations_changed",
@@ -330,37 +354,42 @@ function hasStateRenderSlot(doc: Document): boolean {
 	);
 }
 
-function rememberSentPages(
-	sentPages: SentPages,
-	docName: string,
-	pages: { id: string; html?: string }[],
-): void {
-	sentPages.set(docName, new Map(pages.map((page) => [page.id, page.html])));
-}
-
-/**
- * The projections a client lacks. A full page list (`pageCount` set) whose
- * page ids match the last one sent keeps only the pages whose HTML changed;
- * any other update is sent whole.
- */
-function unsentPages(
-	sentPages: SentPages,
-	docName: string,
-	update: { pages: StatePageProjection[]; pageCount?: number },
-): StatePageProjection[] {
-	if (update.pageCount === undefined) return update.pages;
-	const sent = sentPages.get(docName);
-	sentPages.set(
-		docName,
-		new Map(update.pages.map((page) => [page.id ?? "", page.html])),
-	);
-	const sentIds = sent ? [...sent.keys()] : [];
-	if (
-		!sent ||
-		sentIds.length !== update.pages.length ||
-		update.pages.some((page, index) => page.id !== sentIds[index])
-	) {
-		return update.pages;
-	}
-	return update.pages.filter((page) => sent.get(page.id ?? "") !== page.html);
+export function createSentPages(bound: number): SentPages {
+	const sent = new Map<string, Map<string, string | undefined>>();
+	const keep = (docName: string, pages: Map<string, string | undefined>) => {
+		sent.delete(docName);
+		sent.set(docName, pages);
+		while (sent.size > bound) {
+			const oldest = sent.keys().next().value;
+			if (oldest === undefined) break;
+			sent.delete(oldest);
+		}
+	};
+	return {
+		remember(docName, pages) {
+			keep(docName, new Map(pages.map((page) => [page.id, page.html])));
+		},
+		unsent(docName, update) {
+			if (update.pageCount === undefined) return update.pages;
+			const previous = sent.get(docName);
+			keep(
+				docName,
+				new Map(update.pages.map((page) => [page.id ?? "", page.html])),
+			);
+			const sentIds = previous ? [...previous.keys()] : [];
+			if (
+				!previous ||
+				sentIds.length !== update.pages.length ||
+				update.pages.some((page, index) => page.id !== sentIds[index])
+			) {
+				return update.pages;
+			}
+			return update.pages.filter(
+				(page) => previous.get(page.id ?? "") !== page.html,
+			);
+		},
+		forget(docName) {
+			sent.delete(docName);
+		},
+	};
 }

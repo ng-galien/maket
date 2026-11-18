@@ -158,8 +158,6 @@ describe("maket_preview — action=snapshot", () => {
 				],
 			}),
 		);
-		await documents.loadAll();
-
 		const tool = createMaketPreviewTool({
 			documents,
 			config,
@@ -190,7 +188,7 @@ describe("maket_preview — action=snapshot", () => {
 		expect(answer).toMatch(/^Snapshot of "d" page 1 saved: .*d\.png/);
 		expect(answer).toContain("Inline image 794×1123 px.");
 		expect(answer).toContain(
-			`Read it in Maket: /documents/${documents.resolve("d")?.id}/read (a relative path: it opens in the Maket app, or in a browser on the Maket server origin).`,
+			`Read it in Maket: /documents/${(await documents.resolveOrLoad("d"))?.id}/read (a relative path: it opens in the Maket app, or in a browser on the Maket server origin).`,
 		);
 		expect(res.content[1]).toEqual({
 			type: "image",
@@ -225,7 +223,6 @@ describe("maket_preview — action=snapshot", () => {
 				],
 			}),
 		);
-		await documents.loadAll();
 		const tool = createMaketPreviewTool({
 			documents,
 			config,
@@ -345,7 +342,6 @@ describe("maket_preview — action=snapshot", () => {
 				],
 			}),
 		);
-		await documents.loadAll();
 		previewMocks.page.screenshot.mockImplementation(
 			async (options?: unknown) => {
 				if ((options as { clip?: unknown } | undefined)?.clip)
@@ -405,7 +401,6 @@ describe("maket_preview — action=snapshot", () => {
 				],
 			}),
 		);
-		await documents.loadAll();
 		const tool = createMaketPreviewTool({
 			documents,
 			config,
@@ -425,7 +420,7 @@ describe("maket_preview — action=snapshot", () => {
 			"text",
 			"image",
 		]);
-		const id = documents.resolve("small")?.id;
+		const id = (await documents.resolveOrLoad("small"))?.id;
 		expect((snapshot.structuredContent as any).maketReader).toMatchObject({
 			mode: "document",
 			document: {
@@ -474,7 +469,6 @@ describe("maket_preview — action=snapshot", () => {
 				})),
 			}),
 		);
-		await documents.loadAll();
 		const tool = createMaketPreviewTool({
 			documents,
 			config,
@@ -581,8 +575,6 @@ describe("maket_preview — action=snapshot", () => {
 				],
 			}),
 		);
-		await documents.loadAll();
-
 		const documentRenderer = {
 			render: async (
 				doc: import("@maket/store").Document,
@@ -682,7 +674,6 @@ describe("maket_preview — action=snapshot", () => {
 				pages: [{ name: "P1", elements: [], html: "<p>.</p>" }],
 			}),
 		);
-		await documents.loadAll();
 		const tool = createMaketPreviewTool({
 			documents,
 			config,
@@ -723,7 +714,6 @@ describe("maket_preview — action=snapshot", () => {
 				pages: [{ name: "P1", elements: [] }],
 			}),
 		);
-		await documents.loadAll();
 		const tool = createMaketPreviewTool({
 			documents,
 			config,

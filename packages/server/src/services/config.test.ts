@@ -45,6 +45,18 @@ describe("createConfig", () => {
 			);
 		}
 	});
+	it("keeps 64 documents in memory by default, reads MAKET_DOCUMENT_CACHE_SIZE and refuses an invalid bound", () => {
+		expect(createConfig({ env: {} }).DOCUMENT_CACHE_SIZE).toBe(64);
+		expect(
+			createConfig({ env: { MAKET_DOCUMENT_CACHE_SIZE: "8" } })
+				.DOCUMENT_CACHE_SIZE,
+		).toBe(8);
+		for (const value of ["0", "-3", "2.5", "many"]) {
+			expect(() =>
+				createConfig({ env: { MAKET_DOCUMENT_CACHE_SIZE: value } }),
+			).toThrow("MAKET_DOCUMENT_CACHE_SIZE");
+		}
+	});
 	it("uses MAKET_DATA_DIR when set", () => {
 		const cfg = createConfig({
 			env: { MAKET_DATA_DIR: "/custom/dir" },

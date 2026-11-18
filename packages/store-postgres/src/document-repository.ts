@@ -115,14 +115,6 @@ export function createDocumentRepository(
 		async saveDocs(db, docs) {
 			for (const d of docs) await saveOne(db, d);
 		},
-		async loadAll(db, options) {
-			const rows = await db.rows<DocumentRow>(
-				options?.withoutItemDocuments ? sql.allButItems : sql.all,
-			);
-			const documents: Document[] = [];
-			for (const row of rows) documents.push(await withPages(db, row));
-			return documents;
-		},
 		async loadOne(db, name) {
 			const row = await db.row<DocumentRow>(sql.byName, [name]);
 			return row ? await withPages(db, row) : null;
@@ -138,6 +130,9 @@ export function createDocumentRepository(
 		},
 		async setDocumentPin(db, name, pinnedAt) {
 			await db.run(sql.pin, [name, pinnedAt]);
+		},
+		async setDocumentActivePage(db, name, activePage) {
+			await db.run(sql.activePage, [name, activePage]);
 		},
 		async deleteDoc(db, name) {
 			await db.run(sql.delete, [name]);
@@ -200,7 +195,6 @@ const NOT_ITEM =
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
 // The statement catalog of the PostgreSQL document repository.
 function documentStatements(scope: TenantScope) {
-	const order = "ORDER BY updated_at ASC, name ASC";
 	return {
 		upsert: `
       INSERT INTO maket.documents AS documents
@@ -222,10 +216,6 @@ function documentStatements(scope: TenantScope) {
       INSERT INTO maket.pages
         (tenant_id, doc_name, idx, id, name, html, json_forms, elements, canvas, collection, provenance)
       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-		all: `SELECT ${DOCUMENT_COLUMNS} FROM maket.documents WHERE ${scope.is()} ${order}`,
-		allButItems: `SELECT ${DOCUMENT_COLUMNS} FROM maket.documents
-      WHERE ${scope.is()} AND (meta #>> '{structuredWorkspace,role}') IS DISTINCT FROM 'item'
-      ${order}`,
 		byName: `SELECT ${DOCUMENT_COLUMNS} FROM maket.documents WHERE ${scope.is()} AND name = $2`,
 		byId: `SELECT ${DOCUMENT_COLUMNS} FROM maket.documents WHERE ${scope.is()} AND id = $2`,
 		pages: `SELECT id, name, html, json_forms, elements, canvas, collection, provenance
@@ -235,6 +225,7 @@ function documentStatements(scope: TenantScope) {
       WHERE ${scope.is("documents")} AND name = $2`,
 		renamePages: `UPDATE maket.pages SET doc_name = $3 WHERE ${scope.is()} AND doc_name = $2`,
 		pin: `UPDATE maket.documents SET pinned_at = $3 WHERE ${scope.is()} AND name = $2`,
+		activePage: `UPDATE maket.documents SET active_page = $3 WHERE ${scope.is()} AND name = $2`,
 		delete: `DELETE FROM maket.documents WHERE ${scope.is()} AND name = $2`,
 		count: `SELECT count(*) AS count FROM maket.documents WHERE ${scope.is()}`,
 		timestamps: `SELECT name, ${milliseconds("updated_at")} AS updated_at

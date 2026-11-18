@@ -202,9 +202,7 @@ export const crossingCases: ContractCase[] = [
 				id: owned.id,
 				category: "Structured Workspaces/Renamed",
 			});
-			expect((await store.loadAll()).map((doc) => doc.name)).toEqual([
-				"New row",
-			]);
+			expect(await store.listDocumentNames()).toEqual(["New row"]);
 		},
 	},
 ];

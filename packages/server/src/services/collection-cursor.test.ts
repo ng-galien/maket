@@ -47,7 +47,6 @@ async function makeDeps() {
 		],
 	});
 	await store.saveDoc(doc);
-	await documents.loadAll();
 	return { store, bus, documents, collections, cursors };
 }
 
@@ -70,7 +69,6 @@ describe("CollectionCursors service", () => {
 
 		const bus = createBus();
 		const documents = createDocuments({ store });
-		await documents.loadAll();
 		const restored = createCollectionCursors({ bus, documents, store });
 
 		expect(await restored.resolve("poster", 0)).toEqual({
@@ -128,7 +126,7 @@ describe("CollectionCursors service", () => {
 	});
 
 	it("keeps cursors independent per page and per document", async () => {
-		const { store, documents, cursors } = await makeDeps();
+		const { store, cursors } = await makeDeps();
 		const doc = createDocument({
 			name: "flyer",
 			canvas: {
@@ -148,8 +146,6 @@ describe("CollectionCursors service", () => {
 			],
 		});
 		await store.saveDoc(doc);
-		await documents.loadAll();
-
 		await cursors.set("poster", 0, { mode: "rendered", memberId: "member_2" });
 		expect((await cursors.resolve("flyer", 0))?.mode).toBe("rendered");
 		expect((await cursors.resolve("flyer", 0))?.memberId).toBe("member_1");
@@ -159,7 +155,7 @@ describe("CollectionCursors service", () => {
 
 	it("keeps each cursor attached to its page across reorder and removal", async () => {
 		const { store, bus, documents, cursors } = await makeDeps();
-		const doc = documents.resolve("poster");
+		const doc = await documents.resolveOrLoad("poster");
 		if (!doc) throw new Error("fixture document missing");
 		await documents.change("poster", (current) => {
 			const secondPage = current.pages[1];

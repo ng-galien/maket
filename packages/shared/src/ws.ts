@@ -113,6 +113,13 @@ export interface DocumentRemovedSignal {
 
 /** A document's pin changed. Clients update the matching document list
  * entry; `pinnedAt` is null once the document is unpinned. */
+/** Sent to the one reader that asked for a linked document no document
+ * bears the identifier of. */
+export interface LinkedDocumentMissingSignal {
+	type: "linked_document_missing";
+	documentId: string;
+}
+
 export interface DocumentPinnedSignal {
 	type: "doc_pinned";
 	name: string;
@@ -223,6 +230,15 @@ export interface StructuredWorkspaceRenderTarget {
 export interface LoadDocumentCommand {
 	type: "load_document";
 	name: string;
+	structuredWorkspace?: StructuredWorkspaceRenderTarget;
+}
+
+/** A reader opens the document a reading link names by its identifier; the
+ * server resolves the identifier and opens the document as `load_document`
+ * does. */
+export interface LoadLinkedDocumentCommand {
+	type: "load_linked_document";
+	documentId: string;
 	structuredWorkspace?: StructuredWorkspaceRenderTarget;
 }
 
@@ -553,6 +569,7 @@ export type WorkspaceSignal =
 	| CharteRemovedSignal
 	| DocumentRemovedSignal
 	| DocumentPinnedSignal
+	| LinkedDocumentMissingSignal
 	| DocumentRenamedSignal
 	| PendingAcknowledgedSignal
 	| AnnotationsChangedSignal
@@ -572,6 +589,7 @@ export type WorkspaceSignal =
 export type WorkspaceCommand =
 	| RemovePageCommand
 	| LoadDocumentCommand
+	| LoadLinkedDocumentCommand
 	| DeleteDocumentCommand
 	| RenameDocumentCommand
 	| RenameStructuredWorkspaceCommand

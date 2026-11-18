@@ -68,7 +68,6 @@ beforeEach(async () => {
 	});
 	appContainer = container;
 	documents = container.resolve<Documents>("documents");
-	await documents.loadAll();
 	workspaces = container.resolve<StructuredWorkspaces>("structuredWorkspaces");
 	tool = createMaketStructuredWorkspaceTool({
 		structuredWorkspaces: workspaces,
@@ -486,7 +485,9 @@ describe("declared identity of a collection", () => {
 
 	it("generates a detail form that shows the identity read-only", async () => {
 		await library();
-		const detail = documents.resolve("Library — Fiction — detail template");
+		const detail = await documents.resolveOrLoad(
+			"Library — Fiction — detail template",
+		);
 		expect(detail?.pages[1]?.jsonForms?.uischema).toMatchObject({
 			elements: expect.arrayContaining([
 				{

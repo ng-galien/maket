@@ -291,12 +291,15 @@ const MAX_CACHED_DEFINITIONS = 100;
  * an annotation placed on the document or any change to it removes its
  * entry, so the export keeps it. */
 function exportHeldDocuments(
-	injected: Pick<StructuredWorkspacesDeps, "bus" | "documents">,
+	injected: Pick<StructuredWorkspacesDeps, "bus" | "documents" | "store">,
 ): Map<string, number> {
 	const held = new Map<string, number>();
-	const touched = ({ docName }: { docName: string }) => {
-		const id = injected.documents.resolve(docName)?.id;
-		if (id) held.delete(id);
+	const touched = async ({ docName }: { docName: string }) => {
+		if (held.size === 0) return;
+		const [reference] = await injected.store.loadDocumentReferences({
+			names: [docName],
+		});
+		if (reference) held.delete(reference.id);
 	};
 	for (const event of [
 		"document:saved",
@@ -2746,7 +2749,7 @@ async function releaseItemDocuments(
 	exportOnly: Map<string, number>,
 ): Promise<void> {
 	for (const name of documentNames) {
-		const document = deps.documents.resolve(name);
+		const document = await deps.documents.resolveOrLoad(name);
 		const holding = document ? exportOnly.get(document.id) : undefined;
 		if (!document || holding === undefined) continue;
 		if (holding > 1) {

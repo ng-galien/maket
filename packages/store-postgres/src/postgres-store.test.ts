@@ -268,7 +268,7 @@ describe("PostgreSQL transactions on a shared pool", () => {
 				failing.saveDoc(doc("outside")),
 				other.transaction(async () => {
 					await other.saveDoc(doc("other"));
-					return (await other.loadAll()).map((saved) => saved.name);
+					return await other.listDocumentNames();
 				}),
 			]);
 		})();
@@ -285,12 +285,8 @@ describe("PostgreSQL transactions on a shared pool", () => {
 		).rejects.toThrow();
 		const [, otherNames] = await crossing;
 		expect(otherNames).toEqual(["other"]);
-		expect((await failing.loadAll()).map((saved) => saved.name)).toEqual([
-			"outside",
-		]);
-		expect((await other.loadAll()).map((saved) => saved.name)).toEqual([
-			"other",
-		]);
+		expect(await failing.listDocumentNames()).toEqual(["outside"]);
+		expect(await other.listDocumentNames()).toEqual(["other"]);
 		const { rows } = await shared.query<{ state: string }>(
 			"SELECT current_setting('maket.tenant_id', true) AS state",
 		);
@@ -326,7 +322,7 @@ describe("PostgreSQL transactions on a shared pool", () => {
 			).rejects.toThrow();
 			await store.saveDoc(createDocument({ name: "after", canvas }));
 		});
-		expect((await store.loadAll()).map((saved) => saved.name).sort()).toEqual([
+		expect((await store.listDocumentNames()).sort()).toEqual([
 			"after",
 			"outer",
 		]);
@@ -463,7 +459,7 @@ describe("PostgreSQL connections cut by the server", () => {
 			).rejects.toThrow("terminating connection due to administrator command");
 			await store.saveDoc(createDocument({ name: "after begin", canvas }));
 
-			expect((await store.loadAll()).map((doc) => doc.name).sort()).toEqual([
+			expect((await store.listDocumentNames()).sort()).toEqual([
 				"after begin",
 				"after borrowed",
 				"after call",

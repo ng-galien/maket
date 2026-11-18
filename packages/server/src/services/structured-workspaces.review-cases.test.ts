@@ -316,7 +316,6 @@ const cases: Case[] = [
 			const [first] = await add(current, ws.name, "items", 3);
 			await current.workspaces.openItem(ws.id, first?.documentName ?? "");
 			const restarted = scenario(current.store);
-			expect(restarted.documents.resolve(first?.documentName ?? "")).toBeNull();
 			expect(
 				await current.store.loadOne(first?.documentName ?? ""),
 			).not.toBeNull();

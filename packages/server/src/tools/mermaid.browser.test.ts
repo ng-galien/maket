@@ -41,7 +41,6 @@ async function setup(charte?: Record<string, Record<string, string>>) {
 	);
 	if (charte) await store.saveCharte({ name: "brand", tokens: charte });
 	const documents = createDocuments({ store });
-	await documents.loadAll();
 	const pool = createBrowserPool(
 		{},
 		{

@@ -774,7 +774,7 @@ describe("maket_structured_workspace update_item propagation", () => {
 			expect(added.isError).toBeUndefined();
 		}
 		const workspaceId = (await structuredWorkspaces.get("Graph"))?.id ?? "";
-		expect(documents.resolve("Topic 30")).toBeNull();
+		expect(await documents.resolveOrLoad("Topic 30")).toBeNull();
 		expect(
 			(await structuredWorkspaces.openItem(workspaceId, "Topic 30"))?.id,
 		).toBe(
@@ -897,7 +897,7 @@ function methodHarness() {
 		if (tool === "maket_structured_workspace")
 			return workspaceTool.handler(args, {} as never);
 		if (tool === "maket_doc") return docTool.handler(args, {} as never);
-		const document = documents.resolve(String(args.doc));
+		const document = await documents.resolveOrLoad(String(args.doc));
 		const page = document?.pages[Number(args.page) - 1];
 		if (!document || !page) return text("missing page", true);
 		page.html = String(args.html);
@@ -1099,7 +1099,11 @@ describe("maket_structured_workspace documented method", () => {
 					"ready",
 				);
 				const category = `Structured Workspaces/${workspace.name}`;
-				const stored = await store.loadAll();
+				const stored = [];
+				for (const name of await store.listDocumentNames()) {
+					const document = await store.loadOne(name);
+					if (document) stored.push(document);
+				}
 				expect(stored.map((document) => document.category)).toEqual(
 					stored.map(() => category),
 				);
@@ -1136,7 +1140,7 @@ describe("maket_structured_workspace documented method", () => {
 					required: ["title", "id"],
 				},
 			});
-			const detail = documents.resolve(
+			const detail = await documents.resolveOrLoad(
 				"Reading list — Items — detail template",
 			);
 			expect(detail?.pages[0]?.html).toContain(
@@ -1160,7 +1164,9 @@ describe("maket_structured_workspace documented method", () => {
 					],
 				},
 			});
-			const card = documents.resolve("Reading list — Items — card template");
+			const card = await documents.resolveOrLoad(
+				"Reading list — Items — card template",
+			);
 			expect(card?.pages[0]?.html).toContain("Isbn: {{ state.isbn }}");
 			expect(card?.pages[0]?.html).toContain("Pages: {{ state.pages }}");
 			expect(card?.pages[0]?.html).not.toContain("state.tags");
@@ -1179,13 +1185,13 @@ describe("maket_structured_workspace documented method", () => {
 				},
 			});
 			expect(added.isError).toBeUndefined();
-			expect(documents.resolve("Dune")).toBeNull();
+			expect(await documents.resolveOrLoad("Dune")).toBeNull();
 			const opened = await structuredWorkspaces.openItem(
 				(await structuredWorkspaces.get("Reading list"))?.id ?? "",
 				"Dune",
 			);
 			expect(opened?.pages).toHaveLength(2);
-			expect(documents.resolve("Dune")).toBe(opened);
+			expect(await documents.resolveOrLoad("Dune")).toBe(opened);
 			expect((await structuredWorkspaces.check("Reading list")).verdict).toBe(
 				"ready",
 			);
@@ -1212,7 +1218,7 @@ describe("maket_structured_workspace documented method", () => {
 					continue;
 				}
 				if ("manual" in step) {
-					const document = documents.resolve(step.document);
+					const document = await documents.resolveOrLoad(step.document);
 					const page = document?.pages[0];
 					if (!document || !page) throw new Error("Template missing.");
 					if (step.manual === "edit-template")
@@ -1257,7 +1263,9 @@ describe("maket_structured_workspace documented method", () => {
 					collections: { items: { name: "Items", identity: "/id" } },
 				},
 			});
-			const card = documents.resolve("Reading list — Items — card template");
+			const card = await documents.resolveOrLoad(
+				"Reading list — Items — card template",
+			);
 			if (!card) throw new Error("Card missing.");
 			await documents.change(card.name, (current) => {
 				current.category = "general";
@@ -1366,7 +1374,8 @@ describe("maket_structured_workspace documented method", () => {
 			await run(add.tool, add.args);
 			for (const name of ["Dune", "Reading list — Items"])
 				expect(
-					documents.resolve(name)?.meta.structuredWorkspaceGenerated,
+					(await documents.resolveOrLoad(name))?.meta
+						.structuredWorkspaceGenerated,
 				).toBeUndefined();
 			const duplicated = await run("maket_doc", {
 				action: "duplicate",
@@ -1374,11 +1383,11 @@ describe("maket_structured_workspace documented method", () => {
 				name: "Detail copy",
 			});
 			expect(duplicated.isError).toBeUndefined();
-			const copy = documents.resolve("Detail copy");
+			const copy = await documents.resolveOrLoad("Detail copy");
 			expect(copy?.category).toBe("general");
 			expect(copy?.meta.structuredWorkspace).toBeUndefined();
 			expect(copy?.meta.structuredWorkspaceGenerated).toBeUndefined();
-			const original = documents.resolve(
+			const original = await documents.resolveOrLoad(
 				"Reading list — Items — detail template",
 			);
 			const updated = await run("maket_structured_workspace", {
@@ -1396,11 +1405,12 @@ describe("maket_structured_workspace documented method", () => {
 			});
 			expect(updated.isError).toBeUndefined();
 			expect(await documents.resolveById(original?.id ?? "")).toBeNull();
-			expect(documents.resolve("Detail copy")).toMatchObject({
+			expect(await documents.resolveOrLoad("Detail copy")).toMatchObject({
 				category: "general",
 			});
 			expect(
-				documents.resolve("Detail copy")?.meta.structuredWorkspace,
+				(await documents.resolveOrLoad("Detail copy"))?.meta
+					.structuredWorkspace,
 			).toBeUndefined();
 		} finally {
 			await store.close();

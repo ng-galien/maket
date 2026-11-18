@@ -196,7 +196,6 @@ describe("maket_collection — action=cursor", () => {
 			],
 		});
 		await f.store.saveDoc(doc);
-		await f.documents.loadAll();
 		return f;
 	}
 
@@ -246,7 +245,7 @@ describe("maket_collection — action=cursor", () => {
 	});
 
 	it("reports unbound pages with a bind hint", async () => {
-		const { tool, store, documents, cleanup } = await boundFixture();
+		const { tool, store, cleanup } = await boundFixture();
 		const doc = createDocument({
 			name: "plain",
 			canvas: {
@@ -258,7 +257,6 @@ describe("maket_collection — action=cursor", () => {
 			},
 		});
 		await store.saveDoc(doc);
-		await documents.loadAll();
 		const res = await tool.handler(
 			{ action: "cursor", doc: "plain", page: 1 },
 			NO_EXTRA,

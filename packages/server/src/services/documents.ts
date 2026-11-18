@@ -1,11 +1,16 @@
 /**
- * documents — in-memory document registry backed by a Store.
+ * documents — a bounded cache of documents backed by a Store.
  *
- * Hydrated at startup via `loadAll()`. Lookups hit the cache and fall back
- * to the Store. Every modification of a document goes through `change()`,
- * which runs the modifications of one document one after another, each on
- * the current document; `exclusive()` runs an operation that writes several
- * documents in the Store while no other modification runs.
+ * The cache starts empty. A lookup reads a document absent from memory in
+ * the Store, in the turn of its queue, so that no copy older than a write
+ * ever enters the cache. The cache keeps at most `DOCUMENT_CACHE_SIZE`
+ * documents nothing holds and releases the least recently used ones; a
+ * document a modification in queue, an exclusive operation or a broadcast
+ * holds stays in memory. Every modification of a document goes through
+ * `change()`, which runs the modifications of one document one after
+ * another, each on the current document; `exclusive()` runs an operation
+ * that writes several documents in the Store while no other modification
+ * runs.
  *
  * View helpers (`lightView`, `charteCss`) live here because they're the only
  * domain consumers of the document → store projection for UI + email/PDF
@@ -14,16 +19,11 @@
  */
 
 import { AsyncLocalStorage } from "node:async_hooks";
-import {
-	type Charte,
-	type Document,
-	type DocumentSummary,
-	type Store,
-	summarizeDocument,
-} from "@maket/store";
+import type { Charte, Document, Store } from "@maket/store";
 import { charteFontImport, charteToCSS } from "../lib/charte-css.js";
 import type { DocSummary } from "../types.js";
 import { normalizeCanvas, normalizeDocumentDataModel } from "../types.js";
+import { type Config, DEFAULT_DOCUMENT_CACHE_SIZE } from "./config.js";
 import { validateStateTemplateUpdate } from "./document-states.js";
 
 const REFUSED: unique symbol = Symbol("refused");
@@ -59,20 +59,24 @@ export interface StoredRename {
 }
 
 export interface Documents {
-	/** Populate the in-memory registry from the store (idempotent), without
-	 * the Structured Workspace item documents: those are loaded on demand by
-	 * resolveOrLoad and resolveById, and stay cached once loaded. */
-	loadAll(): Promise<void>;
-	/** Lookup by name. Returns null if unknown. No fallback to store. */
-	resolve(name: string): Document | null;
-	/** Lookup, falling back to the store on a miss and caching the hit. */
+	/** Lookup by name, reading the Store on a miss and caching the hit. */
 	resolveOrLoad(name: string): Promise<Document | null>;
 	/** Whether a new or renamed document may not take `name`: a document
 	 * bears it, or a Structured Workspace item reserves it for the document
 	 * that will render it, opened or not. */
 	nameTaken(name: string): Promise<boolean>;
-	/** Lookup by stable id, loading and caching the document on a miss. */
+	/** Lookup by stable id, reading the Store on a miss and caching the hit. */
 	resolveById(id: string): Promise<Document | null>;
+	/**
+	 * Run `use` on the cached document `name`, read from the Store when it is
+	 * not in memory, and keep it in memory until `use` ends: the document a
+	 * broadcast sends is the one modifications change in place. `use`
+	 * receives null when no document bears the name.
+	 */
+	hold<T>(
+		name: string,
+		use: (document: Document | null) => Promise<T>,
+	): Promise<T>;
 	/**
 	 * Modify the document `name` once the modifications already queued on it
 	 * have ended: `mutate` receives the current document, decides on it and
@@ -121,6 +125,16 @@ export interface Documents {
 	pin(name: string): Promise<Document | null>;
 	/** Remove a document's pin. Returns null when the document is unknown. */
 	unpin(name: string): Promise<Document | null>;
+	/**
+	 * Make the page at `pageIndex` the active page of the document, in its
+	 * queue, written to the Store without changing its last save. Returns
+	 * "page-missing" when the current document has no such page, null when
+	 * the document is unknown.
+	 */
+	focus(
+		name: string,
+		pageIndex: number,
+	): Promise<Document | "page-missing" | null>;
 	/** Rename while preserving the stable document identity and related
 	 * state, in the queue of the document: "locked" when `refuseLocked` and
 	 * the current document is locked, "missing" when it no longer exists;
@@ -141,8 +155,8 @@ export interface Documents {
 	}>;
 	/** Summaries of every stored document but the Structured Workspace item
 	 * documents, read without the content of any page. When asked (the
-	 * linked reader), also the Structured Workspace documents, with the item
-	 * documents held in memory. */
+	 * linked reader), also the Structured Workspace documents that are not
+	 * item documents. */
 	list(options?: {
 		includeWorkspaceDocuments?: boolean;
 	}): Promise<DocSummary[]>;
@@ -159,25 +173,42 @@ export interface Documents {
 
 export interface DocumentsDeps {
 	store: Store;
+	config?: Pick<Config, "DOCUMENT_CACHE_SIZE">;
 }
 
-/** The cached documents, by name, with the name of each identifier. */
+/** The cached documents, by name in order of use, with the name of each
+ * identifier. */
 interface Registry {
 	get(name: string): Document | undefined;
 	byId(id: string): Document | undefined;
+	/** Mark the document as the most recently used. */
+	touch(document: Document): void;
 	set(document: Document): void;
 	delete(name: string): void;
-	itemDocuments(): Document[];
+	/** Release the least recently used documents `releasable` lets go until
+	 * at most `bound` remain. */
+	trim(bound: number, releasable: (document: Document) => boolean): void;
 }
 
 function createRegistry(): Registry {
 	const byName = new Map<string, Document>();
 	const nameOfId = new Map<string, string>();
+	const remove = (name: string) => {
+		const document = byName.get(name);
+		if (!document) return;
+		byName.delete(name);
+		if (nameOfId.get(document.id) === name) nameOfId.delete(document.id);
+	};
 	return {
 		get: (name) => byName.get(name),
 		byId(id) {
 			const name = nameOfId.get(id);
 			return name === undefined ? undefined : byName.get(name);
+		},
+		touch(document) {
+			if (byName.get(document.name) !== document) return;
+			byName.delete(document.name);
+			byName.set(document.name, document);
 		},
 		set(document) {
 			const previous = byName.get(document.name);
@@ -185,28 +216,29 @@ function createRegistry(): Registry {
 			const formerName = nameOfId.get(document.id);
 			if (formerName !== undefined && formerName !== document.name)
 				byName.delete(formerName);
+			byName.delete(document.name);
 			byName.set(document.name, document);
 			nameOfId.set(document.id, document.name);
 		},
-		delete(name) {
-			const document = byName.get(name);
-			if (!document) return;
-			byName.delete(name);
-			if (nameOfId.get(document.id) === name) nameOfId.delete(document.id);
+		delete: remove,
+		trim(bound, releasable) {
+			if (byName.size <= bound) return;
+			for (const [name, document] of byName) {
+				if (byName.size <= bound) return;
+				if (releasable(document)) remove(name);
+			}
 		},
-		itemDocuments: () =>
-			[...byName.values()].filter(
-				(document) => document.meta.structuredWorkspace?.role === "item",
-			),
 	};
 }
 
 /** One chain of modifications per document identifier. */
 interface Queues {
 	run<T>(id: string, task: () => Promise<T>): Promise<T>;
+	/** Whether a task waits or runs in the queue of `id`. */
+	busy(id: string): boolean;
 }
 
-function createQueues(): Queues {
+function createQueues(idle: () => void): Queues {
 	const tails = new Map<string, Promise<unknown>>();
 	return {
 		run(id, task) {
@@ -214,11 +246,14 @@ function createQueues(): Queues {
 			const next = previous.then(task, task);
 			const tail: Promise<void> = next.then(forgetTail, forgetTail);
 			function forgetTail() {
-				if (tails.get(id) === tail) tails.delete(id);
+				if (tails.get(id) !== tail) return;
+				tails.delete(id);
+				idle();
 			}
 			tails.set(id, tail);
 			return next;
 		},
+		busy: (id) => tails.has(id),
 	};
 }
 
@@ -232,6 +267,8 @@ interface ExclusiveToken {
 /** Admission of modifications, held back while an exclusive operation runs. */
 interface Gate {
 	inside(): boolean;
+	/** Whether an exclusive operation runs or waits to run. */
+	closed(): boolean;
 	/** Note that the running exclusive operation wrote `name`. */
 	record(name: string): void;
 	admit<T>(task: () => Promise<T>): Promise<T>;
@@ -243,7 +280,7 @@ interface Gate {
 	): Promise<T>;
 }
 
-function createGate(): Gate {
+function createGate(reopened: () => void): Gate {
 	const context = new AsyncLocalStorage<ExclusiveToken>();
 	let closed: Promise<void> | null = null;
 	let active = 0;
@@ -255,6 +292,7 @@ function createGate(): Gate {
 	};
 	return {
 		inside,
+		closed: () => closed !== null,
 		record(name) {
 			const token = context.getStore();
 			if (token?.open) token.written.add(name);
@@ -292,9 +330,16 @@ function createGate(): Gate {
 				token.open = false;
 				closed = null;
 				open();
+				reopened();
 			}
 		},
 	};
+}
+
+/** The token of a task running in the queue of a document; `open` turns
+ * false at its end. */
+interface TurnToken {
+	open: boolean;
 }
 
 function lightweightElements(elements: unknown[]): unknown[] {
@@ -336,27 +381,14 @@ async function moveDocumentCategory(
 }
 
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
-// The library list assembles the stored summaries, the reader's item documents and the charte colors.
+// The library list assembles the stored summaries and the charte colors.
 async function listDocumentSummaries(
-	registry: Registry,
 	store: Store,
 	includeWorkspaceDocuments = false,
 ): Promise<DocSummary[]> {
 	const summaries = await store.listDocumentSummaries({
 		withStructuredWorkspaceDocuments: includeWorkspaceDocuments,
 	});
-	if (includeWorkspaceDocuments) {
-		const items = registry.itemDocuments();
-		if (items.length > 0) {
-			const timestamps = await store.listTimestamps();
-			summaries.push(
-				...items.map((document) =>
-					summarizeDocument(document, timestamps.get(document.name)),
-				),
-			);
-			summaries.sort(bySaveThenName);
-		}
-	}
 	const charteColors = new Map<string, Promise<string | undefined>>();
 	const charteColor = (name: string | undefined) => {
 		if (!name) return undefined;
@@ -391,12 +423,6 @@ async function listDocumentSummaries(
 	return list;
 }
 
-function bySaveThenName(a: DocumentSummary, b: DocumentSummary): number {
-	const [left, right] = [a.updatedAt ?? "", b.updatedAt ?? ""];
-	if (left !== right) return left < right ? -1 : 1;
-	return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
-}
-
 async function primaryCharteColor(
 	store: Store,
 	name: string,
@@ -418,40 +444,6 @@ async function nextPinTimestamp(store: Store): Promise<string> {
 	return new Date(Math.max(Date.now(), latest + 1)).toISOString();
 }
 
-/** The document a modification works on, cached once read. */
-interface Lookup {
-	byName(name: string): Promise<Document | null>;
-	byId(id: string): Promise<Document | null>;
-	idOf(name: string): Promise<string | null>;
-}
-
-function createLookup(registry: Registry, store: Store): Lookup {
-	const keep = (loaded: Document | null): Document | null => {
-		if (!loaded) return null;
-		const raced = registry.get(loaded.name);
-		if (raced?.id === loaded.id) return raced;
-		normalizeCanvas(loaded.canvas);
-		registry.set(loaded);
-		return loaded;
-	};
-	return {
-		async byName(name) {
-			return registry.get(name) ?? keep(await store.loadOne(name));
-		},
-		async byId(id) {
-			return registry.byId(id) ?? keep(await store.loadById(id));
-		},
-		async idOf(name) {
-			const cached = registry.get(name);
-			if (cached) return cached.id;
-			const [reference] = await store.loadDocumentReferences({
-				names: [name],
-			});
-			return reference?.id ?? null;
-		},
-	};
-}
-
 /** Validate and write a cached document whole; restore the stored copy and
  * rethrow on a failure. */
 async function writeDocument(
@@ -469,6 +461,130 @@ async function writeDocument(
 		await restoreCachedDocument(registry, store, document.name);
 		throw error;
 	}
+}
+
+/** The cache, its queues, its admission and its holds. */
+interface Cache {
+	registry: Registry;
+	gate: Gate;
+	/** Run `task` in a turn of the queue of the document `id`, admitted by
+	 * the gate, or at once inside an exclusive operation. */
+	turn<T>(id: string, task: () => Promise<T>): Promise<T>;
+	/** The document `id` as the Store holds it, read inside a turn. */
+	inTurn(id: string): Promise<Document | null>;
+	/** The identifier of the document `name`, without reading its pages. */
+	idOf(name: string): Promise<string | null>;
+	/** Refuse a lookup or a modification asked during a modification. */
+	guard(what: string): void;
+	hold(document: Document): void;
+	release(document: Document): void;
+	trim(): void;
+}
+
+function createCache(store: Store, bound: number): Cache {
+	const registry = createRegistry();
+	const holds = new Map<string, number>();
+	const turns = new AsyncLocalStorage<TurnToken>();
+	let gate: Gate;
+	const releasable = (document: Document) =>
+		!queues.busy(document.id) && !holds.has(document.id);
+	const trim = () => {
+		if (gate.closed()) return;
+		registry.trim(bound, releasable);
+	};
+	const queues = createQueues(trim);
+	gate = createGate(trim);
+	const keep = (loaded: Document | null): Document | null => {
+		if (!loaded) return null;
+		const raced = registry.byId(loaded.id);
+		if (raced) return raced;
+		normalizeCanvas(loaded.canvas);
+		registry.set(loaded);
+		trim();
+		return loaded;
+	};
+	return {
+		registry,
+		gate,
+		async turn(id, task) {
+			return await gate.admit(async () => {
+				if (gate.inside()) return await task();
+				return await queues.run(id, async () => {
+					const token: TurnToken = { open: true };
+					try {
+						return await turns.run(token, task);
+					} finally {
+						token.open = false;
+					}
+				});
+			});
+		},
+		async inTurn(id) {
+			const cached = registry.byId(id);
+			if (cached) {
+				registry.touch(cached);
+				return cached;
+			}
+			return keep(await store.loadById(id));
+		},
+		async idOf(name) {
+			const cached = registry.get(name);
+			if (cached) return cached.id;
+			const [reference] = await store.loadDocumentReferences({
+				names: [name],
+			});
+			return reference?.id ?? null;
+		},
+		guard(what) {
+			if (turns.getStore()?.open === true && !gate.inside())
+				throw new Error(
+					`Documents: "${what}" was asked during a modification of another document; a modification reads and writes only the document of its queue.`,
+				);
+		},
+		hold(document) {
+			holds.set(document.id, (holds.get(document.id) ?? 0) + 1);
+		},
+		release(document) {
+			const count = (holds.get(document.id) ?? 1) - 1;
+			if (count > 0) holds.set(document.id, count);
+			else holds.delete(document.id);
+			trim();
+		},
+		trim,
+	};
+}
+
+/** The document a lookup reads: the cached one, or the stored one read in
+ * the turn of its queue. */
+interface Lookup {
+	byName(name: string): Promise<Document | null>;
+	byId(id: string): Promise<Document | null>;
+}
+
+function createLookup(cache: Cache): Lookup {
+	const { registry } = cache;
+	const byId = async (id: string) => {
+		const cached = registry.byId(id);
+		if (cached) {
+			registry.touch(cached);
+			return cached;
+		}
+		return await cache.turn(id, () => cache.inTurn(id));
+	};
+	return {
+		async byName(name) {
+			const cached = registry.get(name);
+			if (cached) {
+				registry.touch(cached);
+				return cached;
+			}
+			const id = await cache.idOf(name);
+			if (id === null) return null;
+			const document = await byId(id);
+			return document?.name === name ? document : null;
+		},
+		byId,
+	};
 }
 
 /** The modifications of the service, each on the current document. */
@@ -489,27 +605,22 @@ interface Writer {
 }
 
 function createWriter(
-	registry: Registry,
+	cache: Cache,
 	store: Store,
-	lookup: Lookup,
 	borne: (name: string) => Promise<boolean>,
 ): Writer {
-	const queues = createQueues();
-	const gate = createGate();
+	const { registry, gate } = cache;
 	const inQueue = async <T>(
 		target: string | Pick<Document, "id">,
 		task: (document: Document) => Promise<T>,
 	): Promise<{ value: T } | null> => {
 		const id =
-			typeof target === "string" ? await lookup.idOf(target) : target.id;
+			typeof target === "string" ? await cache.idOf(target) : target.id;
 		if (id === null) return null;
-		const turn = async () => {
-			const document = await lookup.byId(id);
+		return await cache.turn(id, async () => {
+			const document = await cache.inTurn(id);
 			return document ? { value: await task(document) } : null;
-		};
-		return await gate.admit(() =>
-			gate.inside() ? turn() : queues.run(id, turn),
-		);
+		});
 	};
 	return {
 		async change<T>(
@@ -535,7 +646,7 @@ function createWriter(
 		},
 		queued: inQueue,
 		async create(document, validate) {
-			return await gate.admit(async () => {
+			const created = await gate.admit(async () => {
 				if (await borne(document.name))
 					throw new Error(`Document "${document.name}" already exists`);
 				normalizeDocumentDataModel(document);
@@ -548,6 +659,8 @@ function createWriter(
 				registry.set(document);
 				return document;
 			});
+			cache.trim();
+			return created;
 		},
 		exclusive: (operation) =>
 			gate.exclusive(operation, (written) =>
@@ -576,49 +689,101 @@ async function refreshDocuments(
 }
 
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
-// The documents service composes its registry, its lookup and its writer.
-export function createDocuments({ store }: DocumentsDeps): Documents {
-	const registry = createRegistry();
-	const lookup = createLookup(registry, store);
+// The documents service composes its cache, its lookup and its writer.
+export function createDocuments(deps: DocumentsDeps): Documents {
+	const store = deps.store;
+	const cache = createCache(
+		store,
+		deps.config?.DOCUMENT_CACHE_SIZE ?? DEFAULT_DOCUMENT_CACHE_SIZE,
+	);
+	const { registry } = cache;
+	const lookup = createLookup(cache);
 	const borne = async (name: string) =>
 		registry.get(name) !== undefined ||
 		(await store.loadDocumentReferences({ names: [name] })).length > 0;
 	const nameTaken = async (name: string) =>
 		(await borne(name)) ||
 		(await store.loadStructuredWorkspaceItemByDocumentName(name)) !== null;
-	const writer = createWriter(registry, store, lookup, borne);
-	const setPin = async (name: string, pinned: boolean) =>
-		(
-			await writer.queued(name, async (document) => {
-				if (pinned === Boolean(document.pinnedAt)) return document;
-				const pinnedAt = pinned ? await nextPinTimestamp(store) : null;
-				await store.setDocumentPin(document.name, pinnedAt);
-				document.pinnedAt = pinnedAt;
-				return document;
-			})
-		)?.value ?? null;
+	const writer = createWriter(cache, store, borne);
+	const setPin = async (name: string, pinned: boolean) => {
+		cache.guard(pinned ? "pin" : "unpin");
+		return (
+			(
+				await writer.queued(name, async (document) => {
+					if (pinned === Boolean(document.pinnedAt)) return document;
+					const pinnedAt = pinned ? await nextPinTimestamp(store) : null;
+					await store.setDocumentPin(document.name, pinnedAt);
+					document.pinnedAt = pinnedAt;
+					return document;
+				})
+			)?.value ?? null
+		);
+	};
 
 	return {
-		async loadAll() {
-			for (const d of await store.loadAll({ withoutItemDocuments: true })) {
-				normalizeCanvas(d.canvas);
-				registry.set(d);
+		async resolveOrLoad(name) {
+			cache.guard("resolveOrLoad");
+			return await lookup.byName(name);
+		},
+		nameTaken,
+		async resolveById(id) {
+			cache.guard("resolveById");
+			return await lookup.byId(id);
+		},
+		async hold(name, use) {
+			cache.guard("hold");
+			let held = registry.get(name) ?? null;
+			if (held) {
+				registry.touch(held);
+				cache.hold(held);
+			} else {
+				const id = await cache.idOf(name);
+				held =
+					id === null
+						? null
+						: await cache.turn(id, async () => {
+								const document = await cache.inTurn(id);
+								if (document?.name !== name) return null;
+								cache.hold(document);
+								return document;
+							});
+			}
+			if (!held) return await use(null);
+			try {
+				return await use(held);
+			} finally {
+				cache.release(held);
 			}
 		},
-		resolve(name) {
-			return registry.get(name) ?? null;
+		async change(target, mutate) {
+			cache.guard("change");
+			return await writer.change(target, mutate);
 		},
-		resolveOrLoad: (name) => lookup.byName(name),
-		nameTaken,
-		resolveById: (id) => lookup.byId(id),
-		change: (target, mutate) => writer.change(target, mutate),
-		create: (document, options) =>
-			writer.create(document, options?.validate !== false),
+		async create(document, options) {
+			cache.guard("create");
+			return await writer.create(document, options?.validate !== false);
+		},
 		exclusive: (operation) => writer.exclusive(operation),
 		refresh: (names) => refreshDocuments(registry, store, names),
 		pin: (name) => setPin(name, true),
 		unpin: (name) => setPin(name, false),
+		async focus(name, pageIndex) {
+			cache.guard("focus");
+			const focused = await writer.queued(
+				name,
+				async (document): Promise<Document | "page-missing"> => {
+					if (pageIndex < 0 || pageIndex >= document.pages.length)
+						return "page-missing";
+					writer.record(document.name);
+					await store.setDocumentActivePage(document.name, pageIndex);
+					document.activePage = pageIndex;
+					return document;
+				},
+			);
+			return focused?.value ?? null;
+		},
 		async delete(name, opts) {
+			cache.guard("delete");
 			const deleted = await writer.queued(
 				name,
 				async (document): Promise<boolean | "locked"> => {
@@ -638,6 +803,7 @@ export function createDocuments({ store }: DocumentsDeps): Documents {
 			return deleted?.value ?? true;
 		},
 		async rename(name, newName, opts) {
+			cache.guard("rename");
 			const renamed = await writer.queued(name, async (document) => {
 				if (opts?.refuseLocked && document.meta.locked === true)
 					return "locked" as const;
@@ -651,16 +817,14 @@ export function createDocuments({ store }: DocumentsDeps): Documents {
 			});
 			return renamed?.value ?? "missing";
 		},
-		moveCategory: (source, destination) =>
-			writer.exclusive(() =>
+		async moveCategory(source, destination) {
+			cache.guard("moveCategory");
+			return await writer.exclusive(() =>
 				moveDocumentCategory(registry, store, source, destination),
-			),
+			);
+		},
 		list: (options) =>
-			listDocumentSummaries(
-				registry,
-				store,
-				options?.includeWorkspaceDocuments,
-			),
+			listDocumentSummaries(store, options?.includeWorkspaceDocuments),
 		lightView(doc: Document | null, focusPage?: number): Document | null {
 			if (!doc) return doc;
 			const focus = focusPage ?? 0;
@@ -702,10 +866,11 @@ async function restoreCachedDocument(
 	name: string,
 ): Promise<void> {
 	const stored = await store.loadOne(name);
+	const cached = registry.get(name);
 	if (!stored) {
 		registry.delete(name);
 		return;
 	}
 	normalizeCanvas(stored.canvas);
-	registry.set(stored);
+	registry.set(cached ? Object.assign(cached, stored) : stored);
 }

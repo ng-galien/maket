@@ -134,7 +134,7 @@ describe("maket_doc — action=new", () => {
 			NO_EXTRA,
 		);
 		expect(res.isError).toBeUndefined();
-		const d = documents.resolve("d1");
+		const d = await documents.resolveOrLoad("d1");
 		expect(d?.canvas.format).toBe("A4");
 		expect(d?.meta.charte).toBe("brand");
 		expect(created).toHaveBeenCalledWith({ docName: "d1" });
@@ -156,7 +156,7 @@ describe("maket_doc — action=new", () => {
 		});
 		const res = await tool.handler({ action: "new", doc: "d2" }, NO_EXTRA);
 		expect(res.isError).toBeUndefined();
-		const d = documents.resolve("d2");
+		const d = await documents.resolveOrLoad("d2");
 		expect(d?.canvas.format).toBe("A3");
 		expect(d?.canvas.orientation).toBe("portrait");
 		expect(d?.category).toBe("general");
@@ -180,7 +180,6 @@ describe("maket_doc — action=new", () => {
 	it("errors when the name already exists", async () => {
 		const { store, bus, documents, config, collections } = fixture();
 		await store.saveDoc(makeDoc("dup"));
-		await documents.loadAll();
 		const tool = createMaketDocTool({
 			bus,
 			documents,
@@ -206,8 +205,6 @@ describe("maket_doc — action=list", () => {
 		await store.saveDoc(a);
 		await store.saveDoc(b);
 		await store.saveDoc(c);
-		await documents.loadAll();
-
 		const tool = createMaketDocTool({
 			bus,
 			documents,
@@ -230,7 +227,6 @@ describe("maket_doc — action=list", () => {
 		proposal.category = "clients/acme/proposals";
 		await store.saveDoc(brief);
 		await store.saveDoc(proposal);
-		await documents.loadAll();
 		const tool = createMaketDocTool({
 			bus,
 			documents,
@@ -416,11 +412,48 @@ describe("maket_doc — action=lookup", () => {
 	});
 });
 
+describe("maket_doc — action=lookup on documents absent from memory", () => {
+	it("proposes as near matches the stored documents but the item documents, none of them in memory", async () => {
+		const { store, bus, config, collections } = fixture();
+		await store.saveDoc(makeDoc("Topic board"));
+		const item = makeDoc("Topic boards item");
+		item.meta.structuredWorkspace = {
+			role: "item",
+			workspaceId: "w",
+			collectionId: "items",
+			itemId: "one",
+			bindingId: "item",
+		};
+		await store.saveDoc(item);
+		const documents = createDocuments({
+			store,
+			config: { DOCUMENT_CACHE_SIZE: 1 },
+		});
+		const tool = createMaketDocTool({
+			bus,
+			config,
+			documents,
+			store,
+			collections,
+		});
+		const result = await tool.handler(
+			{ action: "lookup", doc: "Topic boards" },
+			NO_EXTRA,
+		);
+		const body =
+			result.content[0]?.type === "text" ? result.content[0].text : "";
+		expect(body).toContain(
+			'Document "Topic boards" not found. Near matches: "Topic board".',
+		);
+		expect(body).not.toContain("Topic boards item");
+		await store.close();
+	});
+});
+
 describe("maket_doc — action=delete", () => {
 	it("refuses to delete the only document", async () => {
 		const { store, bus, documents, config, collections } = fixture();
 		await store.saveDoc(makeDoc("solo"));
-		await documents.loadAll();
 		const tool = createMaketDocTool({
 			bus,
 			documents,
@@ -437,8 +470,6 @@ describe("maket_doc — action=delete", () => {
 		const { store, bus, documents, config, collections } = fixture();
 		await store.saveDoc(makeDoc("a"));
 		await store.saveDoc(makeDoc("b"));
-		await documents.loadAll();
-
 		const deleted = vi.fn();
 		const toast = vi.fn();
 		bus.on("document:deleted", deleted);
@@ -453,7 +484,7 @@ describe("maket_doc — action=delete", () => {
 		});
 		const res = await tool.handler({ action: "delete", doc: "a" }, NO_EXTRA);
 		expect(res.isError).toBeUndefined();
-		expect(documents.resolve("a")).toBeNull();
+		expect(await documents.resolveOrLoad("a")).toBeNull();
 		expect(await store.loadOne("a")).toBeNull();
 		expect(deleted).toHaveBeenCalledWith({ docName: "a" });
 		expect(toast).toHaveBeenCalled();
@@ -464,7 +495,6 @@ describe("maket_doc — action=delete", () => {
 		const { store, bus, documents, config, collections } = fixture();
 		await store.saveDoc(makeDoc("a"));
 		await store.saveDoc(makeDoc("b"));
-		await documents.loadAll();
 		const tool = createMaketDocTool({
 			bus,
 			documents,
@@ -520,7 +550,6 @@ describe("maket_doc — action=delete", () => {
 				},
 			},
 		});
-		await documents.loadAll();
 		const tool = createMaketDocTool({
 			bus,
 			documents,
@@ -534,7 +563,7 @@ describe("maket_doc — action=delete", () => {
 			NO_EXTRA,
 		);
 		expect(templateResult.isError).toBe(true);
-		expect(documents.resolve("template")).not.toBeNull();
+		expect(await documents.resolveOrLoad("template")).not.toBeNull();
 
 		const instanceResult = await tool.handler(
 			{ action: "delete", doc: "instance" },
@@ -552,7 +581,7 @@ describe("maket_doc — action=delete", () => {
 				"belongs to Workspace",
 			);
 		}
-		expect(documents.resolve("template")?.name).toBe("template");
+		expect((await documents.resolveOrLoad("template"))?.name).toBe("template");
 		expect((await documents.resolveOrLoad("instance"))?.category).toBe(
 			"general",
 		);
@@ -566,8 +595,6 @@ describe("maket_doc — action=duplicate", () => {
 		const src = makeDoc("orig", 2);
 		src.meta.charte = "brand";
 		await store.saveDoc(src);
-		await documents.loadAll();
-
 		const created = vi.fn();
 		bus.on("document:created", created);
 
@@ -583,11 +610,11 @@ describe("maket_doc — action=duplicate", () => {
 			NO_EXTRA,
 		);
 		expect(res.isError).toBeUndefined();
-		const clone = documents.resolve("copy");
+		const clone = await documents.resolveOrLoad("copy");
 		expect(clone?.pages).toHaveLength(2);
 		expect(clone?.meta.charte).toBe("brand");
 		if (clone?.pages[0]) clone.pages[0].name = "mutated";
-		expect(documents.resolve("orig")?.pages[0]?.name).toBe("P1");
+		expect((await documents.resolveOrLoad("orig"))?.pages[0]?.name).toBe("P1");
 		expect(created).toHaveBeenCalledWith({ docName: "copy" });
 		expect((await store.loadOne("copy"))?.name).toBe("copy");
 		await store.close();
@@ -614,7 +641,6 @@ describe("maket_doc — action=duplicate", () => {
 		const { store, bus, documents, config, collections } = fixture();
 		await store.saveDoc(makeDoc("a"));
 		await store.saveDoc(makeDoc("b"));
-		await documents.loadAll();
 		const tool = createMaketDocTool({
 			bus,
 			documents,
@@ -639,7 +665,6 @@ describe("maket_doc — action=pin/unpin", () => {
 			document.category = name === "notes" ? "archive" : "reports";
 			await store.saveDoc(document);
 		}
-		await documents.loadAll();
 		const tool = createMaketDocTool({
 			bus,
 			documents,
@@ -663,9 +688,9 @@ describe("maket_doc — action=pin/unpin", () => {
 			"index",
 			"template",
 		]);
-		const item = documents.resolve("item");
-		const index = documents.resolve("index");
-		const template = documents.resolve("template");
+		const item = await documents.resolveOrLoad("item");
+		const index = await documents.resolveOrLoad("index");
+		const template = await documents.resolveOrLoad("template");
 		if (!item || !index || !template) throw new Error("Missing documents");
 		item.meta.structuredWorkspace = {
 			role: "item",
@@ -729,9 +754,8 @@ describe("maket_doc — action=pin/unpin", () => {
 			{ docName: "board", pinnedAt: expect.any(String) },
 		]);
 		const reloaded = createDocuments({ store });
-		await reloaded.loadAll();
-		expect(reloaded.resolve("synthesis")?.pinnedAt).toBe(
-			documents.resolve("synthesis")?.pinnedAt,
+		expect((await reloaded.resolveOrLoad("synthesis"))?.pinnedAt).toBe(
+			(await documents.resolveOrLoad("synthesis"))?.pinnedAt,
 		);
 		await store.close();
 	});
@@ -764,19 +788,21 @@ describe("maket_doc — action=pin/unpin", () => {
 		]);
 		expect(events).toEqual([{ docName: "board", pinnedAt: null }]);
 		expect((await store.loadOne("board"))?.pinnedAt).toBeNull();
-		expect(documents.resolve("board")?.pinnedAt).toBeNull();
+		expect((await documents.resolveOrLoad("board"))?.pinnedAt).toBeNull();
 		await store.close();
 	});
 
 	it("pins a locked document and refuses an unknown one", async () => {
 		const { store, documents, call } = await pinFixture(["board"]);
-		const board = documents.resolve("board");
+		const board = await documents.resolveOrLoad("board");
 		if (board) board.meta.locked = true;
 
 		expect((await call({ action: "pin", doc: "board" })).isError).toBe(
 			undefined,
 		);
-		expect(documents.resolve("board")?.pinnedAt).toEqual(expect.any(String));
+		expect((await documents.resolveOrLoad("board"))?.pinnedAt).toEqual(
+			expect.any(String),
+		);
 		expect(await call({ action: "unpin", doc: "missing" })).toEqual({
 			isError: true,
 			body: 'Document "missing" not found',
@@ -804,8 +830,6 @@ describe("maket_doc — action=meta", () => {
 	it("persists metadata and emits updates when attaching and detaching a charte", async () => {
 		const { store, bus, documents, config, collections } = fixture();
 		await store.saveDoc(makeDoc("poster"));
-		await documents.loadAll();
-
 		const listener = vi.fn();
 		bus.on("meta:updated", listener);
 
@@ -828,7 +852,7 @@ describe("maket_doc — action=meta", () => {
 			NO_EXTRA,
 		);
 		expect(res.isError).toBeUndefined();
-		const reloaded = documents.resolve("poster");
+		const reloaded = await documents.resolveOrLoad("poster");
 		expect(reloaded?.meta.designNotes).toBe("bold hero");
 		expect(reloaded?.meta.rating).toBe(4);
 		expect(reloaded?.category).toBe("affiche");
@@ -837,7 +861,9 @@ describe("maket_doc — action=meta", () => {
 		expect((await store.loadOne("poster"))?.meta.charte).toBe("primary");
 
 		await tool.handler({ action: "meta", doc: "poster", charte: "" }, NO_EXTRA);
-		expect(documents.resolve("poster")?.meta.charte).toBeUndefined();
+		expect(
+			(await documents.resolveOrLoad("poster"))?.meta.charte,
+		).toBeUndefined();
 		expect((await store.loadOne("poster"))?.meta.charte).toBeUndefined();
 		expect(listener).toHaveBeenCalledTimes(2);
 		await store.close();
@@ -846,7 +872,6 @@ describe("maket_doc — action=meta", () => {
 	it("clamps rating into [0, 5]", async () => {
 		const { store, bus, documents, config, collections } = fixture();
 		await store.saveDoc(makeDoc("clamp"));
-		await documents.loadAll();
 		const tool = createMaketDocTool({
 			bus,
 			documents,
@@ -855,9 +880,9 @@ describe("maket_doc — action=meta", () => {
 			collections,
 		});
 		await tool.handler({ action: "meta", doc: "clamp", rating: 99 }, NO_EXTRA);
-		expect(documents.resolve("clamp")?.meta.rating).toBe(5);
+		expect((await documents.resolveOrLoad("clamp"))?.meta.rating).toBe(5);
 		await tool.handler({ action: "meta", doc: "clamp", rating: -3 }, NO_EXTRA);
-		expect(documents.resolve("clamp")?.meta.rating).toBe(0);
+		expect((await documents.resolveOrLoad("clamp"))?.meta.rating).toBe(0);
 		await store.close();
 	});
 });
@@ -869,7 +894,6 @@ describe("maket_doc — lock enforcement", () => {
 		d.meta.locked = true;
 		await store.saveDoc(d);
 		await store.saveDoc(makeDoc("other"));
-		await documents.loadAll();
 		const tool = createMaketDocTool({
 			bus,
 			documents,
@@ -898,7 +922,9 @@ describe("maket_doc — lock enforcement", () => {
 				)
 			).isError,
 		).toBe(true);
-		expect(documents.resolve("locked")?.meta.designNotes).toBeUndefined();
+		expect(
+			(await documents.resolveOrLoad("locked"))?.meta.designNotes,
+		).toBeUndefined();
 		await store.close();
 	});
 
@@ -907,7 +933,6 @@ describe("maket_doc — lock enforcement", () => {
 		const d = makeDoc("src");
 		d.meta.locked = true;
 		await store.saveDoc(d);
-		await documents.loadAll();
 		const tool = createMaketDocTool({
 			bus,
 			documents,
@@ -921,7 +946,7 @@ describe("maket_doc — lock enforcement", () => {
 			NO_EXTRA,
 		);
 		expect(res.isError).toBeUndefined();
-		expect(documents.resolve("copy")?.meta.locked).toBe(false);
+		expect((await documents.resolveOrLoad("copy"))?.meta.locked).toBe(false);
 		await store.close();
 	});
 });
@@ -940,7 +965,6 @@ describe("maket_doc — action=rename", () => {
 			},
 			{ title: "Stable" },
 		);
-		await documents.loadAll();
 		const tool = createMaketDocTool({
 			bus,
 			documents,
@@ -955,7 +979,7 @@ describe("maket_doc — action=rename", () => {
 		);
 
 		expect(result.isError).toBeUndefined();
-		expect(documents.resolve("renamed")?.id).toBe(stateDoc.id);
+		expect((await documents.resolveOrLoad("renamed"))?.id).toBe(stateDoc.id);
 		expect((await store.loadCurrentDocumentState(stateDoc.id))?.data).toEqual({
 			title: "Stable",
 		});
@@ -966,7 +990,6 @@ describe("maket_doc — action=rename", () => {
 		const { store, bus, documents, config, collections } = fixture();
 		await store.saveDoc(makeDoc("old"));
 		await store.saveDoc(makeDoc("other"));
-		await documents.loadAll();
 		const annotations = createAnnotations({ bus, store });
 		await annotations.create({
 			id: "rename-note",
@@ -992,8 +1015,8 @@ describe("maket_doc — action=rename", () => {
 			NO_EXTRA,
 		);
 		expect(res.isError).toBeUndefined();
-		expect(documents.resolve("old")).toBeNull();
-		expect(documents.resolve("new")?.name).toBe("new");
+		expect(await documents.resolveOrLoad("old")).toBeNull();
+		expect((await documents.resolveOrLoad("new"))?.name).toBe("new");
 		expect(await store.loadOne("old")).toBeNull();
 		expect((await store.loadOne("new"))?.name).toBe("new");
 		expect(await annotations.forDoc("new")).toEqual([
@@ -1024,7 +1047,6 @@ describe("maket_doc — action=rename", () => {
 		const { store, bus, documents, config, collections } = fixture();
 		await store.saveDoc(makeDoc("a"));
 		await store.saveDoc(makeDoc("b"));
-		await documents.loadAll();
 		const tool = createMaketDocTool({
 			bus,
 			documents,
@@ -1062,8 +1084,6 @@ describe("maket_doc — action=export / import", () => {
 				name: "brand",
 				tokens: { color: { primary: "#f00" } },
 			});
-			await documents.loadAll();
-
 			const tool = createMaketDocTool({
 				bus,
 				documents,
@@ -1100,7 +1120,9 @@ describe("maket_doc — action=export / import", () => {
 				NO_EXTRA,
 			);
 			expect(importRes.isError).toBeUndefined();
-			expect(documents2.resolve("poster")?.meta.charte).toBe("brand");
+			expect((await documents2.resolveOrLoad("poster"))?.meta.charte).toBe(
+				"brand",
+			);
 			expect((await store2.loadCharte("brand"))?.tokens.color?.primary).toBe(
 				"#f00",
 			);
@@ -1116,7 +1138,6 @@ describe("maket_doc — action=export / import", () => {
 			const cfg = { EXPORTS_DIR: dir } as unknown as Config;
 			await store.saveDoc(makeDoc("synthesis"));
 			await store.saveDoc(makeDoc("draft"));
-			await documents.loadAll();
 			const tool = createMaketDocTool({
 				bus,
 				documents,
@@ -1125,7 +1146,7 @@ describe("maket_doc — action=export / import", () => {
 				collections,
 			});
 			await tool.handler({ action: "pin", doc: "synthesis" }, NO_EXTRA);
-			const pinnedAt = documents.resolve("synthesis")?.pinnedAt;
+			const pinnedAt = (await documents.resolveOrLoad("synthesis"))?.pinnedAt;
 			const exported = await tool.handler(
 				{ action: "export", docs: ["synthesis", "draft"] },
 				NO_EXTRA,
@@ -1209,7 +1230,6 @@ describe("maket_doc — action=export / import", () => {
 			const config = { EXPORTS_DIR: dir } as unknown as Config;
 			const document = makeDoc("annotated-poster");
 			await source.store.saveDoc(document);
-			await source.documents.loadAll();
 			const annotations = createAnnotations({
 				bus: source.bus,
 				store: source.store,
@@ -1260,7 +1280,6 @@ describe("maket_doc — action=export / import", () => {
 
 			const target = fixture();
 			await target.store.saveDoc(makeDoc(document.name));
-			await target.documents.loadAll();
 			const importTool = createMaketDocTool({
 				bus: target.bus,
 				documents: target.documents,
@@ -1274,7 +1293,7 @@ describe("maket_doc — action=export / import", () => {
 			);
 			expect(importResult.isError).toBeUndefined();
 			expect(
-				target.documents.resolve("annotated-poster (imported)"),
+				await target.documents.resolveOrLoad("annotated-poster (imported)"),
 			).not.toBeNull();
 			expect(await target.store.loadAnnotations()).toEqual([
 				expect.objectContaining({
@@ -1326,8 +1345,6 @@ describe("maket_doc — action=export / import", () => {
 				],
 			};
 			await store.saveCollection(collection);
-			await documents.loadAll();
-
 			const tool = createMaketDocTool({
 				bus,
 				documents,
@@ -1404,7 +1421,6 @@ describe("maket_doc — action=export / import", () => {
 			if (!page) throw new Error("Expected document fixture to have a page");
 			page.html = "<h1>{{ state.title }}</h1>";
 			await store.saveDoc(document);
-			await documents.loadAll();
 			const documentStates = createDocumentStates({ bus, documents, store });
 			await documentStates.initialize(
 				"living-checklist",
@@ -1500,7 +1516,6 @@ describe("maket_doc — action=export / import", () => {
 				if (page) page.html = "<h1>{{ state.title }}</h1>";
 				await store.saveDoc(document);
 			}
-			await documents.loadAll();
 			const documentStates = createDocumentStates({ bus, documents, store });
 			const schema = {
 				type: "object",
@@ -1578,8 +1593,6 @@ describe("maket_doc — action=export / import", () => {
 			const { store, bus, documents, collections } = fixture();
 			const cfg = { EXPORTS_DIR: dir } as unknown as Config;
 			await store.saveDoc(makeDoc("flyer"));
-			await documents.loadAll();
-
 			const tool = createMaketDocTool({
 				bus,
 				documents,
@@ -1601,8 +1614,8 @@ describe("maket_doc — action=export / import", () => {
 				NO_EXTRA,
 			);
 			expect(importRes.isError).toBeUndefined();
-			expect(documents.resolve("flyer")).not.toBeNull();
-			expect(documents.resolve("flyer (imported)")).not.toBeNull();
+			expect(await documents.resolveOrLoad("flyer")).not.toBeNull();
+			expect(await documents.resolveOrLoad("flyer (imported)")).not.toBeNull();
 			await store.close();
 		});
 	});
@@ -1613,8 +1626,6 @@ describe("maket_doc — action=export / import", () => {
 			const cfg = { EXPORTS_DIR: dir } as unknown as Config;
 			await store.saveDoc(makeDoc("a"));
 			await store.saveDoc(makeDoc("b"));
-			await documents.loadAll();
-
 			const tool = createMaketDocTool({
 				bus,
 				documents,
@@ -1686,7 +1697,6 @@ describe("maket_doc — names reserved by Structured Workspace items", () => {
 			data: { title: "Three" },
 		});
 		await store.saveDoc(makeDoc("Scratch"));
-		await documents.loadAll();
 		const tool = createMaketDocTool({
 			bus,
 			documents,
@@ -1712,9 +1722,9 @@ describe("maket_doc — names reserved by Structured Workspace items", () => {
 		expect(
 			await run({ action: "rename", doc: "Scratch", name: "Form three" }),
 		).toEqual({ isError: true, text: 'Document "Form three" already exists' });
-		expect(documents.resolve("Form three")).toBeNull();
+		expect(await documents.resolveOrLoad("Form three")).toBeNull();
 		expect(await store.loadOne("Form three")).toBeNull();
-		expect(documents.resolve("Scratch")).not.toBeNull();
+		expect(await documents.resolveOrLoad("Scratch")).not.toBeNull();
 		expect(
 			(await run({ action: "rename", doc: "Scratch", name: "Form four" }))
 				.isError,

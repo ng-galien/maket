@@ -145,7 +145,7 @@ describe("Collections service", () => {
 	});
 
 	it("binds a collection to a document page", async () => {
-		const { store, bus, documents, collections } = makeStoreDeps();
+		const { store, bus, collections } = makeStoreDeps();
 		const saved = vi.fn();
 		bus.on("document:saved", saved);
 		await collections.save({
@@ -164,8 +164,6 @@ describe("Collections service", () => {
 			},
 		});
 		await store.saveDoc(doc);
-		await documents.loadAll();
-
 		const updated = await collections.bindPage("poster", 0, "clients");
 
 		expect(updated.pages[0]?.collection).toEqual({ name: "clients" });
@@ -177,7 +175,7 @@ describe("Collections service", () => {
 	});
 
 	it("refuses to delete a collection still referenced by a document page", async () => {
-		const { store, documents, collections } = makeStoreDeps();
+		const { store, collections } = makeStoreDeps();
 		await collections.save({
 			name: "clients",
 			schema: clientSchema,
@@ -202,8 +200,6 @@ describe("Collections service", () => {
 			],
 		});
 		await store.saveDoc(doc);
-		await documents.loadAll();
-
 		await expect(collections.delete("clients")).rejects.toThrow(
 			'Collection "clients" is used by poster.',
 		);

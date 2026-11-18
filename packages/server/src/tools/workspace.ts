@@ -130,12 +130,16 @@ type Args = z.infer<typeof MaketWorkspaceSchema>;
 async function runFocus(args: Args, documents: Documents, bus: Bus) {
 	if (!args.doc) return text("doc is required for action=focus", true);
 	if (args.page == null) return text("page is required for action=focus", true);
-	const d = await documents.resolveOrLoad(args.doc);
-	if (!d) return text(`Document "${args.doc}" not found`, true);
 	const pageIdx = args.page - 1;
-	if (pageIdx < 0 || pageIdx >= d.pages.length)
-		return text(`Page ${args.page} not found (${d.pages.length} pages)`, true);
-	d.activePage = pageIdx;
+	const d = await documents.focus(args.doc, pageIdx);
+	if (!d) return text(`Document "${args.doc}" not found`, true);
+	if (d === "page-missing") {
+		const current = await documents.resolveOrLoad(args.doc);
+		return text(
+			`Page ${args.page} not found (${current?.pages.length ?? 0} pages)`,
+			true,
+		);
+	}
 	const p = d.pages[pageIdx];
 	if (!p) return text(`Page ${args.page} not found`, true);
 	const dc = d.canvas;

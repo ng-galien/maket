@@ -19,20 +19,10 @@ export async function handleOpenOnboarding(
 	msg: Extract<WorkspaceCommand, { type: "open_onboarding" }>,
 	ws: WebSocket,
 ): Promise<void> {
-	const doc = await onboardingDocument(ctx, onboardingLocale(msg.lang));
-	const state: WorkspaceStateSignal = {
-		type: "state",
-		doc: ctx.documents.lightView(await ctx.documentRenderer.render(doc)),
-		documentState: await ctx.documentRenderer.stateView(doc),
-		docList: await ctx.documents.list(),
-		collections: await ctx.collections.loadAll(),
-		collectionCursors: await ctx.collectionCursors.snapshot(),
-		annotations: await ctx.pending.all(),
-		charteCss: await ctx.documents.charteCss(doc),
-		addToWorkspace: true,
-		focus: true,
-	};
-	ws.send(JSON.stringify(state));
+	const opened = await onboardingDocument(ctx, onboardingLocale(msg.lang));
+	await ctx.documents.hold(opened.name, async (doc) => {
+		if (doc) await sendOnboardingState(ctx, ws, doc);
+	});
 }
 
 async function onboardingDocument(
@@ -84,4 +74,26 @@ export async function handleTextEdit(
 		result.refusal.code !== "element_not_found"
 	)
 		await ctx.broadcastState(doc);
+}
+
+// The onboarding state assembles one wire snapshot from domain-owned services.
+// code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
+async function sendOnboardingState(
+	ctx: WsHandlerContext,
+	ws: WebSocket,
+	doc: Document,
+): Promise<void> {
+	const state: WorkspaceStateSignal = {
+		type: "state",
+		doc: ctx.documents.lightView(await ctx.documentRenderer.render(doc)),
+		documentState: await ctx.documentRenderer.stateView(doc),
+		docList: await ctx.documents.list(),
+		collections: await ctx.collections.loadAll(),
+		collectionCursors: await ctx.collectionCursors.snapshot(),
+		annotations: await ctx.pending.all(),
+		charteCss: await ctx.documents.charteCss(doc),
+		addToWorkspace: true,
+		focus: true,
+	};
+	ws.send(JSON.stringify(state));
 }

@@ -66,8 +66,6 @@ describe("maket_pdf", () => {
 	it("renders via pdfService and writes the PDF to EXPORTS_DIR", async () => {
 		const { store, documents, config, pdfService, tmp, cleanup } = fixture();
 		await store.saveDoc(makeDoc("d"));
-		await documents.loadAll();
-
 		const tool = createMaketPdfTool({
 			documents,
 			pdfService,
@@ -101,7 +99,6 @@ describe("maket_pdf", () => {
 	it("converts render() throw into an MCP error", async () => {
 		const { store, documents, config, cleanup } = fixture();
 		await store.saveDoc(makeDoc("d"));
-		await documents.loadAll();
 		const pdfService: PdfService = {
 			render: vi.fn(async () => {
 				throw new Error("boom");

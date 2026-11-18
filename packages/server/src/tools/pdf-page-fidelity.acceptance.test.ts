@@ -202,7 +202,6 @@ describe("maket_pdf — page fidelity", () => {
 				})),
 			}),
 		);
-		await documents.loadAll();
 	}
 
 	async function exportPdf(name: string) {

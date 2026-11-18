@@ -332,6 +332,23 @@ describe("SQLite reads across documents, one method at a time", () => {
 		]);
 		db.close();
 	});
+
+	it("writes the active page of setDocumentActivePage without reading or rewriting a page", () => {
+		const db = populatedDatabase();
+		refusePageContent(db);
+		createDocumentRepository(preparedAtFirstRun(db)).setDocumentActivePage(
+			"poster",
+			1,
+		);
+		db.setAuthorizer(null);
+		const stored = createDocumentRepository(db).loadOne("poster");
+		expect(stored?.activePage).toBe(1);
+		expect(stored?.pages.map((page) => page.html)).toEqual([
+			"<p>one</p>",
+			"<p>two</p>",
+		]);
+		db.close();
+	});
 });
 
 type DocumentReferenceAccessOf = ReturnType<

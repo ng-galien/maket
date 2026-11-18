@@ -41,8 +41,7 @@ export const transactionCases: ContractCase[] = [
 			const outside = (async () => {
 				await opened.fired;
 				seen.push(
-					(await other.loadAll())
-						.map((doc) => doc.name)
+					(await other.listDocumentNames())
 						.filter((name) => name !== "outside")
 						.sort(),
 				);
@@ -171,13 +170,13 @@ export const transactionCases: ContractCase[] = [
 				);
 			const after = await Promise.all([
 				store.saveDoc(makeDoc("after")),
-				store.loadAll(),
-				store.loadAll(),
+				store.listDocumentNames(),
+				store.listDocumentNames(),
 			]);
 			await outside;
 			expect(failed).toBe(true);
-			expect(after[1].map((doc) => doc.name)).not.toContain("c");
-			expect((await store.loadAll()).map((doc) => doc.name).sort()).toEqual([
+			expect(after[1]).not.toContain("c");
+			expect((await store.listDocumentNames()).sort()).toEqual([
 				"after",
 				"outside",
 			]);
@@ -191,7 +190,7 @@ export const transactionCases: ContractCase[] = [
 				await Promise.all(
 					["a", "b", "c"].map((name) => store.saveDoc(makeDoc(name))),
 				);
-				return (await store.loadAll()).map((doc) => doc.name).sort();
+				return (await store.listDocumentNames()).sort();
 			});
 			expect(names).toEqual(["a", "b", "c"]);
 		},

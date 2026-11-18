@@ -27,10 +27,7 @@ describe("SQLite schema migrations", () => {
 		const chartes = createCharteRepository(db);
 		const collections = createCollectionRepository(db);
 		const assets = createAssetRepository(db);
-		expect(documents.loadAll().map((doc) => doc.name)).toEqual([
-			"first",
-			"second",
-		]);
+		expect(documents.listDocumentNames()).toEqual(["first", "second"]);
 		expect(chartes.loadAllChartes()).toHaveLength(1);
 		expect(collections.loadAllCollections()).toEqual([]);
 		expect(assets.loadAllAssets()).toHaveLength(1);
@@ -82,7 +79,7 @@ describe("SQLite schema migrations", () => {
 		expect(schemaVersion(db)).toBe(23);
 		expect(hasUniqueDocumentIdIndex(db)).toBe(true);
 		expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
-		expect(createDocumentRepository(db).loadAll()).toHaveLength(2);
+		expect(createDocumentRepository(db).listDocumentNames()).toHaveLength(2);
 		expect(stateData(db)).toEqual(dataBefore);
 		expect(
 			(

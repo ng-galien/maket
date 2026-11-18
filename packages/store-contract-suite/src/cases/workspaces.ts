@@ -181,7 +181,7 @@ export const workspaceCases: ContractCase[] = [
 			]);
 			expect(await store.loadStructuredWorkspace("ws")).toBeNull();
 			expect(await store.loadStructuredWorkspaceItem("ws", "one")).toBeNull();
-			expect((await store.loadAll()).map((doc) => doc.name)).toEqual(["Other"]);
+			expect(await store.listDocumentNames()).toEqual(["Other"]);
 		},
 	},
 	{

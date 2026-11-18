@@ -36,7 +36,6 @@ describe("bundle export — Workspace collection copies", () => {
 			pages: [{ name: "Index", elements: [], html: "<main></main>" }],
 		});
 		await store.saveDoc(index);
-		await documents.loadAll();
 		const pageId = index.pages[0]?.id ?? "";
 		const flowed = (document: Document): Document => ({
 			...document,

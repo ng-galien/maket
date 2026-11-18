@@ -657,6 +657,9 @@ function applyWorkspaceSignal(msg: WorkspaceSignal): void {
 		case "doc_pinned":
 			useStore.getState().applyDocumentPin(msg.name, msg.pinnedAt);
 			break;
+		case "linked_document_missing":
+			useStore.setState({ missingLinkedDocumentId: msg.documentId });
+			break;
 		case "doc_renamed":
 			applyRenamedDocument(msg);
 			break;
@@ -1127,6 +1130,23 @@ function settleAllAnnotationCreates(error: string): void {
 	for (const requestId of annotationEditRequests.keys()) {
 		settleAnnotationEdit(requestId, { ok: false, error });
 	}
+}
+
+/** Ask the server for the document a reading link names by its identifier. */
+export function sendLoadLinkedDoc(
+	documentId: string,
+	structuredWorkspace?: {
+		workspaceId: string;
+		collectionId?: string;
+	},
+): boolean {
+	if (useStore.getState().missingLinkedDocumentId === documentId)
+		useStore.setState({ missingLinkedDocumentId: null });
+	return wsSend({
+		type: "load_linked_document",
+		documentId,
+		...(structuredWorkspace ? { structuredWorkspace } : {}),
+	});
 }
 
 export function sendLoadDoc(

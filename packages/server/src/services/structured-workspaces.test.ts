@@ -247,7 +247,7 @@ describe("StructuredWorkspaces", () => {
 			documentName: "Delivery — Backlog",
 		});
 		expect(
-			documents.resolve(collectionDocument?.documentName ?? ""),
+			await documents.resolveOrLoad(collectionDocument?.documentName ?? ""),
 		).toMatchObject({
 			dataModel: "state",
 			meta: {
@@ -264,7 +264,7 @@ describe("StructuredWorkspaces", () => {
 		).toMatchObject({ revision: 1, data: {} });
 
 		const item = await addTask(workspaces);
-		expect(documents.resolve(item.documentName)).toBeNull();
+		expect(await documents.resolveOrLoad(item.documentName)).toBeNull();
 		expect(
 			await store.loadStructuredWorkspaceItem(workspace.id, "task-1"),
 		).toMatchObject({
@@ -274,7 +274,7 @@ describe("StructuredWorkspaces", () => {
 			data: { kind: "task", title: "Ship", done: false },
 		});
 		const document = await workspaces.openItem(workspace.id, item.documentName);
-		expect(document).toBe(documents.resolve(item.documentName));
+		expect(document).toBe(await documents.resolveOrLoad(item.documentName));
 		expect(document).toMatchObject({
 			id: item.documentId,
 			name: "Ship the release",
@@ -712,9 +712,9 @@ describe("StructuredWorkspaces", () => {
 			},
 		});
 		expect(represented.revision).toBe(2);
-		expect(documents.resolve(item.documentName)?.pages[0]?.html).toContain(
-			"Alternate",
-		);
+		expect(
+			(await documents.resolveOrLoad(item.documentName))?.pages[0]?.html,
+		).toContain("Alternate");
 		expect(
 			(await documentStates.get(item.documentName))?.current.revision,
 		).toBe(1);
@@ -803,7 +803,7 @@ describe("StructuredWorkspaces", () => {
 		const collectionDocumentName = (await workspaces.get("Delivery"))
 			?.collectionDocuments[0]?.documentName;
 		const collectionDocument = collectionDocumentName
-			? documents.resolve(collectionDocumentName)
+			? await documents.resolveOrLoad(collectionDocumentName)
 			: null;
 		if (!collectionDocument)
 			throw new Error("Instantiated collection document missing.");
@@ -908,7 +908,7 @@ describe("StructuredWorkspaces", () => {
 		await expect(workspaces.deleteItem("Delivery", "task-1")).resolves.toBe(
 			true,
 		);
-		expect(documents.resolve(item.documentName)).toBeNull();
+		expect(await documents.resolveOrLoad(item.documentName)).toBeNull();
 		expect(await store.loadOne(item.documentName)).toBeNull();
 		expect(
 			await store.loadStructuredWorkspaceItem(workspace.id, "task-1"),
@@ -928,7 +928,7 @@ describe("StructuredWorkspaces", () => {
 		await expect(workspaces.deleteItem("Delivery", "task-1")).resolves.toBe(
 			true,
 		);
-		expect(documents.resolve(unopened.documentName)).toBeNull();
+		expect(await documents.resolveOrLoad(unopened.documentName)).toBeNull();
 		expect(
 			await store.loadStructuredWorkspaceItem(workspace.id, "task-1"),
 		).toBeNull();
@@ -1001,7 +1001,9 @@ describe("StructuredWorkspaces", () => {
 		const collection = (await workspaces.get(workspace.id))
 			?.collectionDocuments[0];
 		if (!itemDocument || !collection) throw new Error("Fixture incomplete.");
-		const collectionDocument = documents.resolve(collection.documentName);
+		const collectionDocument = await documents.resolveOrLoad(
+			collection.documentName,
+		);
 		if (!collectionDocument) throw new Error("Collection document missing.");
 		const itemPageIds = itemDocument.pages.map((page) => page.id);
 		const itemHistory = await documentStates.history(item.documentName);
@@ -1020,7 +1022,7 @@ describe("StructuredWorkspaces", () => {
 			name: "Operations",
 			revision: 2,
 		});
-		expect(documents.resolve(item.documentName)).toMatchObject({
+		expect(await documents.resolveOrLoad(item.documentName)).toMatchObject({
 			id: itemDocument.id,
 			name: "Ship the release",
 			category: "Structured Workspaces/Operations",
@@ -1098,8 +1100,8 @@ describe("StructuredWorkspaces", () => {
 			]),
 		);
 		expect(await workspaces.get(workspace.id)).toBeNull();
-		expect(documents.resolve(template.name)).toBeNull();
-		expect(documents.resolve(item.documentName)).toBeNull();
+		expect(await documents.resolveOrLoad(template.name)).toBeNull();
+		expect(await documents.resolveOrLoad(item.documentName)).toBeNull();
 		expect(
 			itemDocumentId ? await store.loadDocumentState(itemDocumentId) : null,
 		).toBeNull();
@@ -1109,7 +1111,9 @@ describe("StructuredWorkspaces", () => {
 		expect(await store.loadAnnotations()).toEqual([
 			expect.objectContaining({ id: "free-note", docName: free.name }),
 		]);
-		expect(documents.resolve(free.name)).toMatchObject({ id: free.id });
+		expect(await documents.resolveOrLoad(free.name)).toMatchObject({
+			id: free.id,
+		});
 		expect(await store.loadCharte("Global brand")).toEqual({
 			name: "Global brand",
 			tokens: {},
@@ -1131,8 +1135,10 @@ describe("StructuredWorkspaces", () => {
 		expect(renamed.collectionDocuments[0]?.documentName).toBe(
 			"Operations — Backlog 2",
 		);
-		expect(documents.resolve("Operations — Backlog")?.id).toBe(collision.id);
-		expect(documents.resolve("Delivery — Backlog")).toBeNull();
+		expect((await documents.resolveOrLoad("Operations — Backlog"))?.id).toBe(
+			collision.id,
+		);
+		expect(await documents.resolveOrLoad("Delivery — Backlog")).toBeNull();
 		await store.close();
 	});
 });
@@ -1664,7 +1670,7 @@ describe("StructuredWorkspaces compact template styles", () => {
 		const key = cards[0]?.getAttribute("data-maket-compact-template");
 
 		expect(styles).toHaveLength(1);
-		expect(key).toBe(`${documents.resolve(card.name)?.id}-0`);
+		expect(key).toBe(`${(await documents.resolveOrLoad(card.name))?.id}-0`);
 		expect(styles[0]?.getAttribute("data-maket-compact-style")).toBe(key);
 		expect(
 			cards.every(
@@ -1735,8 +1741,10 @@ describe("StructuredWorkspaces definition control and check", () => {
 			"Books — Items — detail template",
 			"Books — Items — card template",
 		]);
-		for (const document of await store.loadAll())
-			expect(document.category).toBe("Structured Workspaces/Books");
+		for (const name of await store.listDocumentNames())
+			expect((await store.loadOne(name))?.category).toBe(
+				"Structured Workspaces/Books",
+			);
 		expect(await workspaces.check(workspace.id)).toMatchObject({
 			verdict: "ready",
 			findings: [expect.objectContaining({ severity: "hint", object: "item" })],
@@ -1891,7 +1899,9 @@ describe("StructuredWorkspaces definition control and check", () => {
 				collections: { items: { name: "Items", identity: "/id" } },
 			},
 		});
-		const oldDetail = documents.resolve("Books — Items — detail template");
+		const oldDetail = await documents.resolveOrLoad(
+			"Books — Items — detail template",
+		);
 		await workspaces.updateDefinition({
 			workspace: workspace.id,
 			expectedRevision: 1,
@@ -1904,7 +1914,9 @@ describe("StructuredWorkspaces definition control and check", () => {
 				},
 			},
 		});
-		const detail = documents.resolve("Books — Items — detail template");
+		const detail = await documents.resolveOrLoad(
+			"Books — Items — detail template",
+		);
 		expect(detail?.id).not.toBe(oldDetail?.id);
 		expect(detail?.pages[0]?.html).toContain('data-id="book"');
 		expect(await documents.resolveById(oldDetail?.id ?? "")).toBeNull();
@@ -1938,8 +1950,10 @@ describe("StructuredWorkspaces definition control and check", () => {
 	async function legacyWorkspace(
 		documents: ReturnType<typeof createDocuments>,
 	) {
-		const template = documents.resolve("Books — Items — index template");
-		const collection = documents.resolve("Books — Items");
+		const template = await documents.resolveOrLoad(
+			"Books — Items — index template",
+		);
+		const collection = await documents.resolveOrLoad("Books — Items");
 		if (!template?.pages[0] || !collection) throw new Error("No index.");
 		template.canvas = { ...a4 };
 		template.pages[0].html = legacyIndexHtml("Mes pièces");
@@ -1960,7 +1974,7 @@ describe("StructuredWorkspaces definition control and check", () => {
 		});
 		await workspaces.get(workspace.id);
 		for (const name of ["Books — Items — index template", "Books — Items"])
-			expect(documents.resolve(name)?.canvas).toMatchObject({
+			expect((await documents.resolveOrLoad(name))?.canvas).toMatchObject({
 				format: "AUTO",
 				w: 96,
 				h: 1,
@@ -1969,7 +1983,7 @@ describe("StructuredWorkspaces definition control and check", () => {
 			"Books — Items — detail template",
 			"Books — Items — card template",
 		])
-			expect(documents.resolve(name)?.canvas).toMatchObject({
+			expect((await documents.resolveOrLoad(name))?.canvas).toMatchObject({
 				format: "A4",
 				w: 210,
 				h: 297,
@@ -1994,7 +2008,7 @@ describe("StructuredWorkspaces definition control and check", () => {
 			},
 		});
 		expect(
-			documents.resolve("Books — Items — index template")?.canvas,
+			(await documents.resolveOrLoad("Books — Items — index template"))?.canvas,
 		).toMatchObject({ format: "A4", w: 210 });
 		await store.close();
 	});
@@ -2055,9 +2069,9 @@ describe("StructuredWorkspaces definition control and check", () => {
 			expectedRevision: 1,
 			representationSchema: { collections: { items: { name: "Items" } } },
 		});
-		expect(documents.resolve("Books — Items — index template")?.id).toBe(
-			template.id,
-		);
+		expect(
+			(await documents.resolveOrLoad("Books — Items — index template"))?.id,
+		).toBe(template.id);
 		expect(template.canvas).toMatchObject({ format: "AUTO", w: 96 });
 		expect(collection.canvas).toMatchObject({ format: "AUTO", w: 96 });
 		await store.close();
@@ -2108,7 +2122,9 @@ describe("StructuredWorkspaces definition control and check", () => {
 				},
 			});
 			await workspaces.get(workspace.id);
-			const template = documents.resolve("Books — Items — index template");
+			const template = await documents.resolveOrLoad(
+				"Books — Items — index template",
+			);
 			const page = template?.pages[0];
 			if (!template || !page?.html) throw new Error("No index.");
 			if (change === "title")
@@ -2146,7 +2162,9 @@ describe("StructuredWorkspaces definition control and check", () => {
 			},
 		});
 		await workspaces.get(workspace.id);
-		const template = documents.resolve("Books — Items — index template");
+		const template = await documents.resolveOrLoad(
+			"Books — Items — index template",
+		);
 		expect(template?.meta.structuredWorkspaceGenerated).toBeUndefined();
 		expect(await fullPageWarning(workspaces, workspace.id)).toEqual([]);
 		await workspaces.syncTemplates(workspace.id, "items");
@@ -2235,7 +2253,8 @@ describe("StructuredWorkspaces definition control and check", () => {
 			},
 		});
 		expect(
-			documents.resolve("Livres — Items — detail template")?.pages[0]?.html,
+			(await documents.resolveOrLoad("Livres — Items — detail template"))
+				?.pages[0]?.html,
 		).toContain("<dt>Année</dt><dd>{{ state.année }}</dd>");
 		const check = await workspaces.check(workspace.id);
 		expect(check.verdict).toBe("ready");
@@ -2391,8 +2410,8 @@ describe("StructuredWorkspaces definition control and check", () => {
 			check.findings.filter((finding) => finding.object === "template"),
 		).toEqual([]);
 		expect(
-			documents.resolve("Alternatives — Items — detail template")?.pages[0]
-				?.html,
+			(await documents.resolveOrLoad("Alternatives — Items — detail template"))
+				?.pages[0]?.html,
 		).toContain("{{ state.title }}");
 		expect(
 			(await store.listDocumentNames()).filter((name) => / \d+$/.test(name)),
@@ -2482,11 +2501,11 @@ describe("StructuredWorkspaces definition control and check", () => {
 			},
 		});
 		for (const name of ["Shelf index", "Shelf detail"])
-			expect(documents.resolve(name)?.category).toBe(
+			expect((await documents.resolveOrLoad(name))?.category).toBe(
 				"Structured Workspaces/Books",
 			);
-		const detailOwner =
-			documents.resolve("Shelf detail")?.meta.structuredWorkspace;
+		const detailOwner = (await documents.resolveOrLoad("Shelf detail"))?.meta
+			.structuredWorkspace;
 		if (detailOwner?.role !== "template") throw new Error("Owner missing.");
 		expect(detailOwner.previousCategory).toBe("general");
 		delete detailOwner.previousCategory;
@@ -2503,16 +2522,18 @@ describe("StructuredWorkspaces definition control and check", () => {
 				},
 			},
 		});
-		expect(documents.resolve("Shelf index")).toMatchObject({
+		expect(await documents.resolveOrLoad("Shelf index")).toMatchObject({
 			category: "Library shelf",
 			meta: {},
 		});
 		expect(
-			documents.resolve("Shelf index")?.meta.structuredWorkspace,
+			(await documents.resolveOrLoad("Shelf index"))?.meta.structuredWorkspace,
 		).toBeUndefined();
-		expect(documents.resolve("Shelf detail")?.category).toBe("Templates");
+		expect((await documents.resolveOrLoad("Shelf detail"))?.category).toBe(
+			"Templates",
+		);
 		expect(
-			documents.resolve("Shelf detail")?.meta.structuredWorkspace,
+			(await documents.resolveOrLoad("Shelf detail"))?.meta.structuredWorkspace,
 		).toBeUndefined();
 		expect((await workspaces.check(workspace.id)).verdict).toBe("ready");
 		await store.close();
@@ -2570,7 +2591,9 @@ describe("StructuredWorkspaces definition control and check", () => {
 			stricter,
 			current.representationSchema,
 		);
-		const detail = documents.resolve("Books — Items — detail template");
+		const detail = await documents.resolveOrLoad(
+			"Books — Items — detail template",
+		);
 		if (!detail?.pages[0]) throw new Error("Detail missing.");
 		detail.pages[0].html = `${detail.pages[0].html}<p data-id="note">Note</p>`;
 		const loadBatch = store.loadStructuredWorkspaceItemBatch.bind(store);
@@ -2621,9 +2644,15 @@ describe("StructuredWorkspaces definition control and check", () => {
 
 /** A second engine over the Store of `store`, holding no document in
  * memory, as after a restart. */
-function restarted(store: ReturnType<typeof createSQLiteStore>) {
+function restarted(
+	store: ReturnType<typeof createSQLiteStore>,
+	cacheSize = 64,
+) {
 	const bus = createBus();
-	const documents = createDocuments({ store });
+	const documents = createDocuments({
+		store,
+		config: { DOCUMENT_CACHE_SIZE: cacheSize },
+	});
 	const documentStates = createDocumentStates({ store, documents, bus });
 	const workspaces = structuredWorkspacesWithSources({
 		store,
@@ -2635,6 +2664,48 @@ function restarted(store: ReturnType<typeof createSQLiteStore>) {
 }
 
 describe("StructuredWorkspaces searches read the Store", () => {
+	it("removes at the end of an export the item documents created for it, absent from memory, and keeps the one a user changed meanwhile", async () => {
+		const { store, workspaces } = await fixture();
+		await addTask(workspaces);
+		await workspaces.addItem({
+			workspace: "Delivery",
+			itemId: "task-2",
+			collectionId: "backlog",
+			bindingId: "task",
+			documentName: "Write the notes",
+			data: { id: "task-2", kind: "task", title: "Notes", done: false },
+		});
+		const fresh = restarted(store, 1);
+		const materialized =
+			await fresh.workspaces.materializeItemDocuments(undefined);
+		expect([...materialized.held].sort()).toEqual([
+			"Ship the release",
+			"Write the notes",
+		]);
+		await fresh.documents.change("Write the notes", (document) => {
+			document.meta.teamNotes = "changed during the export";
+		});
+		await fresh.bus.emit("document:saved", { docName: "Write the notes" });
+		await store.saveDoc(
+			createDocument({
+				name: "Elsewhere",
+				canvas: {
+					format: "A4",
+					orientation: "portrait",
+					w: 210,
+					h: 297,
+					bg: "#fff",
+				},
+			}),
+		);
+		await fresh.documents.resolveOrLoad("Elsewhere");
+		await fresh.workspaces.releaseItemDocuments(materialized.held);
+		expect(await store.loadOne("Ship the release")).toBeNull();
+		expect((await store.loadOne("Write the notes"))?.meta.teamNotes).toBe(
+			"changed during the export",
+		);
+	});
+
 	it("refuses to sync templates when an item document no one opened since the start is locked", async () => {
 		const { store, documents, workspaces, workspace } = await fixture();
 		const item = await addTask(workspaces);
@@ -2644,7 +2715,6 @@ describe("StructuredWorkspaces searches read the Store", () => {
 		});
 		expect(locked.ok).toBe(true);
 		const fresh = restarted(store);
-		expect(fresh.documents.resolve(item.documentName)).toBeNull();
 		await expect(fresh.workspaces.syncTemplates("Delivery")).rejects.toThrow(
 			`Document "${item.documentName}" is locked`,
 		);
@@ -2700,7 +2770,6 @@ describe("StructuredWorkspaces searches read the Store", () => {
 			}),
 		]);
 		const fresh = restarted(store);
-		expect(fresh.documents.resolve(template.name)).toBeNull();
 		const created = await fresh.workspaces.create({
 			name: "Library",
 			dataSchema,
@@ -2804,7 +2873,7 @@ function refuseWholeDocuments(
 	{ fail = true } = {},
 ) {
 	const read: string[] = [];
-	for (const method of ["loadAll", "loadOne", "loadById"] as const) {
+	for (const method of ["loadOne", "loadById"] as const) {
 		const original = store[method].bind(store) as (
 			...args: unknown[]
 		) => Promise<unknown>;

@@ -33,7 +33,6 @@ import { type Documents, refuse } from "../services/documents.js";
 import type { PageComposition } from "../services/page-composition.js";
 import {
 	canUpdateDocumentMetadata,
-	isStructuredWorkspaceItem,
 	lockedDocumentMessage,
 } from "../services/structured-workspace-policy.js";
 import { computeCanvasDims } from "../types.js";
@@ -414,15 +413,9 @@ async function runLookup(args: Args, documents: Documents, store: Store) {
 	const timestamps = await store.listTimestamps();
 	const doc = await documents.resolveOrLoad(args.doc);
 	if (!doc) {
-		const listed: string[] = [];
-		for (const name of timestamps.keys()) {
-			const candidate = documents.resolve(name);
-			const shown = candidate
-				? !isStructuredWorkspaceItem(candidate)
-				: (await store.loadStructuredWorkspaceItemByDocumentName(name)) ===
-					null;
-			if (shown) listed.push(name);
-		}
+		const listed = await store.listDocumentNames({
+			withoutItemDocuments: true,
+		});
 		const near = nearDocumentNames(args.doc, listed);
 		return text(
 			near.length

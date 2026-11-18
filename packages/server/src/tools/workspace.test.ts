@@ -1,7 +1,8 @@
-import type { Store } from "@maket/store";
+import type { Document, Store } from "@maket/store";
 import { createDocument } from "@maket/store";
 import { createSQLiteStore } from "@maket/store-sqlite";
 import { describe, expect, it, vi } from "vitest";
+import { registerServerEvents } from "../server-events.js";
 import {
 	type Annotations,
 	createAnnotations,
@@ -73,7 +74,6 @@ describe("maket_workspace — action=focus", () => {
 		const { store, bus, documents, pending, collectionCursors } =
 			await fixture();
 		await store.saveDoc(makeDoc("d", 3));
-		await documents.loadAll();
 		const focused = vi.fn();
 		bus.on("document:focused", focused);
 
@@ -89,8 +89,123 @@ describe("maket_workspace — action=focus", () => {
 			NO_EXTRA,
 		);
 		expect(res.isError).toBeUndefined();
-		expect(documents.resolve("d")?.activePage).toBe(1);
+		expect((await documents.resolveOrLoad("d"))?.activePage).toBe(1);
 		expect(focused).toHaveBeenCalledWith({ docName: "d" });
+		await store.close();
+	});
+
+	it("opens the application on the page focused, on a document released from memory and during a concurrent modification, without moving it in the library", async () => {
+		const store = createSQLiteStore(":memory:");
+		const bus = createBus();
+		const documents = createDocuments({
+			store,
+			config: { DOCUMENT_CACHE_SIZE: 1 },
+		});
+		const pending = createAnnotations({ bus, store });
+		const collectionCursors = createCollectionCursors({
+			bus,
+			documents,
+			store,
+		});
+		const broadcast = vi.fn();
+		registerServerEvents({
+			bus,
+			collections: { loadAll: () => [] } as never,
+			collectionCursors,
+			documents,
+			documentRenderer: {
+				render: async (doc: Document) => doc,
+				stateView: async () => null,
+			} as never,
+			itemWindows: {} as never,
+			mermaidDiagrams: {
+				refreshCharte: async () => ({ docNames: [], errors: [] }),
+				refreshDocument: async () => ({ docNames: [], errors: [] }),
+			},
+			structuredWorkspaces: { listViews: () => [] } as never,
+			wsRegistry: { broadcast } as never,
+			pending,
+			store,
+		});
+		await store.saveDoc(makeDoc("focused", 3));
+		await store.saveDoc(makeDoc("later"));
+		const tool = createMaketWorkspaceTool({
+			bus,
+			documents,
+			pending,
+			collectionCursors,
+			displayedDocuments: createDisplayedDocuments({ bus }),
+		});
+		await documents.resolveOrLoad("focused");
+		await documents.resolveOrLoad("later");
+		const focusedStates = () =>
+			broadcast.mock.calls
+				.map(([message]) => message)
+				.filter(
+					(message) =>
+						message.type === "state" && message.doc?.name === "focused",
+				)
+				.map((message) => message.doc.activePage);
+		const first = await tool.handler(
+			{ action: "focus", doc: "focused", page: 2 },
+			NO_EXTRA,
+		);
+		expect(first.isError).toBeUndefined();
+		expect(focusedStates()).toEqual([1]);
+		expect((await store.loadOne("focused"))?.activePage).toBe(1);
+		const saveDoc = store.saveDoc.bind(store);
+		let release: () => void = () => {};
+		const held = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		vi.spyOn(store, "saveDoc").mockImplementationOnce(async (document) => {
+			await held;
+			await saveDoc(document);
+		});
+		const modification = documents.change("focused", (document) => {
+			document.meta.teamNotes = "concurrent";
+		});
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		const second = tool.handler(
+			{ action: "focus", doc: "focused", page: 3 },
+			NO_EXTRA,
+		);
+		release();
+		await modification;
+		expect((await second).isError).toBeUndefined();
+		expect(focusedStates().at(-1)).toBe(2);
+		const stored = await store.loadOne("focused");
+		expect([stored?.activePage, stored?.meta.teamNotes]).toEqual([
+			2,
+			"concurrent",
+		]);
+		vi.restoreAllMocks();
+		await store.close();
+	});
+
+	it("leaves the last save and the place in the library of a focused document unchanged", async () => {
+		const { store, bus, documents, pending, collectionCursors } =
+			await fixture();
+		await store.saveDoc(makeDoc("focused", 2));
+		await store.saveDoc(makeDoc("later"));
+		const before = {
+			updatedAt: (await store.listTimestamps()).get("focused"),
+			order: (await documents.list()).map((entry) => entry.name),
+		};
+		const tool = createMaketWorkspaceTool({
+			bus,
+			documents,
+			pending,
+			collectionCursors,
+			displayedDocuments: createDisplayedDocuments({ bus }),
+		});
+		await tool.handler({ action: "focus", doc: "focused", page: 2 }, NO_EXTRA);
+		expect((await store.listTimestamps()).get("focused")).toBe(
+			before.updatedAt,
+		);
+		expect((await documents.list()).map((entry) => entry.name)).toEqual(
+			before.order,
+		);
 		await store.close();
 	});
 
@@ -116,7 +231,6 @@ describe("maket_workspace — action=focus", () => {
 		const { store, bus, documents, pending, collectionCursors } =
 			await fixture();
 		await store.saveDoc(makeDoc("d", 2));
-		await documents.loadAll();
 		const tool = createMaketWorkspaceTool({
 			bus,
 			documents,
@@ -171,8 +285,6 @@ describe("maket_workspace — action=state", () => {
 		const d = makeDoc("d", 2);
 		d.meta.charte = "brand";
 		await store.saveDoc(d);
-		await documents.loadAll();
-
 		const tool = createMaketWorkspaceTool({
 			bus,
 			documents,
@@ -210,7 +322,6 @@ describe("maket_workspace — action=lock", () => {
 		const { store, bus, documents, pending, collectionCursors } =
 			await fixture();
 		await store.saveDoc(makeDoc("doc"));
-		await documents.loadAll();
 		const metaUpdated = vi.fn();
 		bus.on("meta:updated", metaUpdated);
 
@@ -226,7 +337,7 @@ describe("maket_workspace — action=lock", () => {
 			NO_EXTRA,
 		);
 		expect(lockRes.isError).toBeUndefined();
-		expect(documents.resolve("doc")?.meta.locked).toBe(true);
+		expect((await documents.resolveOrLoad("doc"))?.meta.locked).toBe(true);
 		expect((await store.loadOne("doc"))?.meta.locked).toBe(true);
 		expect(metaUpdated).toHaveBeenCalledWith({ docName: "doc" });
 
@@ -235,7 +346,7 @@ describe("maket_workspace — action=lock", () => {
 			NO_EXTRA,
 		);
 		expect(unlockRes.isError).toBeUndefined();
-		expect(documents.resolve("doc")?.meta.locked).toBe(false);
+		expect((await documents.resolveOrLoad("doc"))?.meta.locked).toBe(false);
 		await store.close();
 	});
 
@@ -243,7 +354,6 @@ describe("maket_workspace — action=lock", () => {
 		const { store, bus, documents, pending, collectionCursors } =
 			await fixture();
 		await store.saveDoc(makeDoc("doc"));
-		await documents.loadAll();
 		const tool = createMaketWorkspaceTool({
 			bus,
 			documents,
@@ -253,9 +363,9 @@ describe("maket_workspace — action=lock", () => {
 		});
 
 		await tool.handler({ action: "lock", doc: "doc" }, NO_EXTRA);
-		expect(documents.resolve("doc")?.meta.locked).toBe(true);
+		expect((await documents.resolveOrLoad("doc"))?.meta.locked).toBe(true);
 		await tool.handler({ action: "lock", doc: "doc" }, NO_EXTRA);
-		expect(documents.resolve("doc")?.meta.locked).toBe(false);
+		expect((await documents.resolveOrLoad("doc"))?.meta.locked).toBe(false);
 		await store.close();
 	});
 
