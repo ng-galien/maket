@@ -133,17 +133,13 @@ test.describe("reading link of an item document absent from memory", () => {
 		await mcp.call("maket_doc", { action: "lookup", doc: "Elsewhere one" });
 		const reader = await context.newPage();
 		await reader.setViewportSize({ width: 412, height: 915 });
-		try {
-			await reader.goto(link.path);
-			await expect(
-				reader.locator(`[data-linked-document="${link.documentId}"]`),
-			).toBeVisible();
-			await expect(reader.getByText("Document not found.")).toHaveCount(0);
-			await expect(
-				reader.locator("[data-linked-document] header h1"),
-			).toHaveText(itemDocument);
-		} finally {
-			await reader.close();
-		}
+		await reader.goto(link.path);
+		await expect(
+			reader.locator(`[data-linked-document="${link.documentId}"]`),
+		).toBeVisible();
+		await expect(reader.getByText("Document not found.")).toHaveCount(0);
+		await expect(reader.locator("[data-linked-document] header h1")).toHaveText(
+			itemDocument,
+		);
 	});
 });

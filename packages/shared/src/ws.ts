@@ -111,8 +111,6 @@ export interface DocumentRemovedSignal {
 	name: string;
 }
 
-/** A document's pin changed. Clients update the matching document list
- * entry; `pinnedAt` is null once the document is unpinned. */
 /** Sent to the one reader that asked for a linked document no document
  * bears the identifier of. */
 export interface LinkedDocumentMissingSignal {
@@ -120,6 +118,8 @@ export interface LinkedDocumentMissingSignal {
 	documentId: string;
 }
 
+/** A document's pin changed. Clients update the matching document list
+ * entry; `pinnedAt` is null once the document is unpinned. */
 export interface DocumentPinnedSignal {
 	type: "doc_pinned";
 	name: string;
