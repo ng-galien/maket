@@ -6,6 +6,7 @@ import { charteCases } from "./cases/chartes.js";
 import { collectionCases } from "./cases/collections.js";
 import { crossingCases } from "./cases/crossings.js";
 import { cursorCases } from "./cases/cursors.js";
+import { documentReferenceCases } from "./cases/document-references.js";
 import { documentStateCases } from "./cases/document-states.js";
 import { documentCases } from "./cases/documents.js";
 import { itemQueryCases } from "./cases/item-query.js";
@@ -16,6 +17,7 @@ import type { ContractCase, StoreContractFactory } from "./subject.js";
 
 const caseGroups: ReadonlyArray<ContractCase[]> = [
 	documentCases,
+	documentReferenceCases,
 	charteCases,
 	collectionCases,
 	cursorCases,

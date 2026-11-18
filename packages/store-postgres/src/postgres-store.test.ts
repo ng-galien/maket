@@ -93,7 +93,7 @@ describe("PostgreSQL Store creation", () => {
 });
 
 describe("PostgreSQL document summaries", () => {
-	it("read neither the html nor the elements of any page", async () => {
+	it("read neither the html nor the elements of any page, nor do the reads across documents and the category write", async () => {
 		const tenantId = newTenant();
 		const store = await createPostgresStore({
 			pool: pool("application"),
@@ -123,6 +123,9 @@ describe("PostgreSQL document summaries", () => {
 			await admin.query(`GRANT USAGE ON SCHEMA maket TO ${role}`);
 			await admin.query(`GRANT SELECT ON maket.documents TO ${role}`);
 			await admin.query(
+				`GRANT UPDATE (category, updated_at) ON maket.documents TO ${role}`,
+			);
+			await admin.query(
 				`GRANT SELECT (tenant_id, doc_name, idx, id, name, json_forms, canvas, collection, provenance) ON maket.pages TO ${role}`,
 			);
 			const asRestrictedRole = async <T>(
@@ -146,6 +149,46 @@ describe("PostgreSQL document summaries", () => {
 			expect(summaries.map((entry) => [entry.name, entry.pageCount])).toEqual([
 				["poster", 2],
 			]);
+			const crossings = await asRestrictedRole(async (session) => ({
+				charte: await repository.listDocumentsByCharte(session, "brand"),
+				workspace: await repository.listStructuredWorkspaceDocuments(
+					session,
+					"ws",
+					{ role: "collection", collectionId: "items" },
+				),
+				references: await repository.loadDocumentReferences(session, {
+					names: ["poster"],
+				}),
+				bindings: await repository.listPageCollectionBindings(session),
+				location: await repository.locatePage(
+					session,
+					(await repository.listDocumentsInCategory(session, "general"))[0]
+						?.id ?? "",
+					"p2",
+				),
+				count: await repository.countDocuments(session, {
+					withoutItemDocuments: true,
+				}),
+				names: await repository.listDocumentNames(session),
+				pin: await repository.latestPinnedAt(session),
+				moved: await repository.setDocumentCategories(session, [
+					{ name: "poster", category: "archive" },
+				]),
+			}));
+			expect(crossings).toMatchObject({
+				charte: [],
+				workspace: [],
+				references: [{ name: "poster" }],
+				bindings: [{ documentName: "poster", pageIndex: 1, pageId: "p2" }],
+				location: {
+					documentName: "poster",
+					pageIndex: 1,
+					collection: "clients",
+				},
+				count: 1,
+				names: ["poster"],
+				pin: null,
+			});
 			await expect(
 				asRestrictedRole((session) => repository.loadOne(session, "poster")),
 			).rejects.toThrow("permission denied for table pages");

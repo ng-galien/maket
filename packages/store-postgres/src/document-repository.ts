@@ -8,6 +8,7 @@ import {
 	ownedByStructuredWorkspace,
 	type Page,
 } from "@maket/store";
+import { createDocumentReferenceAccess } from "./document-reference-reader.js";
 import type { Implementation } from "./implementation.js";
 import {
 	milliseconds,
@@ -70,6 +71,7 @@ export function createDocumentRepository(
 	scope: TenantScope,
 ): Implementation<DocumentRepository> {
 	const sql = documentStatements(scope);
+	const references = createDocumentReferenceAccess(scope);
 
 	async function saveOne(db: Session, d: Document): Promise<void> {
 		await db.run(sql.upsert, [
@@ -188,6 +190,7 @@ export function createDocumentRepository(
 			}
 			return summaries;
 		},
+		...references,
 	};
 }
 

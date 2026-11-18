@@ -9,6 +9,7 @@ import {
 	ownedByStructuredWorkspace,
 	type Page,
 } from "@maket/store";
+import { createDocumentReferenceAccess } from "./document-reference-reader.js";
 import {
 	DOCUMENT_NOW_SQL,
 	NEXT_DOCUMENT_UPDATED_AT_SQL,
@@ -49,6 +50,7 @@ export function createDocumentRepository(
 ): Synchronous<DocumentRepository> {
 	const statements = prepareDocumentStatements(db);
 	const listDocumentSummaries = createDocumentSummaryReader(db);
+	const references = createDocumentReferenceAccess(db);
 
 	function saveDocInner(d: Document): void {
 		statements.docUpsert.run({
@@ -158,6 +160,7 @@ export function createDocumentRepository(
 			return map;
 		},
 		listDocumentSummaries,
+		...references,
 	};
 }
 

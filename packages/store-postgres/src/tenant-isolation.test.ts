@@ -156,6 +156,75 @@ function exercises(marker: string): Exercise[] {
 					).map((entry) => entry.name),
 				).toEqual(["Shared"]),
 		],
+		[
+			"listDocumentsByCharte",
+			async (s) => expect(await s.listDocumentsByCharte("brand")).toEqual([]),
+		],
+		[
+			"listStructuredWorkspaceDocuments",
+			async (s) =>
+				expect(
+					(await s.listStructuredWorkspaceDocuments("ws")).map(
+						(entry) => entry.id,
+					),
+				).toEqual(["doc-owned"]),
+		],
+		[
+			"loadDocumentReferences",
+			async (s) =>
+				expect(
+					(
+						await s.loadDocumentReferences({
+							ids: ["doc-shared"],
+							names: ["Owned"],
+						})
+					)
+						.map((entry) => entry.name)
+						.sort(),
+				).toEqual(["Owned", "Shared"]),
+		],
+		[
+			"listPageCollectionBindings",
+			async (s) => expect(await s.listPageCollectionBindings()).toEqual([]),
+		],
+		[
+			"locatePage",
+			async (s) =>
+				expect(await s.locatePage("doc-shared", "page-1")).toEqual({
+					documentName: "Shared",
+					pageIndex: 0,
+					collection: null,
+				}),
+		],
+		["countDocuments", async (s) => expect(await s.countDocuments()).toBe(2)],
+		[
+			"listDocumentNames",
+			async (s) =>
+				expect((await s.listDocumentNames()).sort()).toEqual([
+					"Owned",
+					"Shared",
+				]),
+		],
+		[
+			"latestPinnedAt",
+			async (s) => expect(await s.latestPinnedAt()).toBeNull(),
+		],
+		[
+			"listDocumentsInCategory",
+			async (s) =>
+				expect(
+					(await s.listDocumentsInCategory("general"))
+						.map((entry) => entry.name)
+						.sort(),
+				).toEqual(["Owned", "Shared"]),
+		],
+		[
+			"setDocumentCategories",
+			async (s) => {
+				await s.setDocumentCategories([{ name: "Owned", category: "moved" }]);
+				expect((await s.loadOne("Owned"))?.category).toBe("moved");
+			},
+		],
 		["loadAllChartes", async (s) => own(await s.loadAllChartes())],
 		[
 			"loadCharte",
