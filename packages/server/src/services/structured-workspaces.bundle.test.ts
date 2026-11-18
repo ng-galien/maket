@@ -358,3 +358,41 @@ describe("an imported item document whose bundled page is bound to a collection"
 		expect(await target.collectionCursors.snapshot()).toEqual([]);
 	});
 });
+
+describe("a bundle whose Structured Workspace documents are locked", () => {
+	it("imports, the collection and item documents reconnected and still locked", async () => {
+		const source = await maket();
+		const workspaceId = await workspaceWith(source, "Alpha", ["a-1"]);
+		const opened = await source.workspaces.openItem(workspaceId, "Alpha a-1");
+		if (!opened) throw new Error("Item document not created.");
+		const collection = (await source.workspaces.get(workspaceId))
+			?.collectionDocuments[0];
+		if (!collection) throw new Error("Collection document missing.");
+		for (const name of [collection.documentName, opened.name])
+			await source.documents.change(name, (document) => {
+				document.meta.locked = true;
+			});
+		const built = await source.bundleExport.build({ includeAssets: false });
+		if (!built.ok) throw new Error(built.message);
+		const bundle = await decodeBundle(built.buffer);
+		expect(
+			bundle.documents
+				.filter((document) => document.meta?.locked === true)
+				.map((document) => document.name)
+				.sort(),
+		).toEqual([collection.documentName, opened.name].sort());
+
+		const target = await maket();
+		const restored = await target.bundleImport.restore(bundle);
+		expect(restored.structuredWorkspacesImported).toEqual(["Alpha"]);
+		expect((await target.workspaces.check("Alpha")).verdict).toBe("ready");
+		for (const [name, role] of [
+			[collection.documentName, "collection"],
+			[opened.name, "item"],
+		] as const) {
+			const stored = await target.store.loadOne(name);
+			expect(stored?.meta.locked, name).toBe(true);
+			expect(stored?.meta.structuredWorkspace?.role, name).toBe(role);
+		}
+	});
+});

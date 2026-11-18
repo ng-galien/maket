@@ -2917,6 +2917,147 @@ describe("StructuredWorkspaces writes judged on the current document", () => {
 			await store.close();
 		}
 	});
+
+	/** Lock `name` right before the next modification the engine sends to it. */
+	function lockOnNextChange(
+		documents: ReturnType<typeof createDocuments>,
+		name: string,
+	) {
+		const change = documents.change.bind(documents);
+		let locked = false;
+		vi.spyOn(documents, "change").mockImplementation((async (
+			target: Parameters<typeof change>[0],
+			mutate: Parameters<typeof change>[1],
+		) => {
+			if (!locked && target === name) {
+				locked = true;
+				await change(name, (document) => {
+					document.meta.locked = true;
+				});
+			}
+			return await change(target, mutate);
+		}) as typeof documents.change);
+	}
+
+	it("refuses, and writes nothing, the template synchronization of a collection document locked while the synchronization was under way", async () => {
+		const { store, documents, workspaces, workspace, collectionTemplate } =
+			await fixture();
+		const collection = (await workspaces.get(workspace.id))
+			?.collectionDocuments[0];
+		if (!collection) throw new Error("Collection document missing.");
+		await documents.change(collectionTemplate.name, (document) => {
+			const page = document.pages[0];
+			if (page)
+				page.html =
+					'<main data-id="collection"><h1>v2</h1><section data-maket-structured-items="task"></section></main>';
+		});
+		lockOnNextChange(documents, collection.documentName);
+		try {
+			await expect(workspaces.syncTemplates("Delivery")).rejects.toThrow(
+				`Document "${collection.documentName}" is locked`,
+			);
+			const stored = await store.loadOne(collection.documentName);
+			expect(stored?.meta.locked).toBe(true);
+			expect(JSON.stringify(stored?.pages)).not.toContain("v2");
+		} finally {
+			vi.restoreAllMocks();
+			await store.close();
+		}
+	});
+
+	it("refuses, and writes nothing, the definition update of a collection document and of an item document locked while the update was under way", async () => {
+		for (const target of ["collection", "item"] as const) {
+			const { store, documents, workspaces, workspace } = await fixture();
+			const item = await addTask(workspaces);
+			await workspaces.openItem(workspace.id, item.documentName);
+			const collection = (await workspaces.get(workspace.id))
+				?.collectionDocuments[0];
+			if (!collection) throw new Error("Collection document missing.");
+			const board = createDocument({
+				name: "Board v2",
+				canvas: {
+					format: "A4",
+					orientation: "portrait",
+					w: 210,
+					h: 297,
+					bg: "#fff",
+				},
+				pages: [
+					{
+						name: "Board",
+						elements: [],
+						html: '<main data-id="collection"><h1>v2</h1><section data-maket-structured-items="task"></section></main>',
+					},
+				],
+			});
+			const detail = createDocument({
+				name: "Task v2",
+				canvas: board.canvas,
+				pages: [
+					{
+						name: "Task",
+						elements: [],
+						html: '<h1 data-id="title">{{ state.title }} v2</h1>',
+					},
+				],
+			});
+			await documents.create(board);
+			await documents.create(detail);
+			const name =
+				target === "collection" ? collection.documentName : item.documentName;
+			lockOnNextChange(documents, name);
+			try {
+				await expect(
+					workspaces.updateDefinition({
+						workspace: workspace.name,
+						expectedRevision: workspace.revision,
+						representationSchema: {
+							version: 1,
+							collections: {
+								backlog: {
+									name: "Backlog",
+									identity: "/id",
+									collectionTemplateDocumentId: board.name,
+									bindings: {
+										task: {
+											schemaPath: "/$defs/task",
+											detailTemplateDocumentId: detail.name,
+										},
+									},
+								},
+							},
+						},
+					}),
+				).rejects.toThrow(`Document "${name}" is locked`);
+				const stored = await store.loadOne(name);
+				expect(stored?.meta.locked, target).toBe(true);
+				expect(JSON.stringify(stored?.pages), target).not.toContain("v2");
+			} finally {
+				vi.restoreAllMocks();
+				await store.close();
+			}
+		}
+	});
+
+	it("opens a workspace whose locked collection document lost its state model, repairing it as before", async () => {
+		const { store, documents, workspaces, workspace } = await fixture();
+		const collection = (await workspaces.get(workspace.id))
+			?.collectionDocuments[0];
+		if (!collection) throw new Error("Collection document missing.");
+		await documents.change(collection.documentName, (document) => {
+			document.dataModel = "static";
+			document.meta.locked = true;
+		});
+		expect((await store.loadOne(collection.documentName))?.dataModel).toBe(
+			"static",
+		);
+		const rendered = await workspaces.renderCollection(workspace.id, "backlog");
+		expect(rendered.name).toBe(collection.documentName);
+		const stored = await store.loadOne(collection.documentName);
+		expect(stored?.dataModel).toBe("state");
+		expect(stored?.meta.locked).toBe(true);
+		await store.close();
+	});
 });
 
 const itemWindowsOf = new WeakMap<StructuredWorkspaces, ItemWindows>();
