@@ -588,7 +588,8 @@ async function runDelete(
 	const locked = lockGuard(d);
 	if (locked) return locked;
 	if (structuredWorkspaceGuard) return structuredWorkspaceGuard;
-	await documents.delete(args.doc);
+	if ((await documents.delete(args.doc, { refuseLocked: true })) === "locked")
+		return lockedAnswer(d);
 	await bus.emit("document:deleted", { docName: args.doc });
 	await bus.emit("toast", {
 		key: "toast_document_deleted",
@@ -596,6 +597,14 @@ async function runDelete(
 		level: "info",
 	});
 	return text(`Deleted "${args.doc}"`);
+}
+
+/** The lock refusal of a document locked while its modification waited. */
+function lockedAnswer(d: Document) {
+	return text(
+		lockedDocumentMessage({ ...d, meta: { ...d.meta, locked: true } }) ?? "",
+		true,
+	);
 }
 
 function structuredWorkspaceDocumentGuard(d: Document) {
@@ -717,7 +726,12 @@ async function runRename(args: Args, documents: Documents, bus: Bus) {
 	if (await documents.nameTaken(args.name))
 		return text(`Document "${args.name}" already exists`, true);
 	const oldName = d.name;
-	await documents.rename(oldName, args.name);
+	const renamed = await documents.rename(oldName, args.name, {
+		refuseLocked: true,
+	});
+	if (renamed === "locked") return lockedAnswer(d);
+	if (renamed === "missing")
+		return text(`Document "${args.doc}" not found`, true);
 	await bus.emit("document:renamed", { oldName, docName: args.name });
 	await bus.emit("toast", {
 		key: "toast_document_renamed",

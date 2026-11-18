@@ -106,11 +106,13 @@ export interface Documents {
 	 * stored state, in place and following a rename; drop those the Store no
 	 * longer has. */
 	refresh(names: ReadonlyArray<string | StoredRename>): Promise<void>;
-	/** Delete from store + cache. Structured Workspace ownership is protected. */
+	/** Delete from store + cache, in the queue of the document: false when
+	 * Structured Workspace ownership protects it, "locked" when `refuseLocked`
+	 * and the current document is locked; nothing is written then. */
 	delete(
 		name: string,
-		opts?: { allowStructuredWorkspace?: boolean },
-	): Promise<boolean>;
+		opts?: { allowStructuredWorkspace?: boolean; refuseLocked?: boolean },
+	): Promise<boolean | "locked">;
 	/**
 	 * Pin a document to the top of document lists. Each pin is stamped
 	 * strictly after every existing pin; an already pinned document keeps its
@@ -119,8 +121,15 @@ export interface Documents {
 	pin(name: string): Promise<Document | null>;
 	/** Remove a document's pin. Returns null when the document is unknown. */
 	unpin(name: string): Promise<Document | null>;
-	/** Rename while preserving the stable document identity and related state. */
-	rename(name: string, newName: string): Promise<void>;
+	/** Rename while preserving the stable document identity and related
+	 * state, in the queue of the document: "locked" when `refuseLocked` and
+	 * the current document is locked, "missing" when it no longer exists;
+	 * nothing is written then. */
+	rename(
+		name: string,
+		newName: string,
+		opts?: { refuseLocked?: boolean },
+	): Promise<"renamed" | "locked" | "missing">;
 	/** Atomically move every stored document in one category subtree. */
 	moveCategory(
 		source: string,
@@ -610,28 +619,37 @@ export function createDocuments({ store }: DocumentsDeps): Documents {
 		pin: (name) => setPin(name, true),
 		unpin: (name) => setPin(name, false),
 		async delete(name, opts) {
-			const deleted = await writer.queued(name, async (document) => {
-				if (
-					!opts?.allowStructuredWorkspace &&
-					document.meta.structuredWorkspace
-				)
-					return false;
-				writer.record(document.name);
-				await store.deleteDoc(document.name);
-				registry.delete(document.name);
-				return true;
-			});
+			const deleted = await writer.queued(
+				name,
+				async (document): Promise<boolean | "locked"> => {
+					if (
+						!opts?.allowStructuredWorkspace &&
+						document.meta.structuredWorkspace
+					)
+						return false;
+					if (opts?.refuseLocked && document.meta.locked === true)
+						return "locked";
+					writer.record(document.name);
+					await store.deleteDoc(document.name);
+					registry.delete(document.name);
+					return true;
+				},
+			);
 			return deleted?.value ?? true;
 		},
-		async rename(name, newName) {
-			await writer.queued(name, async (document) => {
+		async rename(name, newName, opts) {
+			const renamed = await writer.queued(name, async (document) => {
+				if (opts?.refuseLocked && document.meta.locked === true)
+					return "locked" as const;
 				writer.record(document.name);
 				writer.record(newName);
 				await store.renameDoc(document.name, newName);
 				registry.delete(document.name);
 				document.name = newName;
 				registry.set(document);
+				return "renamed" as const;
 			});
+			return renamed?.value ?? "missing";
 		},
 		moveCategory: (source, destination) =>
 			writer.exclusive(() =>

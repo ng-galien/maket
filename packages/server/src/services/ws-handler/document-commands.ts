@@ -265,7 +265,16 @@ export async function handleDeleteDocument(
 		});
 		return;
 	}
-	if (!(await ctx.documents.delete(name))) {
+	const deleted = await ctx.documents.delete(name, { refuseLocked: true });
+	if (deleted === "locked") {
+		await ctx.bus.emit("toast", {
+			key: "toast_document_locked_delete",
+			params: { doc: name },
+			level: "info",
+		});
+		return;
+	}
+	if (!deleted) {
 		await ctx.bus.emit("toast", {
 			key: "toast_structured_workspace_document_delete",
 			params: { doc: name },
@@ -308,7 +317,18 @@ export async function handleRenameDocument(
 		});
 		return;
 	}
-	await ctx.documents.rename(name, newName);
+	const renamed = await ctx.documents.rename(name, newName, {
+		refuseLocked: true,
+	});
+	if (renamed === "locked") {
+		await ctx.bus.emit("toast", {
+			key: "toast_document_locked_rename",
+			params: { doc: name },
+			level: "info",
+		});
+		return;
+	}
+	if (renamed === "missing") return;
 	await ctx.bus.emit("document:renamed", { oldName: name, docName: newName });
 	await ctx.bus.emit("toast", {
 		key: "toast_document_renamed",

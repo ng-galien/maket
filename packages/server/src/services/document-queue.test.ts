@@ -5,6 +5,7 @@ import { createDocument, type Document, type Store } from "@maket/store";
 import { createSQLiteStore } from "@maket/store-sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { decodeBundle, encodeBundleV1 } from "../lib/maket-format.js";
+import { createMaketDocTool } from "../tools/documents.js";
 import { createMaketHtmlTool } from "../tools/html.js";
 import { createMaketPageTool } from "../tools/pages.js";
 import { createMaketWorkspaceTool } from "../tools/workspace.js";
@@ -144,6 +145,15 @@ function harness() {
 		collectionCursors,
 		displayedDocuments: createDisplayedDocuments({ bus }),
 	});
+	const doc = createMaketDocTool({
+		documents,
+		bus,
+		store,
+		config: {} as never,
+		bundleExportService: {} as never,
+		bundleImportService: {} as never,
+		pageComposition,
+	});
 	const wsHandler = createWsHandler({
 		assets,
 		bus,
@@ -174,6 +184,7 @@ function harness() {
 		pageComposition,
 		pages,
 		workspace,
+		doc,
 		wsHandler,
 		patch,
 		writes: holdOnce(store, "saveDoc"),
@@ -339,6 +350,81 @@ describe("modifications of one document, one after another", () => {
 			'Document \\"d\\" not found',
 		);
 		expect(await store.loadOne("d")).toBeNull();
+	});
+
+	it("refuses with the lock message, and writes nothing, a maket_doc rename or delete that waited behind a lock", async () => {
+		const { ready, store, documents, doc, workspace, writes } = harness();
+		await ready;
+		await documents.create(makeDoc("d"));
+		await documents.create(makeDoc("other"));
+		for (const action of [
+			{ action: "rename", doc: "d", name: "renamed" },
+			{ action: "delete", doc: "d" },
+		]) {
+			await documents.change("d", (document) => {
+				document.meta.locked = false;
+			});
+			const reached = writes.hold();
+			const blocking = documents.change("d", (document) => {
+				document.meta.teamNotes = action.action;
+			});
+			await reached;
+			const locking = workspace.handler(
+				{ action: "lock", doc: "d", locked: true },
+				NO_EXTRA,
+			);
+			const acting = doc.handler(action, NO_EXTRA);
+			writes.release();
+			const [, , result] = await within(
+				Promise.all([blocking, locking, acting]),
+			);
+			expect(result.isError).toBe(true);
+			expect(JSON.stringify(result.content)).toContain(
+				'Document \\"d\\" is locked',
+			);
+			expect(await store.loadOne("d")).not.toBeNull();
+			expect(await store.loadOne("renamed")).toBeNull();
+		}
+	});
+
+	it("refuses with the lock toast, and writes nothing, a rename or delete of the application that waited behind a lock", async () => {
+		const { ready, store, bus, documents, workspace, wsHandler, writes } =
+			harness();
+		await ready;
+		await documents.create(makeDoc("d"));
+		await documents.create(makeDoc("other"));
+		const toasts: string[] = [];
+		bus.on("toast", (toast) => {
+			toasts.push(toast.key);
+		});
+		for (const message of [
+			{ type: "rename_document", name: "d", newName: "renamed" },
+			{ type: "delete_document", name: "d" },
+		] as const) {
+			await documents.change("d", (document) => {
+				document.meta.locked = false;
+			});
+			const reached = writes.hold();
+			const blocking = documents.change("d", (document) => {
+				document.meta.teamNotes = message.type;
+			});
+			await reached;
+			const locking = workspace.handler(
+				{ action: "lock", doc: "d", locked: true },
+				NO_EXTRA,
+			);
+			const acting = wsHandler(message, {} as never);
+			writes.release();
+			await within(Promise.all([blocking, locking, acting]));
+			expect(await store.loadOne("d")).not.toBeNull();
+			expect(await store.loadOne("renamed")).toBeNull();
+		}
+		expect(toasts).toEqual(
+			expect.arrayContaining([
+				"toast_document_locked_rename",
+				"toast_document_locked_delete",
+			]),
+		);
 	});
 
 	it("ends the state initialization of a document and a modification sent together with the document state-backed and modified", async () => {
