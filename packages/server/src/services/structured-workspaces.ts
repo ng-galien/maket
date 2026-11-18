@@ -622,21 +622,26 @@ async function restorePortableWorkspace(
 				document.name,
 				await allocatedDocumentName(deps.documents, preferredName),
 			);
-		await rewrite(deps, document.name, (current) => {
-			current.category = `Structured Workspaces/${name}`;
-			current.meta.structuredWorkspace = {
-				role: "collection",
-				workspaceId: workspace.id,
-				collectionId: entry.collectionId,
-			};
-			restorePageProvenance(
-				current,
-				entry.documentId,
-				workspace.id,
-				provenanceByPage,
-				resolveId,
-			);
-		});
+		await rewrite(
+			deps,
+			document.name,
+			(current) => {
+				current.category = `Structured Workspaces/${name}`;
+				current.meta.structuredWorkspace = {
+					role: "collection",
+					workspaceId: workspace.id,
+					collectionId: entry.collectionId,
+				};
+				restorePageProvenance(
+					current,
+					entry.documentId,
+					workspace.id,
+					provenanceByPage,
+					resolveId,
+				);
+			},
+			"write",
+		);
 	}
 	const restored = await requiredWorkspace(deps.store, workspace.id);
 	if ((await workspaceIntegrity(deps, restored)).status === "ready")
@@ -678,19 +683,28 @@ async function reconnectItemDocument(
 	const template = binding
 		? await deps.documents.resolveById(binding.detailTemplateDocumentId)
 		: null;
-	await rewrite(deps, document.name, (current) => {
-		current.category = `Structured Workspaces/${workspace.name}`;
-		current.meta.structuredWorkspace = {
-			role: "item",
-			workspaceId: workspace.id,
-			collectionId: item.collectionId,
-			itemId: item.id,
-			bindingId: item.bindingId,
-		};
-		target.restore(current);
-		if (template)
-			current.pages = synchronizedPages(workspace.id, template, current.pages);
-	});
+	await rewrite(
+		deps,
+		document.name,
+		(current) => {
+			current.category = `Structured Workspaces/${workspace.name}`;
+			current.meta.structuredWorkspace = {
+				role: "item",
+				workspaceId: workspace.id,
+				collectionId: item.collectionId,
+				itemId: item.id,
+				bindingId: item.bindingId,
+			};
+			target.restore(current);
+			if (template)
+				current.pages = synchronizedPages(
+					workspace.id,
+					template,
+					current.pages,
+				);
+		},
+		"write",
+	);
 	await refreshItemMirror(deps, workspace, item, false);
 }
 
@@ -2287,22 +2301,27 @@ async function findCollectionDocument(
 }
 
 /** Write a change the engine makes to a document through its queue:
- * `mutate` applies to the current document. */
+ * `mutate` applies to the current document. With `lock: "refuse"`, a
+ * document locked by then is not written and the lock refusal is thrown. */
 async function rewrite(
 	deps: Pick<EngineDeps, "documents">,
 	docName: string,
 	mutate: (current: Document) => void,
+	lock: "refuse" | "write" = "refuse",
 ): Promise<Document> {
 	const outcome = await deps.documents.change(docName, (current) => {
+		if (lock === "refuse" && current.meta.locked === true)
+			return refuse(current.name);
 		mutate(current);
 	});
-	if (!outcome.ok)
-		throw new MessageError(
-			`Document "${docName}" not found.`,
-			"msg_document_not_found",
-			{ name: docName },
-		);
-	return outcome.document;
+	if (outcome.ok) return outcome.document;
+	if (!outcome.missing)
+		assertReferenceUnlocked({ name: outcome.message, locked: true });
+	throw new MessageError(
+		`Document "${docName}" not found.`,
+		"msg_document_not_found",
+		{ name: docName },
+	);
 }
 
 async function requiredCollectionDocument(
@@ -2380,21 +2399,31 @@ async function ensureCollectionDocumentState(
 ): Promise<void> {
 	const state = await deps.documentStates.get(document.name);
 	if (!state) {
-		await rewrite(deps, document.name, (current) => {
-			current.dataModel = "static";
-		});
+		await rewrite(
+			deps,
+			document.name,
+			(current) => {
+				current.dataModel = "static";
+			},
+			"write",
+		);
 		await deps.documentStates.initialize(
 			document.name,
 			structuredClone(collectionDocumentStateSchema),
 			{},
 		);
-		await rewrite(deps, document.name, () => undefined);
+		await rewrite(deps, document.name, () => undefined, "write");
 		return;
 	}
 	if (document.dataModel !== "state") {
-		await rewrite(deps, document.name, (current) => {
-			current.dataModel = "state";
-		});
+		await rewrite(
+			deps,
+			document.name,
+			(current) => {
+				current.dataModel = "state";
+			},
+			"write",
+		);
 	}
 	if (
 		JSON.stringify(state.current.schema) !==
@@ -2542,12 +2571,17 @@ async function refreshItemMirror(
 		workspace.dataSource?.kind === "http" &&
 		document.meta.structuredWorkspace?.role === "item"
 	) {
-		await rewrite(deps, document.name, (current) => {
-			const owner = current.meta.structuredWorkspace;
-			if (owner?.role !== "item") return;
-			owner.sourceReadOnly = true;
-			owner.sourceRevision = record.revision;
-		});
+		await rewrite(
+			deps,
+			document.name,
+			(current) => {
+				const owner = current.meta.structuredWorkspace;
+				if (owner?.role !== "item") return;
+				owner.sourceReadOnly = true;
+				owner.sourceRevision = record.revision;
+			},
+			"write",
+		);
 	}
 	await deps.documentStates.mirror(
 		document.name,
@@ -3225,10 +3259,11 @@ async function assertWorkspaceUnlocked(
 	const locked = await deps.store.loadLockedStructuredWorkspaceDocument(
 		workspace.id,
 	);
-	if (locked) {
-		const document = await deps.documents.resolveOrLoad(locked);
-		if (document) assertDocumentUnlocked(document);
-	}
+	if (locked)
+		for (const document of await deps.store.loadDocumentReferences({
+			names: [locked],
+		}))
+			assertReferenceUnlocked(document);
 	for (const document of await deps.store.listStructuredWorkspaceDocuments(
 		workspace.id,
 	))

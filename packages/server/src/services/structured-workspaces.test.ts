@@ -2821,7 +2821,7 @@ function refuseWholeDocuments(
 }
 
 describe("StructuredWorkspaces searches with every read of a whole document failing", () => {
-	it.fails("refuses to rename a workspace whose collection document, not held in memory, is locked, without reading a whole document", async () => {
+	it("refuses to rename a workspace whose collection document, not held in memory, is locked, without reading a whole document", async () => {
 		const { store, documents, workspaces, workspace } = await fixture();
 		const collection = (await workspaces.get(workspace.id))
 			?.collectionDocuments[0];
@@ -2881,7 +2881,7 @@ describe("StructuredWorkspaces searches with every read of a whole document fail
 });
 
 describe("StructuredWorkspaces writes judged on the current document", () => {
-	it.fails("refuses, and writes nothing, the template synchronization of an item document locked while the synchronization was under way", async () => {
+	it("refuses, and writes nothing, the template synchronization of an item document locked while the synchronization was under way", async () => {
 		const {
 			store,
 			documents,
