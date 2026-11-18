@@ -957,22 +957,56 @@ type TableMethods = {
 		: K;
 }[keyof Documents];
 
-/** The methods of the service that give a document at once, without a
- * promise, and receive no document: a lookup with no fallback to the Store. */
-type SynchronousLookups = {
-	[K in keyof Documents]: Documents[K] extends (...args: infer A) => infer R
+/** Whether a parameter is exactly a document a caller already holds,
+ * possibly null: neither a name, nor an identifier, nor nothing. */
+type HeldDocument<P> = [P] extends [Document | null | undefined]
+	? [Document] extends [P]
+		? true
+		: false
+	: false;
+
+/** The methods of an interface that give a document at once, without a
+ * promise, from anything but a document their caller holds: a lookup with no
+ * fallback to the Store, whatever its name and its parameters. */
+type SynchronousLookupsOf<I> = {
+	[K in keyof I]: I[K] extends (...args: infer A) => infer R
 		? [Extract<R, Document>] extends [never]
 			? never
-			: [Extract<A[number], Document | null>] extends [never]
-				? K
-				: never
+			: HeldDocument<A[0]> extends true
+				? never
+				: K
 		: never;
-}[keyof Documents];
+}[keyof I];
+
+type SynchronousLookups = SynchronousLookupsOf<Documents>;
+
+/** Lookups the contract refuses, each found by the check above. */
+interface RefusedLookups {
+	resolve(name: string): Document | null;
+	byId(id: string): Document | undefined;
+	find(target: string | Document): Document | undefined;
+	named(name: string | null): Document | null;
+	first(): Document;
+	view(doc: Document | null, focusPage?: number): Document | null;
+}
 
 describe("documents service contract", () => {
 	it("gives no document at once from a name or an id, whatever the name of the method", () => {
 		const none: [SynchronousLookups] extends [never] ? true : false = true;
 		expect(none).toBe(true);
+	});
+
+	it("finds a synchronous lookup by name or id whatever its parameters, and lets a view of a held document pass", () => {
+		const found: [SynchronousLookupsOf<RefusedLookups>] extends [
+			"resolve" | "byId" | "find" | "named" | "first",
+		]
+			? ["resolve" | "byId" | "find" | "named" | "first"] extends [
+					SynchronousLookupsOf<RefusedLookups>,
+				]
+				? true
+				: false
+			: false = true;
+		expect(found).toBe(true);
 	});
 
 	it("gives no table nor set of documents, whatever the name of the method", () => {
