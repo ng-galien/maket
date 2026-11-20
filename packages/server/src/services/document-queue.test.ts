@@ -500,14 +500,16 @@ describe("modifications of several documents with searches, one exclusive operat
 		const bundle = await decodeBundle(
 			encodeBundleV1([makeDoc("imported")], []),
 		);
+		const importAssetsDir = mkdtempSync(join(tmpdir(), "maket-import-"));
+		cleanups.push(() =>
+			rmSync(importAssetsDir, { recursive: true, force: true }),
+		);
 		const imports = createBundleImportService({
 			documents,
 			documentStates,
 			store,
 			bus,
-			config: {
-				ASSETS_DIR: mkdtempSync(join(tmpdir(), "maket-import-")),
-			} as never,
+			config: { ASSETS_DIR: importAssetsDir } as never,
 		});
 		const reached = writes.hold();
 		const operations = [

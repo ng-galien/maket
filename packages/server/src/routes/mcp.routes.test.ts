@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,7 +9,15 @@ import {
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { asValue, createContainer } from "awilix";
 import express from "express";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterAll,
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
 import { z } from "zod";
 import type { ToolHandler } from "../core/container.js";
 import { createMcpAppViews } from "../services/mcp-app-views.js";
@@ -26,6 +34,7 @@ describe("mcp routes", () => {
 	const BUILT_READER =
 		'<!doctype html><html><head></head><body><div id="root"></div><script type="module">/* reader */</script></body></html>';
 	writeFileSync(join(viewsDir, "maket-reader.html"), BUILT_READER);
+	afterAll(() => rmSync(viewsDir, { recursive: true, force: true }));
 
 	beforeEach(async () => {
 		clients = [];

@@ -14,8 +14,16 @@ const TINY_PNG = Buffer.from(
 	"hex",
 );
 
+/** The asset directories the fixtures created, removed after each test. */
+const assetDirectories: string[] = [];
+afterEach(() => {
+	for (const directory of assetDirectories.splice(0))
+		rmSync(directory, { recursive: true, force: true });
+});
+
 function fixture() {
 	const dir = mkdtempSync(join(tmpdir(), "maket-plugin-assets-"));
+	assetDirectories.push(dir);
 	const store: Store = createSQLiteStore(":memory:");
 	const bus = createBus();
 	const assets = createAssetsService({ assetsDir: dir });
