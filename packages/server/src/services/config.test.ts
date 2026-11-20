@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createConfig, ensureDirs, loadEnvFile } from "./config.js";
 
 describe("createConfig", () => {
@@ -75,6 +75,89 @@ describe("createConfig", () => {
 			homedir: () => "/home/u",
 		});
 		expect(cfg.DATA_DIR).toBe("/home/u/.maket");
+	});
+
+	describe("Store", () => {
+		const URL = "postgresql://maket_app@/maket?host=/tmp/socket";
+		const homedir = vi.fn(() => "/home/u");
+
+		beforeEach(() => homedir.mockClear());
+
+		it("composes on SQLite without any PostgreSQL variable, as before", () => {
+			const cfg = createConfig({ env: {}, homedir });
+			expect(cfg.STORE).toEqual({
+				kind: "sqlite",
+				path: "/home/u/.maket/documents.db",
+			});
+			expect(cfg.DATA_DIR).toBe("/home/u/.maket");
+			expect(cfg.SETTINGS_PATH).toBe("/home/u/.maket/settings.json");
+		});
+
+		it("composes on PostgreSQL with both variables and keeps every file under MAKET_DATA_DIR", () => {
+			const cfg = createConfig({
+				env: {
+					MAKET_POSTGRES_URL: URL,
+					MAKET_TENANT: "atelier",
+					MAKET_DATA_DIR: "/srv/maket",
+				},
+				homedir,
+			});
+			expect(cfg.STORE).toEqual({
+				kind: "postgres",
+				url: URL,
+				tenant: "atelier",
+			});
+			expect(cfg.DATA_DIR).toBe("/srv/maket");
+			expect(cfg.SETTINGS_PATH).toBe("/srv/maket/settings.json");
+			expect(homedir).not.toHaveBeenCalled();
+		});
+
+		it("refuses an incomplete or ambiguous PostgreSQL configuration, naming the variable", () => {
+			const refusals: [Record<string, string>, string][] = [
+				[{ MAKET_POSTGRES_URL: URL, MAKET_DATA_DIR: "/d" }, "MAKET_TENANT"],
+				[
+					{ MAKET_TENANT: "atelier", MAKET_DATA_DIR: "/d" },
+					"MAKET_POSTGRES_URL",
+				],
+				[
+					{
+						MAKET_POSTGRES_URL: URL,
+						MAKET_TENANT: "atelier",
+						MAKET_DATA_DIR: "/d",
+						MAKET_DB: "/d/documents.db",
+					},
+					"MAKET_DB",
+				],
+				[
+					{ MAKET_POSTGRES_URL: URL, MAKET_TENANT: "atelier" },
+					"MAKET_DATA_DIR",
+				],
+			];
+			for (const [env, variable] of refusals)
+				expect(() => createConfig({ env, homedir })).toThrow(variable);
+			expect(homedir).not.toHaveBeenCalled();
+		});
+
+		it("accepts lowercase letters, digits and hyphens as tenant name, and nothing else", () => {
+			const env = (tenant: string) => ({
+				MAKET_POSTGRES_URL: URL,
+				MAKET_TENANT: tenant,
+				MAKET_DATA_DIR: "/d",
+			});
+			for (const tenant of ["atelier", "essai-2", "7a", "a".repeat(63)])
+				expect(createConfig({ env: env(tenant), homedir }).STORE).toEqual({
+					kind: "postgres",
+					url: URL,
+					tenant,
+				});
+			for (const tenant of ["Atelier", "a_b", "-a", "a".repeat(64), "a b"])
+				expect(() => createConfig({ env: env(tenant), homedir })).toThrow(
+					"MAKET_TENANT",
+				);
+			expect(() =>
+				createConfig({ env: { ...env(""), MAKET_TENANT: "" }, homedir }),
+			).toThrow("MAKET_TENANT");
+		});
 	});
 
 	it("respects MAKET_DB override", () => {

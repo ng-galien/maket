@@ -16,7 +16,12 @@ import express, {
 	type Response,
 } from "express";
 import { type WebSocket, WebSocketServer } from "ws";
-import { type BootstrapInputs, createAppContainer } from "./bootstrap.js";
+import {
+	type BootstrapInputs,
+	type ComposedStore,
+	composeStore,
+	createAppContainer,
+} from "./bootstrap.js";
 import { assertActivityContract } from "./core/activity-contract.js";
 import type { ToolHandler } from "./core/container.js";
 import { registerToolPacks } from "./core/tool-pack-registry.js";
@@ -501,6 +506,24 @@ function installHttpErrorLogging(http: HttpServer, log: ServerLog): void {
 	);
 }
 
+/** The container on the Store the configuration asks for, unless a test
+ * injects its own; the container closes the composed Store. */
+async function buildContainer(
+	config: Config,
+	bootstrap: StartMaketServerOptions["bootstrap"],
+	log: ServerLog,
+): Promise<AppContainer> {
+	let composedStore: ComposedStore | undefined;
+	try {
+		if (!bootstrap?.store) composedStore = await composeStore(config, log);
+		return createAppContainer({ ...bootstrap, config, composedStore });
+	} catch (error) {
+		log(`[boot] ${error instanceof Error ? error.message : String(error)}`);
+		await composedStore?.close().catch(() => {});
+		throw error;
+	}
+}
+
 // Server startup is the composition root and therefore intentionally coordinates independent owners.
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
 export async function startMaketServer(
@@ -510,7 +533,7 @@ export async function startMaketServer(
 	const config = options.config ?? createConfig();
 	const log = createServerLog(config, options.log);
 	log("[boot] Building Awilix container...");
-	const container = createAppContainer({ ...options.bootstrap, config });
+	const container = await buildContainer(config, options.bootstrap, log);
 	let services: RuntimeServices;
 	let transports: RunningTransports;
 	try {

@@ -26,7 +26,10 @@ import { type AssetsService, IMAGE_EXTS } from "../services/assets.js";
 import type { Bus } from "../services/bus.js";
 import type { Config } from "../services/config.js";
 import type { Documents } from "../services/documents.js";
-import type { GmailClient } from "../services/gmail-client.js";
+import {
+	GMAIL_UNAVAILABLE,
+	type GmailClient,
+} from "../services/gmail-client.js";
 import type { PdfService } from "../services/pdf.js";
 import { text } from "./_helpers.js";
 
@@ -161,6 +164,8 @@ export function createMaketGmailTool(deps: GmailDeps): ToolHandler {
 			schema: MaketGmailSchema,
 		},
 		handler: async (rawArgs) => {
+			const refusal = refuseWithoutGmail(deps);
+			if (refusal) return refusal;
 			const args = MaketGmailSchema.parse(rawArgs);
 			switch (args.action) {
 				case "connect":
@@ -179,6 +184,12 @@ export function createMaketGmailTool(deps: GmailDeps): ToolHandler {
 }
 
 type Args = z.infer<typeof MaketGmailSchema>;
+
+/** The answer of every action on a server that does not serve Gmail. */
+function refuseWithoutGmail(deps: GmailDeps): CallToolResult | null {
+	if (deps.gmailClient.available()) return null;
+	return text(GMAIL_UNAVAILABLE, { isError: true });
+}
 
 /**
  * Fire-and-forget browser launch for the OAuth consent URL. On Windows the

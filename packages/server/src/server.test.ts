@@ -1,5 +1,11 @@
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { createServer, request } from "node:http";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
@@ -27,6 +33,34 @@ afterEach(() => {
 });
 
 describe("embedded Maket server", () => {
+	it("composes on SQLite in its data directory without any PostgreSQL variable", async () => {
+		const dataDir = mkdtempSync(join(tmpdir(), "maket-sqlite-composition-"));
+		directories.push(dataDir);
+		const lines: string[] = [];
+		const server = await startMaketServer({
+			config: createConfig({
+				packageDir: resolve(import.meta.dirname, "../../.."),
+				packaged: true,
+				env: {
+					MAKET_DATA_DIR: dataDir,
+					MAKET_SETTINGS_FILE: join(dataDir, "settings.json"),
+					MAKET_PORT: "0",
+					MAKET_BIND_HOST: "127.0.0.1",
+				},
+			}),
+			bootstrap: { browserPool },
+			loadEnvironment: false,
+			log: (...values) => lines.push(values.join(" ")),
+		});
+		try {
+			const path = join(dataDir, "documents.db");
+			expect(lines).toContain(`[boot] Store: SQLite ${path}`);
+			expect(existsSync(path)).toBe(true);
+		} finally {
+			await server.close();
+		}
+	});
+
 	it("admits only the configured HTTPS proxy context across HTTP, browser exports and WebSocket", async () => {
 		const dataDir = mkdtempSync(join(tmpdir(), "maket-trusted-origin-"));
 		directories.push(dataDir);

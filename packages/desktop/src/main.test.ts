@@ -18,6 +18,7 @@ const boundary = vi.hoisted(() => ({
   handlers: new Map<string, IpcHandler>(),
   runtime: { start: vi.fn(), stop: vi.fn(), inspectOwner: vi.fn(), state: vi.fn() },
   updates: { attach: vi.fn(), start: vi.fn(), prepareInstall: vi.fn() },
+  createConfig: vi.fn((_inputs: { env: NodeJS.ProcessEnv }) => ({ SETTINGS_PATH: "/unused/settings.json" })),
   dialog: { showErrorBox: vi.fn() },
   menu: vi.fn(),
 }));
@@ -31,7 +32,7 @@ vi.mock("node:fs", () => ({
   writeFileSync: vi.fn(),
 }));
 vi.mock("@maket/server", () => ({
-  createConfig: () => ({ SETTINGS_PATH: "/unused/settings.json" }),
+  createConfig: (inputs: { env: NodeJS.ProcessEnv }) => boundary.createConfig(inputs),
   readSettingsFile: () => ({ language: "en" }),
 }));
 vi.mock("@maket/agent-setup", () => ({ createAgentSetupService: () => ({}) }));
@@ -133,7 +134,10 @@ beforeEach(() => {
   });
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
 
 async function boot(platform: string) {
   vi.stubGlobal("process", { ...process, platform, resourcesPath: "/unused/resources", stderr: { write: vi.fn() } });
@@ -149,6 +153,17 @@ async function boot(platform: string) {
 }
 
 describe("desktop application lifecycle", () => {
+  it("reads its settings path without the PostgreSQL variables of the session", async () => {
+    vi.stubEnv("MAKET_POSTGRES_URL", "postgresql://maket_app@/maket?host=/tmp");
+    vi.stubEnv("MAKET_TENANT", "atelier");
+    await boot("darwin");
+    expect(boundary.createConfig).toHaveBeenCalledOnce();
+    const env = boundary.createConfig.mock.calls[0]?.[0].env ?? {};
+    expect(env.MAKET_POSTGRES_URL).toBeUndefined();
+    expect(env.MAKET_TENANT).toBeUndefined();
+    expect(env.PATH).toBe(process.env.PATH);
+  });
+
   it("keeps the Mac workspace running after close and reopens the same window from the Dock or a second launch", async () => {
     const window = await boot("darwin");
     for (const activation of ["activate", "second-instance"]) {

@@ -126,6 +126,31 @@ describe("WorkspaceController legacy takeover", () => {
     expect(restoredClose).toHaveBeenCalledOnce();
   });
 
+  it("starts its server on SQLite without the PostgreSQL variables of the session", async () => {
+    const workspace = mkdtempSync(join(tmpdir(), "maket-desktop-sqlite-"));
+    directories.push(workspace);
+    vi.stubEnv("MAKET_POSTGRES_URL", "postgresql://maket_app@/maket?host=/tmp");
+    vi.stubEnv("MAKET_TENANT", "atelier");
+    try {
+      vi.mocked(startMaketServer).mockResolvedValueOnce({
+        url: "http://127.0.0.1:24843",
+        closed: false,
+        close: vi.fn().mockResolvedValue(undefined),
+      } as never);
+      const controller = new WorkspaceController({
+        version: "test",
+        packageDir: resolve(import.meta.dirname, "../../.."),
+      });
+      await controller.start(workspace);
+      const config = vi.mocked(startMaketServer).mock.calls[0]?.[0]?.config;
+      expect(config?.STORE).toEqual({ kind: "sqlite", path: join(workspace, "documents.db") });
+      expect(config?.DATA_DIR).toBe(workspace);
+      await controller.stop();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("keeps ownership of the previous workspace when stopping it fails", async () => {
     const previous = mkdtempSync(join(tmpdir(), "maket-desktop-previous-"));
     const target = mkdtempSync(join(tmpdir(), "maket-desktop-target-"));

@@ -68,6 +68,7 @@ function fakeGmailClient(
 		getAuthUrl: vi.fn(async () => "https://auth.example/u"),
 		startAuth: vi.fn(async () => undefined),
 		handleCallback: vi.fn(async () => "me@example.com"),
+		available: () => true,
 		grants: vi.fn(() => ({
 			draft: opts.connected ?? false,
 			read: opts.read ?? opts.connected ?? false,

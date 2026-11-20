@@ -12,6 +12,7 @@ import { createBrowserPool } from "./src/services/browser-pool.js";
 
 function crashLog(message: string): void {
 	process.stderr.write(`${message}\n`);
+	if (process.env.MAKET_POSTGRES_URL && !process.env.MAKET_DATA_DIR) return;
 	try {
 		const path = join(
 			process.env.MAKET_DATA_DIR || join(homedir(), ".maket"),

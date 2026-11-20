@@ -82,6 +82,28 @@ export interface GmailClient {
 	getGmail(): Promise<any>;
 	isConnected(): boolean;
 	grants(): GmailGrants;
+	/** False when this server does not serve Gmail at all. */
+	available(): boolean;
+}
+
+/** The answer of every Gmail entry point on a server without Gmail. */
+export const GMAIL_UNAVAILABLE =
+	"Gmail is not available on this Maket server. Nothing was done.";
+
+/** The Gmail client of a server that does not serve Gmail: it reads and
+ * writes no credential file and refuses every call. */
+export function createAbsentGmailClient(): GmailClient {
+	const refuse = () => Promise.reject(new Error(GMAIL_UNAVAILABLE));
+	return {
+		tryRestore: async () => false,
+		getAuthUrl: refuse,
+		startAuth: refuse,
+		handleCallback: refuse,
+		getGmail: refuse,
+		isConnected: () => false,
+		grants: () => ({ draft: false, read: false }),
+		available: () => false,
+	};
 }
 
 export interface GmailClientInputs {
@@ -516,6 +538,10 @@ export function createGmailClient(
 
 		grants() {
 			return { draft: connected, read: connected && readGranted };
+		},
+
+		available() {
+			return true;
 		},
 	};
 

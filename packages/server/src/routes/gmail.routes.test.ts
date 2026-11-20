@@ -17,6 +17,7 @@ describe("gmail routes — onboarding + auth-url", () => {
 	beforeEach(async () => {
 		dataDir = mkdtempSync(join(tmpdir(), "maket-gmail-route-"));
 		gmailClient = {
+			available: () => true,
 			getAuthUrl: vi.fn(
 				async (_redirect, opts) =>
 					`https://accounts.google.com/o/oauth2/auth?with_read=${opts?.withRead ? "1" : "0"}`,

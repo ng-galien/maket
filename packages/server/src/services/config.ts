@@ -32,8 +32,10 @@ export interface Config {
 	DOCS_DIR: string;
 	/** Writable exports directory. */
 	EXPORTS_DIR: string;
-	/** SQLite database path. */
+	/** SQLite database path, used when STORE is SQLite. */
 	DB_PATH: string;
+	/** The Store the server composes on. */
+	STORE: StoreConfig;
 	/** HTTP/WS port. */
 	PORT: number;
 	/** HTTP/WS bind address. Defaults to 127.0.0.1; set MAKET_BIND_HOST=0.0.0.0
@@ -56,6 +58,11 @@ export interface Config {
 	 *  modification, an exclusive operation or a broadcast holds. */
 	DOCUMENT_CACHE_SIZE: number;
 }
+
+/** SQLite on a file, or PostgreSQL for one named tenant. */
+export type StoreConfig =
+	| { kind: "sqlite"; path: string }
+	| { kind: "postgres"; url: string; tenant: string };
 
 export interface ConfigInputs {
 	env?: Record<string, string | undefined>;
@@ -84,7 +91,12 @@ export function createConfig(inputs: ConfigInputs = {}): Config {
 		inputs.packageDir ??
 		(COMPILED ? dirname(process.execPath) : PACKAGED ? __dirname : projectRoot);
 
+	const postgres = readPostgresStore(env);
 	const explicitData = env.MAKET_DATA_DIR;
+	if (postgres && !explicitData)
+		throw new Error(
+			"MAKET_DATA_DIR is required when the server runs on PostgreSQL (MAKET_POSTGRES_URL).",
+		);
 	const DATA_DIR = explicitData ? explicitData : join(homedir(), ".maket");
 
 	const PUBLIC_DIR = env.MAKET_PUBLIC_DIR || join(PACKAGE_DIR, "public");
@@ -94,6 +106,7 @@ export function createConfig(inputs: ConfigInputs = {}): Config {
 	const DOCS_DIR = join(DATA_DIR, "documents");
 	const EXPORTS_DIR = join(DATA_DIR, "exports");
 	const DB_PATH = env.MAKET_DB || join(DATA_DIR, "documents.db");
+	const STORE: StoreConfig = postgres ?? { kind: "sqlite", path: DB_PATH };
 
 	const portRaw = env.MAKET_PORT;
 	const PORT = portRaw ? Number(portRaw) : DEFAULT_PORT;
@@ -112,7 +125,10 @@ export function createConfig(inputs: ConfigInputs = {}): Config {
 	const VERSION = readManifestVersion(PACKAGE_DIR);
 
 	const SETTINGS_PATH =
-		env.MAKET_SETTINGS_FILE || join(homedir(), ".maket", SETTINGS_FILE);
+		env.MAKET_SETTINGS_FILE ||
+		(postgres
+			? join(DATA_DIR, SETTINGS_FILE)
+			: join(homedir(), ".maket", SETTINGS_FILE));
 	const DOCUMENT_CACHE_SIZE = parseDocumentCacheSize(
 		env.MAKET_DOCUMENT_CACHE_SIZE,
 	);
@@ -128,6 +144,7 @@ export function createConfig(inputs: ConfigInputs = {}): Config {
 		DOCS_DIR,
 		EXPORTS_DIR,
 		DB_PATH,
+		STORE,
 		PORT,
 		HOST,
 		TRUSTED_ORIGINS,
@@ -138,6 +155,34 @@ export function createConfig(inputs: ConfigInputs = {}): Config {
 		SETTINGS_PATH,
 		DOCUMENT_CACHE_SIZE,
 	};
+}
+
+const TENANT_NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
+
+/** The PostgreSQL Store the environment asks for, or null for SQLite. */
+function readPostgresStore(
+	env: Record<string, string | undefined>,
+): StoreConfig | null {
+	const url = env.MAKET_POSTGRES_URL || "";
+	const tenant = env.MAKET_TENANT || "";
+	if (!url && !tenant) return null;
+	if (!url)
+		throw new Error(
+			"MAKET_TENANT is set without MAKET_POSTGRES_URL; set both to run on PostgreSQL, or neither to run on SQLite.",
+		);
+	if (!tenant)
+		throw new Error(
+			"MAKET_POSTGRES_URL is set without MAKET_TENANT; set both to run on PostgreSQL, or neither to run on SQLite.",
+		);
+	if (env.MAKET_DB)
+		throw new Error(
+			"MAKET_DB names a SQLite file while MAKET_POSTGRES_URL asks for PostgreSQL; set only one of them.",
+		);
+	if (!TENANT_NAME.test(tenant))
+		throw new Error(
+			"MAKET_TENANT must be 1 to 63 lowercase letters, digits or hyphens, starting with a letter or a digit.",
+		);
+	return { kind: "postgres", url, tenant };
 }
 
 function parseDocumentCacheSize(raw: string | undefined): number {

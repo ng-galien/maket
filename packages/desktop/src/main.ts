@@ -27,6 +27,7 @@ import {
 } from "electron";
 import { inspectClaudeDesktop } from "./claude-desktop.js";
 import { applyDesktopOnboarding, validateOnboardingSelection } from "./configuration-install.js";
+import { desktopEnvironment } from "./desktop-environment.js";
 import { createElectronBrowserPool } from "./electron-browser-pool.js";
 import { type DesktopTranslate, desktopMessage, watchDesktopLanguage } from "./i18n.js";
 import { buildApplicationMenuTemplate } from "./menu.js";
@@ -74,7 +75,7 @@ let runtimeReady = false;
 let agentSetup: AgentSetupService | null = null;
 let stopWatchingLanguage: (() => void) | null = null;
 
-const settingsPath = createConfig({ env: process.env }).SETTINGS_PATH;
+const settingsPath = createConfig({ env: desktopEnvironment(process.env) }).SETTINGS_PATH;
 let language = readSettingsFile(settingsPath).language;
 const translate: DesktopTranslate = (key, params) => desktopMessage(language, key, params);
 

@@ -20,7 +20,8 @@
 	"references": [
 		{ "path": "../shared" },
 		{ "path": "../store" },
-		{ "path": "../store-sqlite" }
+		{ "path": "../store-sqlite" },
+		{ "path": "../store-postgres" }
 	],
 	"include": ["index.ts", "src/**/*.ts"]
 }

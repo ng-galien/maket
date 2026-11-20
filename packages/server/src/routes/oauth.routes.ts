@@ -6,6 +6,7 @@
 import { Router as createRouter, type Router } from "express";
 import type { Config } from "../services/config.js";
 import type { GmailClient } from "../services/gmail-client.js";
+import { refuseWithoutGmail } from "./gmail.routes.js";
 
 export interface OAuthRouterDeps {
 	config: Config;
@@ -56,6 +57,7 @@ async function handleGoogleOAuthCallback(
 
 export function createOAuthRouter(deps: OAuthRouterDeps): Router {
 	const router = createRouter();
+	router.get("/auth/google/callback", refuseWithoutGmail(deps.gmailClient));
 	router.get("/auth/google/callback", (req, res) => {
 		// biome-ignore lint/complexity/noVoid: the callback answers its errors as an HTTP response
 		void handleGoogleOAuthCallback(deps, req, res);

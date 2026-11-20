@@ -4,6 +4,14 @@
 // ============================================================
 
 export {
+	type InstallPostgresStoreOptions,
+	installPostgresStore,
+	type OpenedPostgresStore,
+	type OpenPostgresStoreOptions,
+	openPostgresStore,
+	SERVER_APPLICATION_NAME,
+} from "./open-store.js";
+export {
 	createPostgresStore,
 	type PostgresStoreOptions,
 } from "./postgres-store.js";

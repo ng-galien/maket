@@ -13,6 +13,7 @@ import {
 } from "@maket/runtime";
 import { type BrowserPool, createConfig, type MaketServer, startMaketServer } from "@maket/server";
 import type { Settings } from "@maket/shared";
+import { desktopEnvironment } from "./desktop-environment.js";
 
 export const DESKTOP_SERVER_PORT = 24843;
 const HEADLESS_SERVER_PORT = 24842;
@@ -132,7 +133,7 @@ export class WorkspaceController {
       rmSync(join(dataDir, "server.pid"), { force: true });
     }
     const env = {
-      ...process.env,
+      ...desktopEnvironment(process.env),
       MAKET_DATA_DIR: dataDir,
       MAKET_PORT: String(this.options.port ?? DESKTOP_SERVER_PORT),
       MAKET_BIND_HOST: "127.0.0.1",

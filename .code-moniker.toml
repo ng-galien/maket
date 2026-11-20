@@ -31,6 +31,7 @@ uris = [
   "**/public/**",
   "**/.maket/**",
   "**/.e2e-maket/**",
+  "**/.maket-postgres/**",
   "**/docs/**",
   "**/tests/**",
   "**/*.test.ts",
@@ -147,11 +148,11 @@ expr      = "$dependency_import_ref AND NOT $store_postgres_source => NOT $pg_dr
 message   = "Only `packages/store-postgres` may import the `pg` driver."
 
 [[refs.where]]
-id        = "server-store-postgres-dependency-stays-out-of-server"
+id        = "server-store-postgres-dependency-stays-in-composition"
 severity  = "error"
-rationale = "The server depends on the Store contract; it does not compose the PostgreSQL adapter yet, so no server module imports it."
-expr      = "$server_source AND $dependency_import_ref => NOT $store_postgres_target"
-message   = "`packages/server/src` must not import `@maket/store-postgres`; depend on the `Store` contract from `@maket/store`."
+rationale = "Server code depends on the Store contract from `@maket/store`. Only the composition root creates the PostgreSQL implementation, so services, tools, and routes stay the same on both modalities."
+expr      = "$server_source AND $dependency_import_ref AND NOT $server_composition_source => NOT $store_postgres_target"
+message   = "`packages/server/src` must import `@maket/store-postgres` only from `bootstrap.ts`; depend on the `Store` contract from `@maket/store`."
 
 [[refs.where]]
 id        = "store-contract-suite-dependency-stays-adapter-free"

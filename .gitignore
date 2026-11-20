@@ -11,6 +11,7 @@ coverage/
 *.db-wal
 .DS_Store
 .maket/
+.maket-postgres/
 documents/
 assets/
 exports/

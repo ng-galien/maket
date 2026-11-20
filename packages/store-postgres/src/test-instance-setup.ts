@@ -17,20 +17,19 @@ export default async function setup(): Promise<void> {
 		database: "postgres",
 	});
 	await client.connect();
+	const create = async (role: string, options: string) => {
+		const { rowCount } = await client.query(
+			"SELECT 1 FROM pg_roles WHERE rolname = $1",
+			[role],
+		);
+		if (!rowCount) await client.query(`CREATE ROLE ${role} ${options}`);
+	};
 	try {
-		await client.query(
-			`CREATE ROLE ${roles.owner} LOGIN NOSUPERUSER NOBYPASSRLS`,
-		);
-		await client.query(
-			`CREATE ROLE ${roles.application} LOGIN NOSUPERUSER NOBYPASSRLS`,
-		);
-		await client.query(`CREATE ROLE ${roles.superuser} LOGIN SUPERUSER`);
-		await client.query(
-			`CREATE ROLE ${roles.bypass} LOGIN NOSUPERUSER BYPASSRLS`,
-		);
-		await client.query(
-			`CREATE ROLE ${roles.member} LOGIN NOSUPERUSER IN ROLE ${roles.owner}`,
-		);
+		await create(roles.owner, "LOGIN NOSUPERUSER NOBYPASSRLS");
+		await create(roles.application, "LOGIN NOSUPERUSER NOBYPASSRLS");
+		await create(roles.superuser, "LOGIN SUPERUSER");
+		await create(roles.bypass, "LOGIN NOSUPERUSER BYPASSRLS");
+		await create(roles.member, `LOGIN NOSUPERUSER IN ROLE ${roles.owner}`);
 		await client.query(
 			`CREATE DATABASE ${database.database} OWNER ${roles.owner}`,
 		);

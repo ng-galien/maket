@@ -13,7 +13,10 @@ import { dirname, join } from "node:path";
 import express, { Router as createRouter, type Router } from "express";
 import { requireBrowserContext } from "../lib/local-origin.js";
 import type { Config } from "../services/config.js";
-import type { GmailClient } from "../services/gmail-client.js";
+import {
+	GMAIL_UNAVAILABLE,
+	type GmailClient,
+} from "../services/gmail-client.js";
 
 export interface GmailRouterDeps {
 	config: Config;
@@ -189,11 +192,34 @@ function handleGmailCredentialsPost(
 	res.type("html").send(successPage(withRead));
 }
 
+const GMAIL_SETUP_PATHS = [
+	"/setup/gmail",
+	"/api/gmail/credentials",
+	"/api/gmail/auth-url",
+];
+
+/** Answer 503 on a server that does not serve Gmail. */
+export function refuseWithoutGmail(gmailClient: GmailClient) {
+	return (
+		_req: import("express").Request,
+		res: import("express").Response,
+		next: import("express").NextFunction,
+	) => {
+		if (gmailClient.available()) {
+			next();
+			return;
+		}
+		res.status(503).type("text/plain").send(GMAIL_UNAVAILABLE);
+	};
+}
+
 export function createGmailRouter({
 	config,
 	gmailClient,
 }: GmailRouterDeps): Router {
 	const router = createRouter();
+
+	router.all(GMAIL_SETUP_PATHS, refuseWithoutGmail(gmailClient));
 
 	router.use(requireBrowserContext(config.TRUSTED_ORIGINS));
 

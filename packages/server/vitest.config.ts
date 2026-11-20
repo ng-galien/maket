@@ -5,7 +5,8 @@ export default defineConfig({
 		name: "server",
 		root: import.meta.dirname,
 		include: ["src/**/*.test.ts", "*.test.ts"],
-		exclude: ["**/node_modules/**", "**/dist/**"],
+		// PostgreSQL tests run on a throwaway instance: npm run test:postgres.
+		exclude: ["**/node_modules/**", "**/dist/**", "**/*.postgres.test.ts"],
 		environment: "node",
 		// Warm Jimp per worker so the first image-touching test doesn't eat the
 		// wasm cold-start (~2–3 s) on top of its own budget.

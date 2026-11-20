@@ -112,6 +112,33 @@ describe("documents service", () => {
 		await store.close();
 	});
 
+	it("releases a document whose failed write cannot be restored, and reads it again from the Store", async () => {
+		const store = createSQLiteStore(":memory:");
+		await store.saveDoc(makeDoc("fragile"));
+		const docs = createDocuments({ store });
+		const cached = await docs.resolveOrLoad("fragile");
+		if (!cached) throw new Error("Fixture document missing.");
+		const saveDoc = vi
+			.spyOn(store, "saveDoc")
+			.mockRejectedValueOnce(new Error("write lost"));
+		const loadOne = vi
+			.spyOn(store, "loadOne")
+			.mockRejectedValueOnce(new Error("read lost"));
+		await expect(
+			docs.change("fragile", (document) => {
+				document.meta.designNotes = "never written";
+			}),
+		).rejects.toThrow("write lost");
+		saveDoc.mockRestore();
+		loadOne.mockRestore();
+		const loadById = vi.spyOn(store, "loadById");
+		const reread = await docs.resolveOrLoad("fragile");
+		expect(loadById).toHaveBeenCalledOnce();
+		expect(reread?.meta.designNotes).toBeUndefined();
+		expect(reread?.meta).toEqual((await store.loadOne("fragile"))?.meta);
+		await store.close();
+	});
+
 	it("delete removes from both the store and memory", async () => {
 		const store = createSQLiteStore(":memory:");
 		const d = makeDoc("to-delete");

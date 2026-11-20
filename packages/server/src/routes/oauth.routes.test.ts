@@ -12,6 +12,7 @@ describe("oauth routes", () => {
 
 	beforeEach(async () => {
 		gmailClient = {
+			available: () => true,
 			handleCallback: vi.fn(),
 		} as unknown as GmailClient;
 		const config = { PORT: 3333 } as Config;

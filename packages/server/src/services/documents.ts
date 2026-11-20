@@ -463,6 +463,16 @@ async function writeDocument(
 	}
 }
 
+/** Put the stored copy of `name` back in memory; when the Store cannot be
+ * read either, the document stays released and the next lookup reads it. */
+async function restoreCachedDocument(
+	registry: Registry,
+	store: Store,
+	name: string,
+): Promise<void> {
+	await refreshDocuments(registry, store, [name]).catch(() => {});
+}
+
 /** The cache, its queues, its admission and its holds. */
 interface Cache {
 	registry: Registry;
@@ -664,7 +674,7 @@ function createWriter(
 		},
 		exclusive: (operation) =>
 			gate.exclusive(operation, (written) =>
-				refreshDocuments(registry, store, written),
+				refreshDocuments(registry, store, written).catch(() => {}),
 			),
 		record: (name) => gate.record(name),
 	};
@@ -675,17 +685,25 @@ async function refreshDocuments(
 	store: Store,
 	names: ReadonlyArray<string | StoredRename>,
 ): Promise<void> {
+	let failure: { error: unknown } | null = null;
 	for (const entry of names) {
 		const [from, to] =
 			typeof entry === "string" ? [entry, entry] : [entry.from, entry.to];
 		const cached = registry.get(from);
 		if (!cached) continue;
 		registry.delete(from);
-		const stored = await store.loadOne(to);
+		let stored: Document | null;
+		try {
+			stored = await store.loadOne(to);
+		} catch (error) {
+			failure ??= { error };
+			continue;
+		}
 		if (!stored) continue;
 		normalizeCanvas(stored.canvas);
 		registry.set(Object.assign(cached, stored));
 	}
+	if (failure) throw failure.error;
 }
 
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
@@ -858,19 +876,4 @@ export function createDocuments(deps: DocumentsDeps): Documents {
 			}
 		},
 	};
-}
-
-async function restoreCachedDocument(
-	registry: Registry,
-	store: Store,
-	name: string,
-): Promise<void> {
-	const stored = await store.loadOne(name);
-	const cached = registry.get(name);
-	if (!stored) {
-		registry.delete(name);
-		return;
-	}
-	normalizeCanvas(stored.canvas);
-	registry.set(cached ? Object.assign(cached, stored) : stored);
 }
