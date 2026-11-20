@@ -11,6 +11,7 @@ export default defineConfig({
       "packages/runtime",
       "packages/agent-setup",
       "packages/desktop",
+      "scripts",
     ],
     coverage: {
       provider: "v8",

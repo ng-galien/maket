@@ -8,7 +8,9 @@
  * installs or upgrades the schema as the owner role, then starts the Maket
  * server on it as the application role. Ctrl-C stops the server, then the
  * instance. A launch first stops the server and the instance a previous
- * launch of the same folder left running when the command itself was killed.
+ * launch of the same folder left running when the command itself was killed
+ * (scripts/leftover-server.mjs); it signals no other process, and stops if
+ * the port is taken.
  *
  * Usage:
  *   npm run start:postgres -- <tenant>
@@ -20,11 +22,12 @@
 
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { installPostgresStore } from "@maket/store-postgres";
+import { launchArguments, portFree, recordServer, stopRecordedServer } from "./leftover-server.mjs";
 import { initCluster, instanceRuns, postgresBinaries, startInstance, stopInstance } from "./postgres-instance.mjs";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -75,14 +78,15 @@ function serverEnvironment(home: string, tenant: string): NodeJS.ProcessEnv {
 }
 
 /** Start the server and resolve once it listens; reject if it exits first. */
-async function startServer(env: NodeJS.ProcessEnv, pidFile: string): Promise<ChildProcess> {
+async function startServer(env: NodeJS.ProcessEnv, pidFile: string, home: string): Promise<ChildProcess> {
   const tsx = createRequire(import.meta.url).resolve("tsx/cli");
-  const server = spawn(process.execPath, [tsx, join(ROOT, "packages", "server", "index.ts")], {
+  const marks = launchArguments(home);
+  const server = spawn(process.execPath, [tsx, join(ROOT, "packages", "server", "index.ts"), ...marks], {
     cwd: ROOT,
     env,
     stdio: ["ignore", "inherit", "pipe"],
   });
-  if (server.pid) writeFileSync(pidFile, String(server.pid));
+  if (server.pid) recordServer(pidFile, server.pid, marks);
   await new Promise<void>((listening, exited) => {
     let output = "";
     server.stderr?.on("data", (chunk: Buffer) => {
@@ -93,30 +97,6 @@ async function startServer(env: NodeJS.ProcessEnv, pidFile: string): Promise<Chi
     server.once("exit", (code) => exited(new Error(`The Maket server stopped before listening (${code}).`)));
   });
   return server;
-}
-
-/** Whether `pid` is a Maket server this command started. */
-function isOwnServer(pid: number): boolean {
-  try {
-    const command = execFileSync("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf-8" });
-    return command.includes(join(ROOT, "packages", "server", "index.ts"));
-  } catch {
-    return false;
-  }
-}
-
-/** Stop the server a previous launch of this folder left running when the
- * command itself was killed, before anything else uses the port. */
-async function stopLeftoverServer(pidFile: string): Promise<void> {
-  if (!existsSync(pidFile)) return;
-  const pid = Number(readFileSync(pidFile, "utf-8"));
-  if (Number.isInteger(pid) && pid > 0 && isOwnServer(pid)) {
-    process.kill(pid, "SIGTERM");
-    for (let waited = 0; waited < 10_000 && isOwnServer(pid); waited += 200)
-      await new Promise((done) => setTimeout(done, 200));
-    if (isOwnServer(pid)) process.kill(pid, "SIGKILL");
-  }
-  rmSync(pidFile, { force: true });
 }
 
 async function main(): Promise<void> {
@@ -134,7 +114,10 @@ async function main(): Promise<void> {
   const home = resolve(process.env.MAKET_POSTGRES_HOME || join(ROOT, ".maket-postgres"));
   mkdirSync(home, { recursive: true });
   const pidFile = join(home, "server.pid");
-  await stopLeftoverServer(pidFile);
+  const leftover = await stopRecordedServer(pidFile, home);
+  if (leftover.message) process.stderr.write(`${leftover.message}\n`);
+  if (!(await portFree(PORT)))
+    fail(`Port ${PORT} is in use by another process; nothing was stopped. Stop that process, then launch again.`);
   buildClient(home);
 
   const data = join(home, "cluster");
@@ -171,7 +154,7 @@ async function main(): Promise<void> {
       applicationRole: ROLES.application,
       database: DATABASE,
     });
-    server = await startServer(serverEnvironment(home, tenant), pidFile);
+    server = await startServer(serverEnvironment(home, tenant), pidFile, home);
   } catch (error) {
     process.stderr.write(`${(error as Error).message}\n`);
     await stop(1);
