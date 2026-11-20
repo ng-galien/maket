@@ -4,7 +4,8 @@
  * with the options of the desktop main bundle, in the Node runtime of the
  * repository's Electron (ELECTRON_RUN_AS_NODE): no window, no userData, no
  * desktop port. Checks that it composes on SQLite in a temporary data
- * directory although PostgreSQL variables are in its environment, lists its
+ * directory it creates itself, as at a first launch, although PostgreSQL
+ * variables are in its environment, lists its
  * MCP tools, stops cleanly, and writes nothing under the home directory.
  *
  * It does not launch the Electron application itself.
@@ -64,7 +65,6 @@ const scratch = mkdtempSync(join(tmpdir(), "maket-desktop-check-"));
 const home = join(scratch, "home");
 const dataDir = join(scratch, "data");
 mkdirSync(home);
-mkdirSync(dataDir);
 let child;
 try {
   const bundle = join(scratch, "desktop-server.mjs");
@@ -81,7 +81,7 @@ try {
       ...process.env,
       ELECTRON_RUN_AS_NODE: "1",
       HOME: home,
-      MAKET_SETTINGS_FILE: join(dataDir, "settings.json"),
+      MAKET_SETTINGS_FILE: join(scratch, "settings.json"),
       MAKET_POSTGRES_URL: `postgresql://maket_app@/maket?host=${scratch}`,
       MAKET_TENANT: "check",
       CHECK_PACKAGE_DIR: ROOT,

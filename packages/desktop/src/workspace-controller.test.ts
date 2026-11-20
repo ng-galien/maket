@@ -126,6 +126,34 @@ describe("WorkspaceController legacy takeover", () => {
     expect(restoredClose).toHaveBeenCalledOnce();
   });
 
+  it("starts its server on a workspace that does not exist yet and creates its database there", async () => {
+    const parent = mkdtempSync(join(tmpdir(), "maket-desktop-first-launch-"));
+    directories.push(parent);
+    const workspace = join(parent, "never-created");
+    vi.stubEnv("MAKET_SETTINGS_FILE", join(parent, "settings.json"));
+    const controller = new WorkspaceController({
+      version: "test",
+      packageDir: resolve(import.meta.dirname, "../../.."),
+      port: 0,
+      browserPool: {
+        async get(): Promise<never> {
+          throw new Error("Rendering is not used by this test");
+        },
+        async dispose() {},
+      },
+    });
+    try {
+      await controller.start(workspace);
+      const url = controller.state().url;
+      if (!url) throw new Error("The desktop server has no address");
+      expect((await fetch(`${url}/auto-page-size.js`)).status).toBe(200);
+      expect(existsSync(join(workspace, "documents.db"))).toBe(true);
+    } finally {
+      await controller.stop();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("starts its server on SQLite without the PostgreSQL variables of the session", async () => {
     const workspace = mkdtempSync(join(tmpdir(), "maket-desktop-sqlite-"));
     directories.push(workspace);

@@ -34,7 +34,7 @@ import type { Bus } from "./services/bus.js";
 import type { CollectionCursors } from "./services/collection-cursor.js";
 import type { Collections } from "./services/collections.js";
 import type { Config } from "./services/config.js";
-import { createConfig, loadEnvFile } from "./services/config.js";
+import { createConfig, ensureDirs, loadEnvFile } from "./services/config.js";
 import type { DocumentRenderer } from "./services/document-renderer.js";
 import type { Documents } from "./services/documents.js";
 import type { ItemWindows } from "./services/item-windows.js";
@@ -506,8 +506,9 @@ function installHttpErrorLogging(http: HttpServer, log: ServerLog): void {
 	);
 }
 
-/** The container on the Store the configuration asks for, unless a test
- * injects its own; the container closes the composed Store. */
+/** The data directories, then the container on the Store the configuration
+ * asks for, unless a test injects its own; the container closes the
+ * composed Store. */
 async function buildContainer(
 	config: Config,
 	bootstrap: StartMaketServerOptions["bootstrap"],
@@ -515,6 +516,7 @@ async function buildContainer(
 ): Promise<AppContainer> {
 	let composedStore: ComposedStore | undefined;
 	try {
+		if (bootstrap?.ensure !== false) ensureDirs(config);
 		if (!bootstrap?.store) composedStore = await composeStore(config, log);
 		return createAppContainer({ ...bootstrap, config, composedStore });
 	} catch (error) {

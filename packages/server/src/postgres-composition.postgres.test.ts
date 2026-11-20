@@ -141,6 +141,19 @@ describe("server composed on PostgreSQL", () => {
 		expect(existsSync(join(dataDir, "documents.db"))).toBe(false);
 	});
 
+	it("starts on a data directory that does not exist yet and creates it, without any SQLite file", async () => {
+		const { tenant, application } = names();
+		const dataDir = join(dataDirectory(), "not", "created");
+		const server = await start(dataDir, tenant, applicationUrl(application));
+		const agent = await mcp(server);
+		expect(
+			(await agent.call("maket_doc", { action: "list" })).isError,
+		).not.toBe(true);
+		await agent.close();
+		expect(existsSync(join(dataDir, "assets"))).toBe(true);
+		expect(existsSync(join(dataDir, "documents.db"))).toBe(false);
+	});
+
 	it("leaves no connection of its pool open once closed", async () => {
 		const { tenant, application } = names();
 		const server = await start(

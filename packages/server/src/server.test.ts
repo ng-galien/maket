@@ -33,6 +33,33 @@ afterEach(() => {
 });
 
 describe("embedded Maket server", () => {
+	it("starts on SQLite in a data directory that does not exist yet and creates its database there", async () => {
+		const parent = mkdtempSync(join(tmpdir(), "maket-fresh-data-"));
+		directories.push(parent);
+		const dataDir = join(parent, "not", "created");
+		const server = await startMaketServer({
+			config: createConfig({
+				packageDir: resolve(import.meta.dirname, "../../.."),
+				packaged: true,
+				env: {
+					MAKET_DATA_DIR: dataDir,
+					MAKET_SETTINGS_FILE: join(parent, "settings.json"),
+					MAKET_PORT: "0",
+					MAKET_BIND_HOST: "127.0.0.1",
+				},
+			}),
+			bootstrap: { browserPool },
+			loadEnvironment: false,
+			log: () => {},
+		});
+		try {
+			expect((await fetch(`${server.url}/auto-page-size.js`)).status).toBe(200);
+			expect(existsSync(join(dataDir, "documents.db"))).toBe(true);
+		} finally {
+			await server.close();
+		}
+	});
+
 	it("composes on SQLite in its data directory without any PostgreSQL variable", async () => {
 		const dataDir = mkdtempSync(join(tmpdir(), "maket-sqlite-composition-"));
 		directories.push(dataDir);
