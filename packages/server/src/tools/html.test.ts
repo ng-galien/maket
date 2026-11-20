@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { createDocument } from "@maket/store";
 import { createSQLiteStore } from "@maket/store-sqlite";
 import { parseHTML } from "linkedom";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAssetsService } from "../services/assets.js";
 import { createBus } from "../services/bus.js";
 import { createCollectionCursors } from "../services/collection-cursor.js";
@@ -69,8 +69,16 @@ function fakeLayout(result: LayoutResult = OK_RESULT): LayoutService & {
 	};
 }
 
+/** The asset directories the fixtures created, removed after each test. */
+const assetDirectories: string[] = [];
+afterEach(() => {
+	for (const directory of assetDirectories.splice(0))
+		rmSync(directory, { recursive: true, force: true });
+});
+
 function fixture(layoutResult: LayoutResult = OK_RESULT) {
 	const tmp = mkdtempSync(join(tmpdir(), "maket-html-"));
+	assetDirectories.push(tmp);
 	const store = createSQLiteStore(":memory:");
 	const documents = createDocuments({ store });
 	const assets = createAssetsService({ assetsDir: tmp });

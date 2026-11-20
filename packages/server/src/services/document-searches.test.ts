@@ -62,6 +62,14 @@ function refuseDocumentReads(store: Store): void {
 		});
 }
 
+/** Wait until the clock has left the millisecond of the last save, so that a
+ * later save sorts after it rather than tying with it. */
+async function afterTheLastSave(): Promise<void> {
+	const saved = Date.now();
+	while (Date.now() <= saved + 1)
+		await new Promise((resolve) => setTimeout(resolve, 1));
+}
+
 const stores: Store[] = [];
 afterEach(async () => {
 	vi.restoreAllMocks();
@@ -131,6 +139,8 @@ describe("searches across documents read the Store", () => {
 
 	it("moves a category with its stored documents, last saved at the end of the library, without reading a whole document", async () => {
 		const { store, documents } = await populated();
+		expect((await documents.list())[0]?.name).not.toBe("free");
+		await afterTheLastSave();
 		refuseDocumentReads(store);
 		const result = await documents.moveCategory("Shelf", "Archive");
 		expect(result.moved.sort()).toEqual(["bound", "nested"]);
