@@ -1,4 +1,5 @@
 import { type ChildProcess, spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -49,11 +50,33 @@ export { expect };
 
 /** Settings are user-level by default, so each isolated server must be pointed
  *  at its own file rather than the developer's real one. */
+/** On PostgreSQL, a tenant of its own for each isolated server, and the line
+ * its start must log for the composition the run asks for. */
+function isolatedStore(): {
+	env: Record<string, string>;
+	expectedLine: string;
+} {
+	const url = process.env.MAKET_POSTGRES_URL;
+	if (!url) return { env: {}, expectedLine: "[boot] Store: SQLite" };
+	const tenant = `e2e-isolated-${randomBytes(6).toString("hex")}`;
+	const named = /application_name=[^&]*/.test(url)
+		? url.replace(
+				/application_name=[^&]*/,
+				"application_name=maket-e2e-isolated",
+			)
+		: `${url}${url.includes("?") ? "&" : "?"}application_name=maket-e2e-isolated`;
+	return {
+		env: { MAKET_POSTGRES_URL: named, MAKET_TENANT: tenant },
+		expectedLine: `[boot] Store: PostgreSQL, tenant ${tenant}`,
+	};
+}
+
 async function startServer(
 	dataDir: string,
 	gatewayBasePath: string,
 	documentCacheSize: string,
 ): Promise<IsolatedServer> {
+	const store = isolatedStore();
 	const child = spawn(process.execPath, [TSX_CLI, SERVER_ENTRY], {
 		cwd: ROOT,
 		env: {
@@ -67,6 +90,7 @@ async function startServer(
 			...(documentCacheSize
 				? { MAKET_DOCUMENT_CACHE_SIZE: documentCacheSize }
 				: {}),
+			...store.env,
 		},
 		stdio: ["ignore", "pipe", "pipe"],
 	});
@@ -83,6 +107,14 @@ async function startServer(
 			const match = output.match(/HTTP listening on 127\.0\.0\.1:(\d+)/);
 			if (!match?.[1]) return;
 			clearTimeout(timer);
+			if (!output.includes(store.expectedLine)) {
+				reject(
+					new Error(
+						`Isolated Maket server did not log "${store.expectedLine}".\n${output}`,
+					),
+				);
+				return;
+			}
 			resolve(`http://127.0.0.1:${match[1]}`);
 		};
 		child.stdout?.on("data", capture);

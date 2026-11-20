@@ -101,8 +101,10 @@ try {
     ...process.env,
     MAKET_PORT: String(port),
     MAKET_DATA_DIR: dataDir,
+    MAKET_SETTINGS_FILE: join(dataDir, "settings.json"),
     PUPPETEER_CACHE_DIR: puppeteerCacheDir,
   };
+  for (const name of ["MAKET_POSTGRES_URL", "MAKET_TENANT", "MAKET_DB"]) delete env[name];
   const doctor = run(bin, ["doctor"], { env });
   if (!doctor.stdout.includes("Chromium headless — HeadlessChrome/")) {
     throw new Error(`doctor did not launch headless Chromium:\n${doctor.stdout}`);
@@ -152,6 +154,12 @@ try {
     if (!names.has(name)) throw new Error(`installed server does not expose ${name}`);
   }
 
+  const serverLog = join(dataDir, "server.log");
+  const sqliteLine = `[boot] Store: SQLite ${join(dataDir, "documents.db")}`;
+  if (!existsSync(serverLog) || !readFileSync(serverLog, "utf8").includes(sqliteLine)) {
+    throw new Error(`installed server did not log "${sqliteLine}"`);
+  }
+
   const learned = await client.callTool({
     name: "maket_learn",
     arguments: { action: "topic", topic: "state", audience: "agent" },
@@ -162,7 +170,7 @@ try {
   }
 
   process.stdout.write(
-    `[npm-package-test] ok — ${names.size} tools, headless Chromium, absolute client config, Learn state\n`,
+    `[npm-package-test] ok — ${names.size} tools, SQLite Store, headless Chromium, absolute client config, Learn state\n`,
   );
 } finally {
   await client?.close();
@@ -172,6 +180,7 @@ try {
         ...process.env,
         MAKET_PORT: String(port),
         MAKET_DATA_DIR: dataDir,
+        MAKET_SETTINGS_FILE: join(dataDir, "settings.json"),
         PUPPETEER_CACHE_DIR: puppeteerCacheDir,
       },
       stdio: "ignore",

@@ -19,6 +19,7 @@ import { execFileSync, execSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildSync } from "esbuild";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, "..");
@@ -45,6 +46,15 @@ const EXTERNALS = [
   "zod",
 ];
 
+// Bundled CommonJS modules, such as the PostgreSQL driver `pg`, call require
+// for Node built-ins; an ESM bundle has no require of its own.
+const REQUIRE_BANNER =
+  'import { createRequire as __createRequire } from "node:module"; const require = __createRequire(import.meta.url);';
+
+// Optional modules a bundled dependency loads only on demand: `pg` loads
+// `pg-native` only when `pg.native` is read, which Maket never does.
+const BUNDLED_OPTIONAL = ["pg-native"];
+
 // Workspace packages are private and bundled into server.js by esbuild; leaving
 // one in `dependencies` makes every `npm install` fail with a registry 404.
 function publishableDependencies(dependencies: Record<string, string> | undefined) {
@@ -68,11 +78,17 @@ function stage(): void {
   );
 
   log("Bundling server → server.js...");
-  const externalFlags = EXTERNALS.map((e) => `--external:${e}`).join(" ");
-  execSync(
-    `npx esbuild packages/server/index.ts --bundle --platform=node --format=esm --outfile="${join(DIST, "server.js")}" ${externalFlags}`,
-    { cwd: ROOT, stdio: "inherit" },
-  );
+  buildSync({
+    absWorkingDir: ROOT,
+    entryPoints: ["packages/server/index.ts"],
+    outfile: join(DIST, "server.js"),
+    bundle: true,
+    platform: "node",
+    format: "esm",
+    external: [...EXTERNALS, ...BUNDLED_OPTIONAL],
+    banner: { js: REQUIRE_BANNER },
+    logLevel: "warning",
+  });
 
   const bridge = readFileSync(join(DIST, "index.js"), "utf-8");
   if (!bridge.startsWith("#!")) {

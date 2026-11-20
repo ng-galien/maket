@@ -9,6 +9,7 @@ import { listPackage } from "@electron/asar";
 import { Resvg } from "@resvg/resvg-js";
 import { build } from "esbuild";
 import JSZip from "jszip";
+import { DESKTOP_MAIN_BUILD } from "./desktop-build-options.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DESKTOP_DIR = join(ROOT, "packages", "desktop");
@@ -159,16 +160,9 @@ async function buildDesktop({ sourcemap = false } = {}) {
 
   const [mainResult] = await Promise.all([
     build({
+      ...DESKTOP_MAIN_BUILD,
       entryPoints: [join(DESKTOP_DIR, "src", "main.ts")],
       outfile: join(DESKTOP_OUTPUT, "main.mjs"),
-      bundle: true,
-      platform: "node",
-      format: "esm",
-      target: "node22",
-      external: ["electron", "@resvg/resvg-js-*"],
-      banner: {
-        js: 'import { createRequire as __createRequire } from "node:module"; const require = __createRequire(import.meta.url);',
-      },
       sourcemap,
       metafile: true,
     }),

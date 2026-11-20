@@ -40,11 +40,11 @@ function freePort() {
 
 function runVitest(environment) {
   return new Promise((resolve) => {
-    const child = spawn(
-      "npx",
-      ["vitest", "run", "--config", "vitest.postgres.config.ts", ...process.argv.slice(2)],
-      { cwd: ROOT, stdio: "inherit", env: environment },
-    );
+    const child = spawn("npx", ["vitest", "run", "--config", "vitest.postgres.config.ts", ...process.argv.slice(2)], {
+      cwd: ROOT,
+      stdio: "inherit",
+      env: environment,
+    });
     child.on("exit", (code, signal) => resolve(signal ? 1 : (code ?? 1)));
   });
 }
