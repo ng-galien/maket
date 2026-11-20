@@ -139,6 +139,43 @@ describe("documents service", () => {
 		await store.close();
 	});
 
+	it("releases a document of a failed exclusive operation that the Store cannot read back, and restores the others", async () => {
+		const store = createSQLiteStore(":memory:");
+		await store.saveDoc(makeDoc("first"));
+		await store.saveDoc(makeDoc("second"));
+		const docs = createDocuments({ store });
+		const first = await docs.resolveOrLoad("first");
+		const second = await docs.resolveOrLoad("second");
+		if (!first || !second) throw new Error("Fixture documents missing.");
+		const loadOne = vi
+			.spyOn(store, "loadOne")
+			.mockRejectedValueOnce(new Error("read lost"));
+		await expect(
+			docs.exclusive(async () => {
+				await docs.change("first", (document) => {
+					document.meta.designNotes = "[written first]";
+				});
+				await docs.change("second", (document) => {
+					document.meta.designNotes = "[written second]";
+				});
+				first.meta.teamNotes = "[never written]";
+				second.meta.teamNotes = "[never written]";
+				throw new Error("operation failed");
+			}),
+		).rejects.toThrow("operation failed");
+		loadOne.mockRestore();
+		const loadById = vi.spyOn(store, "loadById");
+		const rereadFirst = await docs.resolveOrLoad("first");
+		expect(loadById).toHaveBeenCalledOnce();
+		expect(rereadFirst?.meta.designNotes).toBe("[written first]");
+		expect(rereadFirst?.meta.teamNotes).toBeUndefined();
+		const restoredSecond = await docs.resolveOrLoad("second");
+		expect(loadById).toHaveBeenCalledOnce();
+		expect(restoredSecond?.meta.designNotes).toBe("[written second]");
+		expect(restoredSecond?.meta.teamNotes).toBeUndefined();
+		await store.close();
+	});
+
 	it("delete removes from both the store and memory", async () => {
 		const store = createSQLiteStore(":memory:");
 		const d = makeDoc("to-delete");
