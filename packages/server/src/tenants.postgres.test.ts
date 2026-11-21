@@ -747,4 +747,47 @@ describe("release of a tenant on PostgreSQL", () => {
 			textOf(await (await mcp(url(a))).call("maket_doc", { action: "list" })),
 		).toContain("Partie trop tot");
 	});
+
+	it("writes an HTTP bundle import whose client left before the answer before its tenant is released", async () => {
+		const [a, b] = tenantNames(2) as [string, string];
+		let slow = false;
+		const { server, url } = await start([a, b], {
+			env: { MAKET_TENANT_CACHE_SIZE: "1" },
+			wrapLibraryStore: slowStore(a, () => slow, 600),
+		});
+		await newDocument(await mcp(url(b)), "Partie");
+		const bundle = Buffer.from(
+			await (
+				await fetch(`${url(b)}/api/export-maket?name=Partie`)
+			).arrayBuffer(),
+		);
+		await (await mcp(url(a))).call("maket_doc", { action: "list" });
+		slow = true;
+		const left = new AbortController();
+		const sent = fetch(`${url(a)}/api/import-maket`, {
+			method: "POST",
+			signal: left.signal,
+			headers: { "content-type": "application/octet-stream" },
+			body: bundle,
+		}).catch(() => null);
+		await new Promise((done) => setTimeout(done, 150));
+		left.abort();
+		await sent;
+		const agentB = await mcp(url(b));
+		await agentB.call("maket_doc", { action: "list" });
+		expect(server.tenants()).toContain(a);
+		await expect
+			.poll(
+				async () => {
+					await agentB.call("maket_doc", { action: "list" });
+					return server.tenants();
+				},
+				{ timeout: 20_000, interval: 500 },
+			)
+			.not.toContain(a);
+		slow = false;
+		expect(
+			textOf(await (await mcp(url(a))).call("maket_doc", { action: "list" })),
+		).toContain("Partie");
+	});
 });

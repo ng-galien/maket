@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
-import { request } from "node:http";
+import { createServer, request } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
@@ -121,7 +122,7 @@ function suffix(): string {
 }
 
 describe("rendering of tenants on PostgreSQL", () => {
-	it("renders the collection page of each tenant with the schema and the members of its tenant", async () => {
+	it("renders the collection page of each tenant with the schema and the members of its tenant, under the same $id", async () => {
 		const run = suffix();
 		const [a, b] = [`a-${run}`, `b-${run}`];
 		const { url } = await start([a, b]);
@@ -136,6 +137,7 @@ describe("rendering of tenants on PostgreSQL", () => {
 						action: "create",
 						name: "clients",
 						schema: {
+							$id: "urn:maket:clients",
 							type: "object",
 							properties: { [field]: { type: "string" } },
 							required: [field],
@@ -187,7 +189,7 @@ describe("rendering of tenants on PostgreSQL", () => {
 		}
 	});
 
-	it("measures a page of a tenant with the images of its tenant only", async () => {
+	it("measures a page of a tenant with the images of its tenant, and not with an image of the same path in another tenant", async () => {
 		const run = suffix();
 		const [a, b] = [`a-${run}`, `b-${run}`];
 		const { url } = await start([a, b]);
@@ -226,8 +228,43 @@ describe("rendering of tenants on PostgreSQL", () => {
 		// The tall image overflows the A4 page only when the render loads it.
 		expect(await measure(a, "/assets/tall.png")).toMatch(/overflow/i);
 		expect(await measure(b, "/assets/tall.png")).not.toMatch(/overflow/i);
-		expect(await measure(b, `${url(a)}/assets/tall.png`)).not.toMatch(
-			/overflow/i,
-		);
 	}, 60_000);
+
+	it("lets the render of a tenant reach its own host and not the host of another tenant", async () => {
+		const run = suffix();
+		const [a, b] = [`a-${run}`, `b-${run}`];
+		const { url } = await start([a, b]);
+		const png = await new Jimp({
+			width: 4,
+			height: 4,
+			color: 0x3366ccff,
+		}).getBuffer("image/png");
+		const reached: string[] = [];
+		const probe = createServer((req, res) => {
+			reached.push(`${req.headers.host?.split(":")[0]}${req.url}`);
+			res.writeHead(200, { "content-type": "image/png" }).end(png);
+		});
+		await new Promise<void>((done) => probe.listen(0, "127.0.0.1", done));
+		try {
+			const port = (probe.address() as AddressInfo).port;
+			const call = await mcp(url(b));
+			const created = await call("maket_doc", {
+				action: "new",
+				doc: "Sonde",
+				format: "A4",
+			});
+			expect(created.isError, created.text).toBe(false);
+			const set = await call("maket_html", {
+				action: "set",
+				doc: "Sonde",
+				page: 1,
+				html: `<div data-id="box"><img data-id="own" src="http://${b}.localhost:${port}/own.png" alt="own"><img data-id="other" src="http://${a}.localhost:${port}/other.png" alt="other"></div>`,
+			});
+			expect(set.isError, set.text).toBe(false);
+			expect(reached).toContain(`${b}.localhost/own.png`);
+			expect(reached).not.toContain(`${a}.localhost/other.png`);
+		} finally {
+			await new Promise((done) => probe.close(done));
+		}
+	});
 });
