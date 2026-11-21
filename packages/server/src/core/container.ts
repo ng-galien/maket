@@ -12,6 +12,7 @@ import type {
 } from "@modelcontextprotocol/server";
 import type { AwilixContainer } from "awilix";
 import type { z } from "zod";
+import type { Activity } from "../services/activity.js";
 import type { McpAppViews } from "../services/mcp-app-views.js";
 
 export interface ToolMetadata {
@@ -36,6 +37,8 @@ export interface ToolHandler {
 
 /**
  * Register every tool from the container's toolRegistry onto an McpServer.
+ * A call holds its library (activity) until the tool ends, even when its
+ * client leaves before the answer.
  * Called per-request after a fresh McpServer is created (stateless transport).
  *
  * `onCall` observes the completed tool result — used by the Express server to
@@ -52,6 +55,9 @@ export function mountTools(
 	) => void,
 ): void {
 	const registry: Map<string, ToolHandler> = container.resolve("toolRegistry");
+	const activity = container.hasRegistration("activity")
+		? container.resolve<Activity>("activity")
+		: undefined;
 
 	for (const [, tool] of registry) {
 		server.registerTool(
@@ -62,7 +68,8 @@ export function mountTools(
 				...(tool.metadata._meta ? { _meta: tool.metadata._meta } : {}),
 			},
 			async (args, extra) => {
-				const result = await tool.handler(args, extra);
+				const work = tool.handler(args, extra);
+				const result = await (activity ? activity.track(work) : work);
 				onCall?.(tool.metadata.name, args, result);
 				return result;
 			},

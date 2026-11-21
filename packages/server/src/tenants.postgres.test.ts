@@ -628,3 +628,123 @@ describe("tenants of one server on PostgreSQL", () => {
 		}
 	});
 });
+
+/** The Store of `tenant` whose calls wait `delayMs` while `slow()` holds. */
+function slowStore(
+	tenant: string,
+	slow: () => boolean,
+	delayMs: number,
+): (name: string | null, store: Store) => Store {
+	return (name, store) =>
+		name !== tenant
+			? store
+			: new Proxy(store, {
+					get(target, key, receiver) {
+						const value = Reflect.get(target, key, receiver);
+						if (typeof value !== "function" || key === "close") return value;
+						return async (...args: unknown[]) => {
+							if (slow())
+								await new Promise((done) => setTimeout(done, delayMs));
+							return value.apply(target, args);
+						};
+					},
+				});
+}
+
+describe("release of a tenant on PostgreSQL", () => {
+	it("writes a command a window sent just before closing before its tenant is released", async () => {
+		const [a, b] = tenantNames(2) as [string, string];
+		let slow = false;
+		const { server, url } = await start([a, b], {
+			env: { MAKET_TENANT_CACHE_SIZE: "1" },
+			wrapLibraryStore: slowStore(a, () => slow, 400),
+		});
+		await newDocument(await mcp(url(a)), "Avant");
+		await window(url(b));
+		await expect.poll(() => server.tenants()).not.toContain(a);
+		const { socket } = await window(url(a));
+		slow = true;
+		socket.send(
+			JSON.stringify({
+				type: "rename_document",
+				name: "Avant",
+				newName: "Apres",
+			}),
+		);
+		socket.close();
+		await expect
+			.poll(() => server.tenants(), { timeout: 10_000 })
+			.not.toContain(a);
+		slow = false;
+		const listed = textOf(
+			await (await mcp(url(a))).call("maket_doc", { action: "list" }),
+		);
+		expect(listed).toContain("Apres");
+		expect(listed).not.toContain("Avant");
+	});
+
+	it("ends the hold of a window closed while its tenant is being built", async () => {
+		const [a, b] = tenantNames(2) as [string, string];
+		const { server, url } = await start([a, b], {
+			env: { MAKET_TENANT_CACHE_SIZE: "1" },
+		});
+		const socket = new WebSocket(url(a).replace(/^http/, "ws"));
+		sockets.push(socket);
+		socket.once("open", () => socket.terminate());
+		await once(socket, "close");
+		await expect.poll(() => server.tenants()).toContain(a);
+		const agent = await mcp(url(b));
+		await agent.call("maket_doc", { action: "list" });
+		await agent.call("maket_doc", { action: "list" });
+		await expect.poll(() => server.tenants()).toEqual([b]);
+	});
+
+	it("writes a request whose client left before the answer before its tenant is released", async () => {
+		const [a, b] = tenantNames(2) as [string, string];
+		let slow = false;
+		const { server, url } = await start([a, b], {
+			env: { MAKET_TENANT_CACHE_SIZE: "1" },
+			wrapLibraryStore: slowStore(a, () => slow, 600),
+		});
+		await newDocument(await mcp(url(a)), "Ouverture");
+		slow = true;
+		const left = new AbortController();
+		const call = fetch(`${url(a)}/mcp`, {
+			method: "POST",
+			signal: left.signal,
+			headers: {
+				"content-type": "application/json",
+				accept: "application/json, text/event-stream",
+				"mcp-protocol-version": "2025-06-18",
+			},
+			body: JSON.stringify({
+				jsonrpc: "2.0",
+				id: 1,
+				method: "tools/call",
+				params: {
+					name: "maket_doc",
+					arguments: { action: "new", doc: "Partie trop tot", format: "A4" },
+				},
+			}),
+		}).catch(() => null);
+		await new Promise((done) => setTimeout(done, 150));
+		left.abort();
+		await call;
+		const agentB = await mcp(url(b));
+		await agentB.call("maket_doc", { action: "list" });
+		expect(server.tenants()).toContain(a);
+		await expect
+			.poll(
+				async () => {
+					await agentB.call("maket_doc", { action: "list" });
+					return server.tenants();
+				},
+				{ timeout: 20_000, interval: 500 },
+			)
+			.not.toContain(a);
+		slow = false;
+		expect(
+			textOf(await (await mcp(url(a))).call("maket_doc", { action: "list" })),
+		).toContain("Partie trop tot");
+	});
+});

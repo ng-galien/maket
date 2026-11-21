@@ -117,6 +117,7 @@ export function createWsHandler(deps: WsHandlerDeps): WorkspaceCommandHandler {
 		structuredWorkspaces,
 		wsRegistry,
 		pageComposition,
+		activity: deps.activity,
 		wsDoc: async (msg) =>
 			msg.docName ? await documents.resolveOrLoad(msg.docName) : null,
 		broadcastState: async (d) => {
@@ -126,6 +127,11 @@ export function createWsHandler(deps: WsHandlerDeps): WorkspaceCommandHandler {
 	};
 
 	return async (msg, ws) => await dispatchWorkspaceCommand(ctx, msg, ws);
+}
+
+/** `work`, holding the library until it settles. */
+function held(ctx: WsHandlerContext, work: Promise<void>): Promise<void> {
+	return ctx.activity ? ctx.activity.track(work) : work;
 }
 
 /** The only commands a reader may send: opening a document by its name or
@@ -144,11 +150,11 @@ async function dispatchWorkspaceCommand(
 	switch (msg.type) {
 		case "load_document":
 			// biome-ignore lint/complexity/noVoid: the load answers its errors as a toast and may wait for a remote item source
-			void handleLoadDocument(ctx, msg, ws);
+			void held(ctx, handleLoadDocument(ctx, msg, ws));
 			break;
 		case "load_linked_document":
 			// biome-ignore lint/complexity/noVoid: the load answers its errors as a toast and may wait for a remote item source
-			void handleLoadLinkedDocument(ctx, msg, ws);
+			void held(ctx, handleLoadLinkedDocument(ctx, msg, ws));
 			break;
 		case "annotation_create":
 			await handleAnnotationCreate(ctx, msg, ws);
@@ -220,7 +226,7 @@ async function dispatchWorkspaceCommand(
 			break;
 		case "structured_collection_query":
 			// biome-ignore lint/complexity/noVoid: the query answers its errors as a toast and may wait for a remote item source
-			void handleStructuredCollectionQuery(ctx, msg);
+			void held(ctx, handleStructuredCollectionQuery(ctx, msg));
 			break;
 		case "duplicate_document":
 			await handleDuplicateDocument(ctx, msg);

@@ -23,7 +23,7 @@ import express, {
 	type Request,
 	type Response,
 } from "express";
-import { type WebSocket, WebSocketServer } from "ws";
+import { type RawData, type WebSocket, WebSocketServer } from "ws";
 import {
 	type BootstrapInputs,
 	createProcessContainer,
@@ -371,10 +371,34 @@ function dispatchToLibrary(
 			return;
 		}
 		tenants.acquire(designation.tenant).then(({ runtime, release }) => {
-			res.once("close", release);
+			holdUntilAnswered(req, res, release);
 			runtime.app(req, res, next);
 		}, next);
 	};
+}
+
+/** End the hold of a request when its response closes. A request that may
+ * write and whose client left before the answer keeps the library until its
+ * handler answers, so that its writes end before any release. */
+function holdUntilAnswered(
+	req: Request,
+	res: Response,
+	release: () => void,
+): void {
+	const reads = req.method === "GET" || req.method === "HEAD";
+	let answered = false;
+	let closed = false;
+	const end = res.end.bind(res) as (...args: unknown[]) => Response;
+	res.end = ((...args: unknown[]) => {
+		const result = end(...args);
+		answered = true;
+		if (closed) release();
+		return result;
+	}) as Response["end"];
+	res.once("close", () => {
+		closed = true;
+		if (answered || reads || res.writableEnded) release();
+	});
 }
 
 /** The library a request names: the implicit one on a single-library
@@ -434,12 +458,16 @@ function acceptsWebSocketRequest(
 
 // WebSocket connection setup is the intentional adapter between wire state and domain services.
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
-async function handleWebSocketConnection(
+/** Open a window on a library: send its initial state to the window while
+ * it is open, and return the handler of its messages. Each message holds the
+ * library until its command ends. */
+async function openWindow(
 	ws: WebSocket,
 	services: RuntimeServices,
+	activity: Activity,
 	log: ServerLog,
 	viewer = false,
-): Promise<void> {
+): Promise<(raw: RawData) => void> {
 	const {
 		collections,
 		collectionCursors,
@@ -466,23 +494,26 @@ async function handleWebSocketConnection(
 		charteCss: "",
 		addToWorkspace: !viewer,
 	};
-	wsRegistry.add(ws as unknown as WsLike, { viewer });
-	ws.send(JSON.stringify(initialState));
-	const initialSettings: SettingsSignal = {
-		type: "settings",
-		settings: settings.get(),
+	if (ws.readyState === ws.OPEN) {
+		wsRegistry.add(ws as unknown as WsLike, { viewer });
+		ws.on("close", () => wsRegistry.remove(ws as unknown as WsLike));
+		ws.send(JSON.stringify(initialState));
+		const initialSettings: SettingsSignal = {
+			type: "settings",
+			settings: settings.get(),
+		};
+		ws.send(JSON.stringify(initialSettings));
+	}
+	return (raw) => {
+		const release = activity.hold();
+		(async () => await wsHandler(JSON.parse(String(raw)), ws))()
+			.catch((error) =>
+				log(
+					`WS message error: ${error instanceof Error ? error.message : String(error)}`,
+				),
+			)
+			.finally(release);
 	};
-	ws.send(JSON.stringify(initialSettings));
-	ws.on("message", async (raw) => {
-		try {
-			await wsHandler(JSON.parse(String(raw)), ws);
-		} catch (error) {
-			log(
-				`WS message error: ${error instanceof Error ? error.message : String(error)}`,
-			);
-		}
-	});
-	ws.on("close", () => wsRegistry.remove(ws as unknown as WsLike));
 }
 
 function listen(http: HttpServer, config: Config): Promise<string> {
@@ -553,6 +584,9 @@ async function closeFailedTransports(
 	if (http.listening) await closeHttpServer(http).catch(() => {});
 }
 
+/** The WebSocket server. A window's messages and its close are seen from
+ * its first moment: a message sent before its library is ready is handled
+ * once it is, and the hold of the window ends whenever the window closes. */
 function configureWebSocketServer(
 	http: HttpServer,
 	config: Config,
@@ -576,10 +610,36 @@ function configureWebSocketServer(
 			ws.close();
 			return;
 		}
+		const early: RawData[] = [];
+		let deliver: ((raw: RawData) => void) | null = null;
+		let closed = false;
+		ws.on("message", (raw) => {
+			if (deliver) deliver(raw);
+			else early.push(raw);
+		});
+		ws.once("close", () => {
+			closed = true;
+		});
 		tenants.acquire(designation.tenant).then(
 			async ({ runtime, release }) => {
-				ws.once("close", release);
-				await handleWebSocketConnection(ws, runtime.services, log, viewer);
+				try {
+					deliver = await openWindow(
+						ws,
+						runtime.services,
+						runtime.activity,
+						log,
+						viewer,
+					);
+					for (const raw of early.splice(0)) deliver(raw);
+				} catch (error) {
+					log(
+						`WebSocket library error: ${error instanceof Error ? error.message : String(error)}`,
+					);
+					ws.close();
+				} finally {
+					if (closed) release();
+					else ws.once("close", release);
+				}
 			},
 			(error) => {
 				log(

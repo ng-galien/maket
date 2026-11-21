@@ -27,7 +27,8 @@ export interface Lease<R extends LibraryRuntime> {
 
 export interface Tenants<R extends LibraryRuntime> {
 	/** The library `name` (null: the implicit library), built when absent,
-	 * held until the lease is released. */
+	 * held until the lease is released. A library released by another call
+	 * before this one holds it is built again. */
 	acquire(name: string | null): Promise<Lease<R>>;
 	/** The libraries in memory, least recently used first. */
 	loaded(): R[];
@@ -92,15 +93,16 @@ export function createTenants<R extends LibraryRuntime>(
 	return {
 		async acquire(name) {
 			let runtime = loaded.get(name);
-			if (runtime) touch(runtime);
-			else {
+			while (!runtime) {
 				let pending = building.get(name);
 				if (!pending) {
 					pending = build(name).finally(() => building.delete(name));
 					building.set(name, pending);
 				}
-				runtime = await pending;
+				const built = await pending;
+				runtime = loaded.get(name) === built ? built : undefined;
 			}
+			touch(runtime);
 			const release = runtime.activity.hold();
 			await trim();
 			return { runtime, release };

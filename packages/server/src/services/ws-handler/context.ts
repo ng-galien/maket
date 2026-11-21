@@ -5,6 +5,7 @@
 import type { WorkspaceCommand } from "@maket/shared";
 import type { Document, Store } from "@maket/store";
 import type WebSocket from "ws";
+import type { Activity } from "../activity.js";
 import type { Annotations } from "../annotations.js";
 import type { AssetsService } from "../assets.js";
 import type { Bus } from "../bus.js";
@@ -44,6 +45,8 @@ export interface WsHandlerDeps {
 	structuredWorkspaces: StructuredWorkspaces;
 	wsRegistry: WsRegistry;
 	pageComposition?: PageComposition;
+	/** Holds the library while a command started without waiting runs. */
+	activity?: Activity;
 }
 
 export interface WsHandlerContext

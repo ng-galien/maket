@@ -21,9 +21,7 @@ test.describe("Portable workspace bundles", () => {
 		const bundleName = "portable-agent-catalogue.maket";
 		await openWorkspace(page);
 
-		await mcp.call("maket_image", {
-			action: "import",
-			path: AGENT_LOGO,
+		await mcp.importImage(AGENT_LOGO, {
 			filename: assetName,
 			title: "Agent bundle logo",
 			category: "brand",
