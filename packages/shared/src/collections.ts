@@ -159,15 +159,18 @@ export interface CollectionValidator {
 	): string;
 }
 
-/** A validator with its own Ajv instance; one per library. */
+/** A validator with its own Ajv instance; one per library. A schema is
+ * compiled once per content: read again, it reuses its compiled form; changed
+ * under the same `$id`, it replaces it, with the schemas that refer to it. */
 export function createCollectionValidator(): CollectionValidator {
 	const ajv = new Ajv({ allErrors: true, strict: false });
+	const compile = createSchemaCompiler(ajv);
 	const validateCollection = (
 		collection: Collection,
 	): CollectionTemplateIssue[] => {
 		const schemaIssues = validateCollectionSchema(ajv, collection.schema);
 		if (schemaIssues.length > 0) return schemaIssues;
-		const validate = ajv.compile(collection.schema);
+		const validate = compile(collection.schema);
 		return collection.members.flatMap((member) =>
 			validateCollectionMember(ajv, member, validate),
 		);
@@ -188,7 +191,7 @@ export function createCollectionValidator(): CollectionValidator {
 				...validateCollectionMember(
 					ajv,
 					context.member,
-					ajv.compile(collection.schema),
+					compile(collection.schema),
 				),
 			];
 			if (issues.length > 0) {
@@ -314,6 +317,42 @@ function validateTemplatePlaceholder(
 	return [
 		createUnsupportedFieldIssue(occurrence, occurrence.placeholder.field),
 	];
+}
+
+type CompiledSchema = ReturnType<Ajv["compile"]>;
+
+/** Compile a collection schema in `ajv` once per content. A schema is known,
+ * and registered in `ajv`, by its `$id`, or by its text without one. */
+function createSchemaCompiler(
+	ajv: Ajv,
+): (schema: CollectionSchema) => CompiledSchema {
+	const compiled = new Map<
+		string,
+		{ text: string; validate: CompiledSchema }
+	>();
+	const forget = (
+		key: string,
+		entry: { text: string; validate: CompiledSchema },
+	) => {
+		compiled.delete(key);
+		ajv.removeSchema(key === entry.text ? entry.validate.schema : key);
+	};
+	return (schema) => {
+		const text = JSON.stringify(schema);
+		const id = typeof schema.$id === "string" ? schema.$id : null;
+		const key = id ?? text;
+		const known = compiled.get(key);
+		if (known?.text === text) return known.validate;
+		if (id !== null) {
+			const reference = JSON.stringify(id);
+			for (const [other, entry] of [...compiled])
+				if (other === key || entry.text.includes(reference))
+					forget(other, entry);
+		}
+		const validate = ajv.compile(schema);
+		compiled.set(key, { text, validate });
+		return validate;
+	};
 }
 
 function validateCollectionSchema(

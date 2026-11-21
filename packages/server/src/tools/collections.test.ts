@@ -95,6 +95,48 @@ describe("maket_collection", () => {
 		await cleanup();
 	});
 
+	it("keeps adding rows to a collection whose schema has an $id, and applies a changed schema of the same $id", async () => {
+		const { store, tool, cleanup } = await fixture();
+		const schema = (required: string[]) => ({
+			$id: "urn:maket:clients",
+			type: "object",
+			properties: {
+				client_name: { type: "string" },
+				city: { type: "string" },
+			},
+			required,
+		});
+		const created = await tool.handler(
+			{ action: "create", name: "clients", schema: schema(["client_name"]) },
+			NO_EXTRA,
+		);
+		expect(created.isError, body(created)).not.toBe(true);
+		for (const client_name of ["Acme", "Globex"]) {
+			const added = await tool.handler(
+				{ action: "add_row", name: "clients", data: { client_name } },
+				NO_EXTRA,
+			);
+			expect(added.isError, body(added)).not.toBe(true);
+		}
+		const refused = await tool.handler(
+			{
+				action: "change_schema",
+				name: "clients",
+				schema: schema(["client_name", "city"]),
+			},
+			NO_EXTRA,
+		);
+		expect(refused.isError).toBe(true);
+		expect(body(refused)).not.toMatch(/already exists/);
+		const added = await tool.handler(
+			{ action: "add_row", name: "clients", data: { client_name: "Initech" } },
+			NO_EXTRA,
+		);
+		expect(added.isError, body(added)).not.toBe(true);
+		expect((await store.loadCollection("clients"))?.members).toHaveLength(3);
+		await cleanup();
+	});
+
 	it("returns schema validation errors without applying the schema", async () => {
 		const { store, tool, cleanup } = await fixture();
 		await tool.handler(

@@ -402,4 +402,46 @@ describe("createCollectionValidator", () => {
 		expect(a.validateCollection(withId(["name", "city"]))).toHaveLength(1);
 		expect(b.validateCollection(withId(["name"]))).toEqual([]);
 	});
+
+	it("validates and renders a collection with an $id each time it is read again", () => {
+		const validator = createCollectionValidator();
+		const stored = JSON.stringify(withId(["name"]));
+		for (let read = 0; read < 3; read++) {
+			const collection = JSON.parse(stored) as Collection;
+			expect(validator.validateCollection(collection)).toEqual([]);
+			const member = collection.members[0];
+			if (!member) throw new Error("No member");
+			expect(
+				validator.resolveCollectionText("{{ name }}", collection, {
+					member,
+					memberNumber: 1,
+					memberTotal: 1,
+					pageNumber: 1,
+					pageTotal: 1,
+				}),
+			).toBe("Ada");
+		}
+	});
+
+	it("validates against the new schema of an $id that changed, and the schemas that refer to it", () => {
+		const validator = createCollectionValidator();
+		const guests: Collection = {
+			name: "guests",
+			schema: {
+				type: "object",
+				allOf: [{ $ref: "urn:maket:clients" }],
+			},
+			members: [{ id: "g1", position: 0, data: { name: "Ada" } }],
+		};
+		expect(validator.validateCollection(withId(["name"]))).toEqual([]);
+		expect(validator.validateCollection(guests)).toEqual([]);
+		expect(validator.validateCollection(withId(["name", "city"]))).toEqual([
+			expect.objectContaining({ code: "invalidMember", memberId: "m1" }),
+		]);
+		expect(validator.validateCollection(guests)).toEqual([
+			expect.objectContaining({ code: "invalidMember", memberId: "g1" }),
+		]);
+		expect(validator.validateCollection(withId(["name"]))).toEqual([]);
+		expect(validator.validateCollection(guests)).toEqual([]);
+	});
 });
