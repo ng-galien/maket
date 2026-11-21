@@ -162,9 +162,14 @@ export interface CollectionValidator {
 /** A validator with its own Ajv instance; one per library. A schema is
  * compiled once per content: read again, it reuses its compiled form; changed
  * under the same `$id`, it replaces it, with the schemas that refer to it. */
-export function createCollectionValidator(): CollectionValidator {
+export function createCollectionValidator(
+	options: { compiledSchemaLimit?: number } = {},
+): CollectionValidator {
 	const ajv = new Ajv({ allErrors: true, strict: false });
-	const compile = createSchemaCompiler(ajv);
+	const compile = createSchemaCompiler(
+		ajv,
+		options.compiledSchemaLimit ?? COMPILED_SCHEMA_LIMIT,
+	);
 	const validateCollection = (
 		collection: Collection,
 	): CollectionTemplateIssue[] => {
@@ -321,10 +326,17 @@ function validateTemplatePlaceholder(
 
 type CompiledSchema = ReturnType<Ajv["compile"]>;
 
+/** How many compiled collection schemas a library keeps, as many as the
+ * JSON Schema validators of json-schema-validators.ts. */
+const COMPILED_SCHEMA_LIMIT = 256;
+
 /** Compile a collection schema in `ajv` once per content. A schema is known,
- * and registered in `ajv`, by its `$id`, or by its text without one. */
+ * and registered in `ajv`, by its `$id`, or by its text without one. At most
+ * `limit` compiled schemas are kept: beyond it, the least recently used ones
+ * leave `ajv` and are compiled again when they are needed. */
 function createSchemaCompiler(
 	ajv: Ajv,
+	limit: number,
 ): (schema: CollectionSchema) => CompiledSchema {
 	const compiled = new Map<
 		string,
@@ -342,7 +354,11 @@ function createSchemaCompiler(
 		const id = typeof schema.$id === "string" ? schema.$id : null;
 		const key = id ?? text;
 		const known = compiled.get(key);
-		if (known?.text === text) return known.validate;
+		if (known?.text === text) {
+			compiled.delete(key);
+			compiled.set(key, known);
+			return known.validate;
+		}
 		if (id !== null) {
 			const reference = JSON.stringify(id);
 			for (const [other, entry] of [...compiled])
@@ -351,6 +367,10 @@ function createSchemaCompiler(
 		}
 		const validate = ajv.compile(schema);
 		compiled.set(key, { text, validate });
+		for (const [oldest, entry] of compiled) {
+			if (compiled.size <= limit) break;
+			forget(oldest, entry);
+		}
 		return validate;
 	};
 }

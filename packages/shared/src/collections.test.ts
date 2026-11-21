@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import Ajv from "ajv";
+import { describe, expect, it, vi } from "vitest";
 import {
 	type Collection,
 	createCollectionValidator,
@@ -421,6 +422,58 @@ describe("createCollectionValidator", () => {
 				}),
 			).toBe("Ada");
 		}
+	});
+
+	it("keeps a bounded number of compiled schemas, and compiles again the ones it dropped", () => {
+		const validator = createCollectionValidator({ compiledSchemaLimit: 2 });
+		const compiles = vi.spyOn(Ajv.prototype, "compile");
+		const removals = vi.spyOn(Ajv.prototype, "removeSchema");
+		const numbered = (index: number): Collection => ({
+			name: `c${index}`,
+			schema: {
+				$id: `urn:maket:c${index}`,
+				type: "object",
+				properties: { name: { type: "string" } },
+				required: ["name"],
+			},
+			members: [{ id: "m1", position: 0, data: { name: "Ada" } }],
+		});
+		const plain = (required: string[]): Collection => ({
+			name: "plain",
+			schema: {
+				type: "object",
+				properties: { name: { type: "string" }, city: { type: "string" } },
+				required,
+			},
+			members: [{ id: "m1", position: 0, data: { name: "Ada" } }],
+		});
+		for (let round = 0; round < 3; round++)
+			for (let index = 0; index < 2; index++)
+				expect(validator.validateCollection(numbered(index))).toEqual([]);
+		expect(compiles).toHaveBeenCalledTimes(2);
+		for (let round = 0; round < 3; round++)
+			for (let index = 0; index < 5; index++)
+				expect(validator.validateCollection(numbered(index))).toEqual([]);
+		expect(compiles).toHaveBeenCalledTimes(2 + 13);
+		expect(removals).toHaveBeenCalledTimes(13);
+		for (let round = 0; round < 3; round++) {
+			expect(validator.validateCollection(plain(["name"]))).toEqual([]);
+			expect(
+				validator.validateCollection(plain(["name", "city"])),
+			).toHaveLength(1);
+		}
+		expect(validator.validateCollection(withId(["name"]))).toEqual([]);
+		for (let index = 0; index < 5; index++)
+			expect(validator.validateCollection(numbered(index))).toEqual([]);
+		expect(validator.validateCollection(withId(["name", "city"]))).toEqual([
+			expect.objectContaining({ code: "invalidMember", memberId: "m1" }),
+		]);
+		expect(validator.validateCollection(withId(["name", "city"]))).toHaveLength(
+			1,
+		);
+		expect(compiles.mock.calls.length - removals.mock.calls.length).toBe(2);
+		compiles.mockRestore();
+		removals.mockRestore();
 	});
 
 	it("validates against the new schema of an $id that changed, and the schemas that refer to it", () => {
