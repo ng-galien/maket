@@ -6,9 +6,9 @@
 export {
 	type InstallPostgresStoreOptions,
 	installPostgresStore,
-	type OpenedPostgresStore,
-	type OpenPostgresStoreOptions,
-	openPostgresStore,
+	type OpenedPostgresPool,
+	type OpenPostgresPoolOptions,
+	openPostgresPool,
 	SERVER_APPLICATION_NAME,
 } from "./open-store.js";
 export {

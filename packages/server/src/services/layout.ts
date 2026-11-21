@@ -23,7 +23,10 @@ import { parseHTML } from "linkedom";
 import type { Browser } from "puppeteer";
 import { parseStyle } from "../lib/charte-check.js";
 import { escapeCssValue, stripStyleClose } from "../lib/css-escape.js";
-import { installNetworkGuard } from "../lib/page-network-guard.js";
+import {
+	installNetworkGuard,
+	libraryHostnameOf,
+} from "../lib/page-network-guard.js";
 import {
 	PAGE_BLOCK_SELECTOR,
 	waitForPageStable,
@@ -178,7 +181,11 @@ body { margin: 0; padding: 0; width: ${w}mm; height: ${doc.canvas.format === "AU
 </head>
 <body>${html}</body>
 </html>`;
-				await installNetworkGuard(page, "localhost-only");
+				await installNetworkGuard(
+					page,
+					"localhost-only",
+					libraryHostnameOf(getAssetBaseUrl()),
+				);
 				await page.setViewport({
 					width: Math.ceil(w * PX_PER_MM),
 					height: doc.canvas.format === "AUTO" ? 900 : Math.ceil(h * PX_PER_MM),

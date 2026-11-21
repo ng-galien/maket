@@ -10,6 +10,7 @@ import {
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { createCollectionValidator } from "@maket/shared";
 import { createDocument, type Store } from "@maket/store";
 import {
 	Client,
@@ -26,9 +27,9 @@ import {
 	SERVER_DATABASE,
 	testInstance,
 } from "../tests/postgres.js";
-import { composeStore, createAppContainer } from "./bootstrap.js";
+import { createAppContainer, openLibraryStorage } from "./bootstrap.js";
 import { type MaketServer, startMaketServer } from "./server.js";
-import { createConfig } from "./services/config.js";
+import { createConfig, libraryConfig } from "./services/config.js";
 import type { Documents } from "./services/documents.js";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
@@ -71,7 +72,7 @@ function postgresConfig(
 			MAKET_PORT: "0",
 			MAKET_BIND_HOST: "127.0.0.1",
 			MAKET_POSTGRES_URL: url,
-			MAKET_TENANT: tenant,
+			MAKET_TENANTS: tenant,
 		},
 	});
 }
@@ -86,13 +87,20 @@ async function start(dataDir: string, tenant: string, url: string) {
 	return server;
 }
 
-async function mcp(server: MaketServer) {
+/** The address of `tenant` on `server`. */
+function tenantUrl(server: MaketServer, tenant: string): string {
+	return `http://${tenant}.localhost:${new URL(server.url).port}`;
+}
+
+async function mcp(server: MaketServer, tenant?: string) {
 	const client = new Client(
 		{ name: "maket-postgres-test", version: "1.0.0" },
 		{ versionNegotiation: { mode: "auto" } },
 	);
 	await client.connect(
-		new StreamableHTTPClientTransport(new URL("/mcp", server.url)),
+		new StreamableHTTPClientTransport(
+			new URL("/mcp", tenant ? tenantUrl(server, tenant) : server.url),
+		),
 	);
 	return {
 		call: async (name: string, args: Record<string, unknown>) =>
@@ -117,7 +125,7 @@ describe("server composed on PostgreSQL", () => {
 		const dataDir = dataDirectory();
 		const url = applicationUrl(application);
 		const first = await start(dataDir, tenant, url);
-		const agent = await mcp(first);
+		const agent = await mcp(first, tenant);
 		const created = await agent.call("maket_doc", {
 			action: "new",
 			doc: "Affiche",
@@ -127,14 +135,15 @@ describe("server composed on PostgreSQL", () => {
 		await first.close();
 
 		const second = await start(dataDir, tenant, url);
-		const reader = await mcp(second);
+		const reader = await mcp(second, tenant);
 		const listed = textOf(await reader.call("maket_doc", { action: "list" }));
 		expect(listed).toContain("Affiche");
 		await reader.close();
 		await second.close();
 
 		const log = serverLog(dataDir);
-		expect(log).toContain(`[boot] Store: PostgreSQL, tenant ${tenant}`);
+		expect(log).toContain(`[boot] Store: PostgreSQL, tenants ${tenant}`);
+		expect(log).toContain(`[tenants] Loaded ${tenant}`);
 		expect(log).not.toContain("[boot] Store: SQLite");
 		expect(log).not.toContain(url);
 		expect(log).not.toContain(testInstance().directory);
@@ -145,12 +154,13 @@ describe("server composed on PostgreSQL", () => {
 		const { tenant, application } = names();
 		const dataDir = join(dataDirectory(), "not", "created");
 		const server = await start(dataDir, tenant, applicationUrl(application));
-		const agent = await mcp(server);
+		const agent = await mcp(server, tenant);
 		expect(
 			(await agent.call("maket_doc", { action: "list" })).isError,
 		).not.toBe(true);
 		await agent.close();
-		expect(existsSync(join(dataDir, "assets"))).toBe(true);
+		expect(existsSync(join(dataDir, tenant, "assets"))).toBe(true);
+		expect(existsSync(join(dataDir, "assets"))).toBe(false);
 		expect(existsSync(join(dataDir, "documents.db"))).toBe(false);
 	});
 
@@ -161,7 +171,7 @@ describe("server composed on PostgreSQL", () => {
 			tenant,
 			applicationUrl(application),
 		);
-		const agent = await mcp(server);
+		const agent = await mcp(server, tenant);
 		await agent.call("maket_doc", { action: "list" });
 		await agent.close();
 		expect(await connectionsOf(application)).toBeGreaterThan(0);
@@ -203,7 +213,7 @@ describe("server composed on PostgreSQL", () => {
 		const { tenant, application } = names();
 		const dataDir = dataDirectory();
 		const server = await start(dataDir, tenant, applicationUrl(application));
-		const agent = await mcp(server);
+		const agent = await mcp(server, tenant);
 		await agent.call("maket_doc", { action: "list" });
 		const bootstrap = await bootstrapClient();
 		const { rows } = await bootstrap.query<{ cut: boolean }>(
@@ -225,13 +235,15 @@ describe("server composed on PostgreSQL", () => {
 		const { tenant, application } = names();
 		const dataDir = dataDirectory();
 		const server = await start(dataDir, tenant, applicationUrl(application));
-		const socket = new WebSocket(server.url.replace(/^http/, "ws"));
+		const socket = new WebSocket(
+			tenantUrl(server, tenant).replace(/^http/, "ws"),
+		);
 		const messages: { type?: string }[] = [];
 		socket.on("message", (payload) =>
 			messages.push(JSON.parse(String(payload))),
 		);
 		await once(socket, "open");
-		const agent = await mcp(server);
+		const agent = await mcp(server, tenant);
 		for (const action of [
 			"connect",
 			"search",
@@ -248,16 +260,20 @@ describe("server composed on PostgreSQL", () => {
 		await agent.close();
 		const answer = (method: string, path: string) =>
 			new Promise<{ status: number; body: string }>((done, fail) => {
-				const call = request(`${server.url}${path}`, { method }, (response) => {
-					let body = "";
-					response.setEncoding("utf-8");
-					response.on("data", (chunk) => {
-						body += chunk;
-					});
-					response.on("end", () =>
-						done({ status: response.statusCode ?? 0, body }),
-					);
-				});
+				const call = request(
+					`${tenantUrl(server, tenant)}${path}`,
+					{ method },
+					(response) => {
+						let body = "";
+						response.setEncoding("utf-8");
+						response.on("data", (chunk) => {
+							body += chunk;
+						});
+						response.on("end", () =>
+							done({ status: response.statusCode ?? 0, body }),
+						);
+					},
+				);
 				call.on("error", fail);
 				call.end();
 			});
@@ -288,16 +304,24 @@ describe("documents on PostgreSQL", () => {
 			tenant,
 			applicationUrl(application),
 		);
-		const composedStore = await composeStore(config, () => {});
+		const storage = await openLibraryStorage(config, () => {});
+		const library = libraryConfig(config, tenant);
+		const composedStore = await storage.open(
+			tenant,
+			createCollectionValidator(),
+		);
 		const container = createAppContainer({
-			config,
+			config: library,
 			composedStore,
 			browserPool,
 		});
 		return {
 			documents: container.resolve<Documents>("documents"),
 			store: container.resolve<Store>("store"),
-			dispose: () => container.dispose(),
+			dispose: async () => {
+				await container.dispose();
+				await storage.close();
+			},
 		};
 	}
 

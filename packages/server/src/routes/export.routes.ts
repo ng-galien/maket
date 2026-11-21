@@ -35,7 +35,7 @@ import type { Documents } from "../services/documents.js";
 import { buildPrintHtml, type PdfService } from "../services/pdf.js";
 
 export interface ExportRouterDeps {
-	config: Pick<Config, "TRUSTED_ORIGINS">;
+	config: Pick<Config, "TRUSTED_ORIGINS" | "TENANT">;
 	documents: Documents;
 	bundleExportService: BundleExportService;
 	bundleImportService: BundleImportService;
@@ -66,7 +66,7 @@ export function createExportRouter(deps: ExportRouterDeps): Router {
 	};
 	const router = createRouter();
 
-	router.use(requireBrowserContext(config.TRUSTED_ORIGINS));
+	router.use(requireBrowserContext(config.TRUSTED_ORIGINS, config.TENANT));
 
 	router.get("/auto-page-size.js", (_req, res) => {
 		res.type("application/javascript").send(AUTO_PAGE_SIZE_SCRIPT);

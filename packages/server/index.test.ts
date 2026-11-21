@@ -22,7 +22,7 @@ describe("server entry point", () => {
 					...env,
 					HOME: home,
 					MAKET_POSTGRES_URL: `postgresql://maket_app@/maket?host=${home}`,
-					MAKET_TENANT: "atelier",
+					MAKET_TENANTS: "atelier",
 				},
 				encoding: "utf-8",
 				timeout: 30_000,

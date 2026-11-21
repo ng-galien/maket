@@ -2,7 +2,12 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createConfig, ensureDirs, loadEnvFile } from "./config.js";
+import {
+	createConfig,
+	ensureDirs,
+	libraryConfig,
+	loadEnvFile,
+} from "./config.js";
 
 describe("createConfig", () => {
 	it("keeps remote access opt-in and accepts only exact canonical HTTPS origins", () => {
@@ -97,7 +102,7 @@ describe("createConfig", () => {
 			const cfg = createConfig({
 				env: {
 					MAKET_POSTGRES_URL: URL,
-					MAKET_TENANT: "atelier",
+					MAKET_TENANTS: "atelier,essai",
 					MAKET_DATA_DIR: "/srv/maket",
 				},
 				homedir,
@@ -105,32 +110,95 @@ describe("createConfig", () => {
 			expect(cfg.STORE).toEqual({
 				kind: "postgres",
 				url: URL,
-				tenant: "atelier",
+				tenants: ["atelier", "essai"],
 			});
 			expect(cfg.DATA_DIR).toBe("/srv/maket");
-			expect(cfg.SETTINGS_PATH).toBe("/srv/maket/settings.json");
+			expect(cfg.TENANT_CACHE_SIZE).toBe(16);
+			expect(cfg.POSTGRES_POOL_SIZE).toBe(10);
+			const library = libraryConfig(cfg, "atelier");
+			expect(library).toMatchObject({
+				TENANT: "atelier",
+				DATA_DIR: "/srv/maket/atelier",
+				ASSETS_DIR: "/srv/maket/atelier/assets",
+				EXPORTS_DIR: "/srv/maket/atelier/exports",
+				SETTINGS_PATH: "/srv/maket/atelier/settings.json",
+			});
 			expect(homedir).not.toHaveBeenCalled();
 		});
 
 		it("refuses an incomplete or ambiguous PostgreSQL configuration, naming the variable", () => {
 			const refusals: [Record<string, string>, string][] = [
-				[{ MAKET_POSTGRES_URL: URL, MAKET_DATA_DIR: "/d" }, "MAKET_TENANT"],
+				[{ MAKET_POSTGRES_URL: URL, MAKET_DATA_DIR: "/d" }, "MAKET_TENANTS"],
 				[
-					{ MAKET_TENANT: "atelier", MAKET_DATA_DIR: "/d" },
+					{ MAKET_TENANTS: "atelier", MAKET_DATA_DIR: "/d" },
 					"MAKET_POSTGRES_URL",
 				],
 				[
 					{
 						MAKET_POSTGRES_URL: URL,
-						MAKET_TENANT: "atelier",
+						MAKET_TENANTS: "atelier",
 						MAKET_DATA_DIR: "/d",
 						MAKET_DB: "/d/documents.db",
 					},
 					"MAKET_DB",
 				],
 				[
-					{ MAKET_POSTGRES_URL: URL, MAKET_TENANT: "atelier" },
+					{ MAKET_POSTGRES_URL: URL, MAKET_TENANTS: "atelier" },
 					"MAKET_DATA_DIR",
+				],
+				[
+					{
+						MAKET_POSTGRES_URL: URL,
+						MAKET_TENANT: "atelier",
+						MAKET_DATA_DIR: "/d",
+					},
+					"MAKET_TENANT is replaced by MAKET_TENANTS, a comma-separated list of tenants.",
+				],
+				[
+					{
+						MAKET_POSTGRES_URL: URL,
+						MAKET_TENANTS: "a,a",
+						MAKET_DATA_DIR: "/d",
+					},
+					"MAKET_TENANTS",
+				],
+				[
+					{
+						MAKET_POSTGRES_URL: URL,
+						MAKET_TENANTS: "atelier",
+						MAKET_DATA_DIR: "/d",
+						MAKET_BASE_PATH: "/maket",
+					},
+					"MAKET_BASE_PATH",
+				],
+				[
+					{
+						MAKET_POSTGRES_URL: URL,
+						MAKET_TENANTS: "atelier",
+						MAKET_DATA_DIR: "/d",
+						MAKET_TRUSTED_ORIGINS: JSON.stringify([
+							"https://maket.example.ts.net",
+						]),
+					},
+					"MAKET_TRUSTED_ORIGINS",
+				],
+				[
+					{
+						MAKET_POSTGRES_URL: URL,
+						MAKET_TENANTS: "atelier",
+						MAKET_DATA_DIR: "/d",
+						MAKET_TENANT_CACHE_SIZE: "0",
+					},
+					"MAKET_TENANT_CACHE_SIZE",
+				],
+				[
+					{
+						MAKET_POSTGRES_URL: URL,
+						MAKET_TENANTS: "atelier",
+						MAKET_DATA_DIR: "/d",
+						MAKET_POSTGRES_POOL_SIZE: "many",
+					},
+					"MAKET_POSTGRES_POOL_SIZE",
 				],
 			];
 			for (const [env, variable] of refusals)
@@ -138,25 +206,34 @@ describe("createConfig", () => {
 			expect(homedir).not.toHaveBeenCalled();
 		});
 
-		it("accepts lowercase letters, digits and hyphens as tenant name, and nothing else", () => {
-			const env = (tenant: string) => ({
+		it("accepts lowercase letters, digits and hyphens as tenant names, and nothing else", () => {
+			const env = (tenants: string) => ({
 				MAKET_POSTGRES_URL: URL,
-				MAKET_TENANT: tenant,
+				MAKET_TENANTS: tenants,
 				MAKET_DATA_DIR: "/d",
 			});
-			for (const tenant of ["atelier", "essai-2", "7a", "a".repeat(63)])
-				expect(createConfig({ env: env(tenant), homedir }).STORE).toEqual({
-					kind: "postgres",
-					url: URL,
-					tenant,
-				});
-			for (const tenant of ["Atelier", "a_b", "-a", "a".repeat(64), "a b"])
-				expect(() => createConfig({ env: env(tenant), homedir })).toThrow(
-					"MAKET_TENANT",
+			expect(
+				createConfig({
+					env: env(`atelier,essai-2,7a,${"a".repeat(63)}`),
+					homedir,
+				}).STORE,
+			).toEqual({
+				kind: "postgres",
+				url: URL,
+				tenants: ["atelier", "essai-2", "7a", "a".repeat(63)],
+			});
+			for (const tenants of [
+				"Atelier",
+				"a_b",
+				"-a",
+				"a".repeat(64),
+				"a b",
+				"a,",
+				",",
+			])
+				expect(() => createConfig({ env: env(tenants), homedir })).toThrow(
+					"MAKET_TENANTS",
 				);
-			expect(() =>
-				createConfig({ env: { ...env(""), MAKET_TENANT: "" }, homedir }),
-			).toThrow("MAKET_TENANT");
 		});
 	});
 

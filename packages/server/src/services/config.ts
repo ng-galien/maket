@@ -57,12 +57,19 @@ export interface Config {
 	/** How many documents the server keeps in memory, besides those a
 	 *  modification, an exclusive operation or a broadcast holds. */
 	DOCUMENT_CACHE_SIZE: number;
+	/** The tenant of a library configuration; null for the process and for
+	 *  the implicit library of a single-library server. */
+	TENANT: string | null;
+	/** How many tenants stay in memory, besides those something holds. */
+	TENANT_CACHE_SIZE: number;
+	/** Connections of the PostgreSQL pool of the process. */
+	POSTGRES_POOL_SIZE: number;
 }
 
 /** SQLite on a file, or PostgreSQL for one named tenant. */
 export type StoreConfig =
 	| { kind: "sqlite"; path: string }
-	| { kind: "postgres"; url: string; tenant: string };
+	| { kind: "postgres"; url: string; tenants: string[] };
 
 export interface ConfigInputs {
 	env?: Record<string, string | undefined>;
@@ -75,6 +82,8 @@ export interface ConfigInputs {
 
 const DEFAULT_PORT = 24842;
 export const DEFAULT_DOCUMENT_CACHE_SIZE = 64;
+export const DEFAULT_TENANT_CACHE_SIZE = 16;
+export const DEFAULT_POSTGRES_POOL_SIZE = 10;
 
 export function createConfig(inputs: ConfigInputs = {}): Config {
 	const env = inputs.env ?? process.env;
@@ -132,6 +141,24 @@ export function createConfig(inputs: ConfigInputs = {}): Config {
 	const DOCUMENT_CACHE_SIZE = parseDocumentCacheSize(
 		env.MAKET_DOCUMENT_CACHE_SIZE,
 	);
+	const TENANT_CACHE_SIZE = parseCount(
+		env.MAKET_TENANT_CACHE_SIZE,
+		DEFAULT_TENANT_CACHE_SIZE,
+		"MAKET_TENANT_CACHE_SIZE must be a whole number of tenants, at least 1",
+	);
+	const POSTGRES_POOL_SIZE = parseCount(
+		env.MAKET_POSTGRES_POOL_SIZE,
+		DEFAULT_POSTGRES_POOL_SIZE,
+		"MAKET_POSTGRES_POOL_SIZE must be a whole number of connections, at least 1",
+	);
+	if (postgres && BASE_PATH)
+		throw new Error(
+			"MAKET_BASE_PATH is not supported on PostgreSQL (MAKET_POSTGRES_URL): each tenant is served at http://<tenant>.localhost:<port>/.",
+		);
+	if (postgres && TRUSTED_ORIGINS.length > 0)
+		throw new Error(
+			"MAKET_TRUSTED_ORIGINS is not supported on PostgreSQL (MAKET_POSTGRES_URL): each tenant is served at http://<tenant>.localhost:<port>/.",
+		);
 
 	return {
 		COMPILED,
@@ -154,6 +181,24 @@ export function createConfig(inputs: ConfigInputs = {}): Config {
 		VERSION,
 		SETTINGS_PATH,
 		DOCUMENT_CACHE_SIZE,
+		TENANT: null,
+		TENANT_CACHE_SIZE,
+		POSTGRES_POOL_SIZE,
+	};
+}
+
+/** The configuration of the library of `tenant`: its folder under the data
+ *  folder of the process, and its settings file there. */
+export function libraryConfig(config: Config, tenant: string): Config {
+	const DATA_DIR = join(config.DATA_DIR, tenant);
+	return {
+		...config,
+		DATA_DIR,
+		ASSETS_DIR: join(DATA_DIR, "assets"),
+		DOCS_DIR: join(DATA_DIR, "documents"),
+		EXPORTS_DIR: join(DATA_DIR, "exports"),
+		SETTINGS_PATH: join(DATA_DIR, SETTINGS_FILE),
+		TENANT: tenant,
 	};
 }
 
@@ -163,26 +208,45 @@ const TENANT_NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
 function readPostgresStore(
 	env: Record<string, string | undefined>,
 ): StoreConfig | null {
+	if (env.MAKET_TENANT)
+		throw new Error(
+			"MAKET_TENANT is replaced by MAKET_TENANTS, a comma-separated list of tenants.",
+		);
 	const url = env.MAKET_POSTGRES_URL || "";
-	const tenant = env.MAKET_TENANT || "";
-	if (!url && !tenant) return null;
+	const listed = env.MAKET_TENANTS || "";
+	if (!url && !listed) return null;
 	if (!url)
 		throw new Error(
-			"MAKET_TENANT is set without MAKET_POSTGRES_URL; set both to run on PostgreSQL, or neither to run on SQLite.",
+			"MAKET_TENANTS is set without MAKET_POSTGRES_URL; set both to run on PostgreSQL, or neither to run on SQLite.",
 		);
-	if (!tenant)
+	if (!listed)
 		throw new Error(
-			"MAKET_POSTGRES_URL is set without MAKET_TENANT; set both to run on PostgreSQL, or neither to run on SQLite.",
+			"MAKET_POSTGRES_URL is set without MAKET_TENANTS; set both to run on PostgreSQL, or neither to run on SQLite.",
 		);
 	if (env.MAKET_DB)
 		throw new Error(
 			"MAKET_DB names a SQLite file while MAKET_POSTGRES_URL asks for PostgreSQL; set only one of them.",
 		);
-	if (!TENANT_NAME.test(tenant))
+	const tenants = listed.split(",").map((name) => name.trim());
+	if (tenants.some((name) => !TENANT_NAME.test(name)))
 		throw new Error(
-			"MAKET_TENANT must be 1 to 63 lowercase letters, digits or hyphens, starting with a letter or a digit.",
+			"MAKET_TENANTS must list tenants of 1 to 63 lowercase letters, digits or hyphens, starting with a letter or a digit, separated by commas.",
 		);
-	return { kind: "postgres", url, tenant };
+	if (new Set(tenants).size !== tenants.length)
+		throw new Error("MAKET_TENANTS names a tenant more than once.");
+	return { kind: "postgres", url, tenants };
+}
+
+function parseCount(
+	raw: string | undefined,
+	fallback: number,
+	refusal: string,
+): number {
+	if (raw === undefined || raw === "") return fallback;
+	const count = Number(raw);
+	if (!/^\d+$/.test(raw.trim()) || !Number.isSafeInteger(count) || count < 1)
+		throw new Error(refusal);
+	return count;
 }
 
 function parseDocumentCacheSize(raw: string | undefined): number {

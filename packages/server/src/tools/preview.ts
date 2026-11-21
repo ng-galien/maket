@@ -31,6 +31,11 @@ import {
 	loadSurface,
 } from "../lib/inline-capture.js";
 import {
+	outputFile,
+	REFUSE_SNAPSHOT_PATH,
+	shownFile,
+} from "../lib/library-paths.js";
+import {
 	MAKET_PAGE_VIEW_URI,
 	type MaketReaderOpening,
 	type ReaderDisplay,
@@ -42,7 +47,6 @@ import {
 } from "../lib/maket-reader.js";
 import { documentReadingPath, readingLine } from "../lib/reading-link.js";
 import { buildRenderSurfaceHtml } from "../lib/render-surface-html.js";
-import { resolveSafeOutputPath } from "../lib/safe-output-path.js";
 import type { AssetsService } from "../services/assets.js";
 import type { BrowserPool, RenderPage } from "../services/browser-pool.js";
 import type { CollectionCursors } from "../services/collection-cursor.js";
@@ -151,7 +155,10 @@ export function createMaketPreviewTool(deps: PreviewDeps): ToolHandler {
 type Args = z.infer<typeof MaketPreviewSchema>;
 
 async function runOpen(config: Config): Promise<CallToolResult> {
-	const previewUrl = `http://localhost:${config.PORT}`;
+	const previewUrl =
+		typeof config.TENANT === "string"
+			? readingOrigin(config)
+			: `http://localhost:${config.PORT}`;
 	const { execFile } = await import("node:child_process");
 	const { platform } = await import("node:os");
 	const cmd =
@@ -242,7 +249,7 @@ async function runSnapshot(
 		const requested = args.path ?? `${safeFilename(d.name)}.png`;
 		let outPath: string;
 		try {
-			outPath = resolveSafeOutputPath(requested, config.EXPORTS_DIR);
+			outPath = outputFile(config, requested, REFUSE_SNAPSHOT_PATH);
 		} catch (e) {
 			return text((e as Error).message, true);
 		}
@@ -254,7 +261,7 @@ async function runSnapshot(
 		const readingPath = documentReadingPath(d, config.BASE_PATH);
 		return snapshotAnswer(png.length, inline, {
 			frame,
-			outPath,
+			outPath: shownFile(config, outPath),
 			label: `"${d.name}" page ${args.page}`,
 			readingPath,
 			reader: readerOpening(
@@ -334,6 +341,8 @@ function snapshotAnswer(
 
 /** The origin of this Maket server, as the reader's open link uses it. */
 function readingOrigin(config: Config): string {
+	if (typeof config.TENANT === "string")
+		return `http://${config.TENANT}.localhost:${config.PORT}`;
 	const host = config.HOST === "0.0.0.0" ? "localhost" : config.HOST;
 	return `http://${host}:${config.PORT}`;
 }

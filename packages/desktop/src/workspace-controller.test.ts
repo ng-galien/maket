@@ -159,6 +159,7 @@ describe("WorkspaceController legacy takeover", () => {
     directories.push(workspace);
     vi.stubEnv("MAKET_POSTGRES_URL", "postgresql://maket_app@/maket?host=/tmp");
     vi.stubEnv("MAKET_TENANT", "atelier");
+    vi.stubEnv("MAKET_TENANTS", "atelier,essai");
     try {
       vi.mocked(startMaketServer).mockResolvedValueOnce({
         url: "http://127.0.0.1:24843",

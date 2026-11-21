@@ -1,23 +1,19 @@
-import type { CollectionValidator } from "@maket/shared";
-import type { Store } from "@maket/store";
 import pg from "pg";
-import { createPostgresStore } from "./postgres-store.js";
+import { assertApplicationRole } from "./role-check.js";
 import { migratePostgresStore } from "./schema.js";
 
-export interface OpenPostgresStoreOptions {
+export interface OpenPostgresPoolOptions {
 	/** libpq connection string of the application role. */
 	url: string;
-	/** The tenant the Store serves. */
-	tenantId: string;
+	/** How many connections the pool keeps at most. */
+	size?: number;
 	/** Called with the error of a connection cut while idle in the pool. */
 	onIdleError: (error: Error) => void;
-	/** The collection validator of the library. */
-	collectionValidator?: CollectionValidator;
 }
 
-export interface OpenedPostgresStore {
-	store: Store;
-	/** Close the Store, then end its pool. */
+export interface OpenedPostgresPool {
+	pool: pg.Pool;
+	/** End the pool, once every Store on it is closed. */
 	close(): Promise<void>;
 }
 
@@ -25,39 +21,26 @@ export interface OpenedPostgresStore {
 export const SERVER_APPLICATION_NAME = "maket-server";
 
 /**
- * Open a pool of the application role and a Store of one tenant on it. The
- * pool listens to the errors of its idle connections; a refused role or
- * schema ends the pool before the error is thrown.
+ * Open the pool of the application role shared by the Stores of every
+ * tenant. The pool listens to the errors of its idle connections; a refused
+ * role or schema ends the pool before the error is thrown.
  */
-export async function openPostgresStore(
-	options: OpenPostgresStoreOptions,
-): Promise<OpenedPostgresStore> {
+export async function openPostgresPool(
+	options: OpenPostgresPoolOptions,
+): Promise<OpenedPostgresPool> {
 	const pool = new pg.Pool({
 		application_name: SERVER_APPLICATION_NAME,
 		connectionString: options.url,
+		...(options.size ? { max: options.size } : {}),
 	});
 	pool.on("error", (error) => options.onIdleError(error));
-	let store: Store;
 	try {
-		store = await createPostgresStore({
-			pool,
-			tenantId: options.tenantId,
-			collectionValidator: options.collectionValidator,
-		});
+		await assertApplicationRole(pool);
 	} catch (error) {
 		await pool.end().catch(() => {});
 		throw error;
 	}
-	return {
-		store,
-		async close() {
-			try {
-				await store.close();
-			} finally {
-				await pool.end();
-			}
-		},
-	};
+	return { pool, close: () => pool.end() };
 }
 
 export interface InstallPostgresStoreOptions {

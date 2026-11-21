@@ -8,11 +8,21 @@
 
 import { probeServer } from "../probe.ts";
 import { ensureServer } from "../spawn.ts";
-import { type MaketEnvOverrides, readEnv } from "./_env.ts";
+import {
+	type MaketEnvOverrides,
+	postgresDataDirRefusal,
+	readEnv,
+} from "./_env.ts";
 
 export async function runStart(
 	overrides: MaketEnvOverrides = {},
 ): Promise<void> {
+	const refusal = postgresDataDirRefusal(overrides);
+	if (refusal) {
+		process.stderr.write(`${refusal}\n`);
+		process.exitCode = 1;
+		return;
+	}
 	const env = readEnv(overrides);
 
 	if (await probeServer(env.port, env.host, 300)) {

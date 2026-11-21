@@ -221,7 +221,7 @@ export function createGmailRouter({
 
 	router.all(GMAIL_SETUP_PATHS, refuseWithoutGmail(gmailClient));
 
-	router.use(requireBrowserContext(config.TRUSTED_ORIGINS));
+	router.use(requireBrowserContext(config.TRUSTED_ORIGINS, config.TENANT));
 
 	router.use(express.urlencoded({ extended: false, limit: "64kb" }));
 

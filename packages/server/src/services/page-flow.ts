@@ -20,7 +20,10 @@ import { createHash } from "node:crypto";
 import type { DocumentStateFlowRange } from "@maket/shared";
 import type { Document, Page } from "@maket/store";
 import { escapeCssValue, stripStyleClose } from "../lib/css-escape.js";
-import { installNetworkGuard } from "../lib/page-network-guard.js";
+import {
+	installNetworkGuard,
+	libraryHostnameOf,
+} from "../lib/page-network-guard.js";
 import { waitForPageStable } from "../lib/page-stable-wait.js";
 import type { Activity } from "./activity.js";
 import type { BrowserPool, RenderPage } from "./browser-pool.js";
@@ -280,7 +283,11 @@ async function measurePlan(
 	const page = await browser.newPage();
 	try {
 		const { w, h } = request.doc.canvas;
-		await installNetworkGuard(page, "localhost-only");
+		await installNetworkGuard(
+			page,
+			"localhost-only",
+			libraryHostnameOf(getAssetBaseUrl()),
+		);
 		await page.setViewport({
 			width: Math.ceil(w * PX_PER_MM),
 			height: Math.ceil(h * PX_PER_MM),

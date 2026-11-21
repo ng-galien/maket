@@ -77,7 +77,7 @@ async function main() {
       socketDirectory: directory,
       port,
       log: join(directory, "server.log"),
-      options: ["-c fsync=off"],
+      options: ["-c fsync=off", "-c log_line_prefix='%a: '"],
     });
     const environment = { ...process.env };
     for (const name of Object.keys(environment)) if (name.startsWith("PG")) delete environment[name];

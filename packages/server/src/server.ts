@@ -1,4 +1,10 @@
-import { existsSync, readFileSync, watch, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	watch,
+	writeFileSync,
+} from "node:fs";
 import type { Server as HttpServer, IncomingMessage } from "node:http";
 import { createServer } from "node:http";
 import { homedir } from "node:os";
@@ -20,15 +26,20 @@ import express, {
 import { type WebSocket, WebSocketServer } from "ws";
 import {
 	type BootstrapInputs,
-	type ComposedStore,
-	composeStore,
 	createProcessContainer,
+	type LibraryStorage,
+	openLibraryStorage,
 	registerLibraryServices,
+	type ServerOrigin,
 } from "./bootstrap.js";
 import { assertActivityContract } from "./core/activity-contract.js";
 import type { ToolHandler } from "./core/container.js";
 import { registerToolPacks } from "./core/tool-pack-registry.js";
-import { isAllowedRequestOrigin } from "./lib/local-origin.js";
+import {
+	hostTenant,
+	isAllowedRequestOrigin,
+	tenantHostname,
+} from "./lib/local-origin.js";
 import { mountRoutes } from "./routes/index.js";
 import { registerServerEvents } from "./server-events.js";
 import type { Activity } from "./services/activity.js";
@@ -38,12 +49,18 @@ import type { Bus } from "./services/bus.js";
 import type { CollectionCursors } from "./services/collection-cursor.js";
 import type { Collections } from "./services/collections.js";
 import type { Config } from "./services/config.js";
-import { createConfig, ensureDirs, loadEnvFile } from "./services/config.js";
+import {
+	createConfig,
+	ensureDirs,
+	libraryConfig,
+	loadEnvFile,
+} from "./services/config.js";
 import type { DocumentRenderer } from "./services/document-renderer.js";
 import type { Documents } from "./services/documents.js";
 import type { ItemWindows } from "./services/item-windows.js";
 import type { MermaidDiagrams } from "./services/mermaid-diagrams.js";
 import type { SettingsService } from "./services/settings.js";
+import { readSettingsFile } from "./services/settings.js";
 import type { StructuredWorkspaces } from "./services/structured-workspaces.js";
 import type { WorkspaceCommandHandler } from "./services/ws-handler/index.js";
 import type { WsLike, WsRegistry } from "./services/ws-registry.js";
@@ -233,6 +250,7 @@ function prepareLibrary(services: RuntimeServices, log: ServerLog): void {
 function registerExecutableTools(
 	container: AwilixContainer,
 	log: ServerLog,
+	announce: boolean,
 ): Map<string, ToolHandler> {
 	const { loadedPacks, toolRegistry } = registerToolPacks(
 		container,
@@ -240,7 +258,7 @@ function registerExecutableTools(
 		toolPacks,
 	);
 	assertActivityContract(toolRegistry);
-	log(`[boot] Plugins loaded: ${loadedPacks.join(", ")}`);
+	if (announce) log(`[boot] Plugins loaded: ${loadedPacks.join(", ")}`);
 	return toolRegistry;
 }
 
@@ -268,22 +286,6 @@ function assertManifestMatchesRegistry(
 			`manifest.json ↔ toolRegistry drift — in manifest only: [${onlyInManifest.join(", ")}]; in registry only: [${onlyInRegistry.join(", ")}]`,
 		);
 	}
-}
-
-function localRequestGuard(trustedOrigins: readonly string[]) {
-	return (req: Request, res: Response, next: NextFunction) => {
-		if (
-			!isAllowedRequestOrigin(
-				req.headers.host,
-				req.headers.origin,
-				trustedOrigins,
-			)
-		) {
-			res.status(403).end();
-			return;
-		}
-		next();
-	};
 }
 
 function contentSecurityPolicy(
@@ -321,7 +323,11 @@ function createLibraryApp(config: Config, scope: AwilixContainer): Express {
 
 /** The HTTP application of the server: guards, then the library of the
  * request, held until its response ends. */
-function createHttpApp(config: Config, tenants: Tenants<Library>): Express {
+function createHttpApp(
+	config: Config,
+	origin: ServerOrigin,
+	tenants: Tenants<Library>,
+): Express {
 	const app = express();
 	app.disable("x-powered-by");
 	if (config.BASE_PATH) app.use(basePathAlias(config.BASE_PATH));
@@ -333,25 +339,78 @@ function createHttpApp(config: Config, tenants: Tenants<Library>): Express {
 		}
 		parseJson(req, res, next);
 	});
-	app.use(localRequestGuard(config.TRUSTED_ORIGINS));
 	app.use(contentSecurityPolicy);
-	app.use((req, res, next) => {
-		tenants.acquire(null).then(({ runtime, release }) => {
+	app.use(dispatchToLibrary(config, origin, tenants));
+	return app;
+}
+
+/** Hand a request to the library it names, held until its response ends;
+ * refuse an address of no library or a request from another library. */
+// code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
+// The dispatch adapter couples designation, origin check and library lease.
+function dispatchToLibrary(
+	config: Config,
+	origin: ServerOrigin,
+	tenants: Tenants<Library>,
+) {
+	return (req: Request, res: Response, next: NextFunction) => {
+		const designation = designate(config, origin, req.headers.host);
+		if ("refusal" in designation) {
+			res.status(404).type("text/plain").send(designation.refusal);
+			return;
+		}
+		if (
+			!isAllowedRequestOrigin(
+				req.headers.host,
+				req.headers.origin,
+				config.TRUSTED_ORIGINS,
+				designation.tenant,
+			)
+		) {
+			res.status(403).end();
+			return;
+		}
+		tenants.acquire(designation.tenant).then(({ runtime, release }) => {
 			res.once("close", release);
 			runtime.app(req, res, next);
 		}, next);
-	});
-	return app;
+	};
+}
+
+/** The library a request names: the implicit one on a single-library
+ * server, the tenant of its host on PostgreSQL. */
+type Designation = { tenant: string | null } | { refusal: string };
+
+function designate(
+	config: Config,
+	origin: ServerOrigin,
+	host: string | undefined,
+): Designation {
+	if (config.STORE.kind !== "postgres") return { tenant: null };
+	const tenant = hostTenant(host);
+	if (tenant === null)
+		return {
+			refusal: `This Maket server serves each library at http://<tenant>.localhost:${origin.port}/; this address names none.`,
+		};
+	if (!config.STORE.tenants.includes(tenant))
+		return { refusal: `No library named "${tenant}" on this Maket server.` };
+	return { tenant };
 }
 
 function createWebSocketServer(
 	http: HttpServer,
-	trustedOrigins: readonly string[],
+	config: Config,
+	origin: ServerOrigin,
 ): WebSocketServer {
 	return new WebSocketServer({
 		server: http,
 		verifyClient: ({ req }, callback) => {
-			if (acceptsWebSocketRequest(req, trustedOrigins)) {
+			const designation = designate(config, origin, req.headers.host);
+			if ("refusal" in designation) {
+				callback(false, 404, designation.refusal);
+				return;
+			}
+			if (acceptsWebSocketRequest(req, config, designation.tenant)) {
 				callback(true);
 				return;
 			}
@@ -362,12 +421,14 @@ function createWebSocketServer(
 
 function acceptsWebSocketRequest(
 	req: IncomingMessage,
-	trustedOrigins: readonly string[],
+	config: Config,
+	tenant: string | null,
 ): boolean {
 	return isAllowedRequestOrigin(
 		req.headers.host,
 		req.headers.origin,
-		trustedOrigins,
+		config.TRUSTED_ORIGINS,
+		tenant,
 	);
 }
 
@@ -459,19 +520,16 @@ function watchPublicFiles(
 
 async function startTransports(
 	config: Config,
+	origin: ServerOrigin,
 	tenants: Tenants<Library>,
 	log: ServerLog,
 ): Promise<RunningTransports> {
-	const app = createHttpApp(config, tenants);
+	const app = createHttpApp(config, origin, tenants);
 	const http = createServer(app);
-	const wss = configureWebSocketServer(
-		http,
-		tenants,
-		log,
-		config.TRUSTED_ORIGINS,
-	);
+	const wss = configureWebSocketServer(http, config, origin, tenants, log);
 	try {
 		const url = await listen(http, config);
+		origin.port = Number(new URL(url).port) || config.PORT;
 		log(`[boot] HTTP listening on ${new URL(url).host}`);
 		log(`Maket: ${url}`);
 		installHttpErrorLogging(http, log);
@@ -497,11 +555,12 @@ async function closeFailedTransports(
 
 function configureWebSocketServer(
 	http: HttpServer,
+	config: Config,
+	origin: ServerOrigin,
 	tenants: Tenants<Library>,
 	log: ServerLog,
-	trustedOrigins: readonly string[],
 ): WebSocketServer {
-	const wss = createWebSocketServer(http, trustedOrigins);
+	const wss = createWebSocketServer(http, config, origin);
 	wss.on("error", (error) =>
 		log(
 			`WebSocket server error: ${error instanceof Error ? error.message : String(error)}`,
@@ -512,7 +571,12 @@ function configureWebSocketServer(
 			new URL(request.url ?? "/", "http://localhost").searchParams.get(
 				"viewer",
 			) === "1";
-		tenants.acquire(null).then(
+		const designation = designate(config, origin, request.headers.host);
+		if ("refusal" in designation) {
+			ws.close();
+			return;
+		}
+		tenants.acquire(designation.tenant).then(
 			async ({ runtime, release }) => {
 				ws.once("close", release);
 				await handleWebSocketConnection(ws, runtime.services, log, viewer);
@@ -543,37 +607,52 @@ function installHttpErrorLogging(http: HttpServer, log: ServerLog): void {
 interface LibraryContext {
 	root: AwilixContainer;
 	config: Config;
+	storage: LibraryStorage;
+	origin: ServerOrigin;
 	bootstrap: StartMaketServerOptions["bootstrap"];
 	log: ServerLog;
 	onSettingsChanged?: (settings: Settings) => void;
 }
 
-/** Build the single library of the server on the Store its configuration
- * names, unless a test injects its own Store. */
+/** Build the library `tenant` (null: the implicit library of a
+ * single-library server) on its Store and in its own scope. */
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
 // Building a library is the composition root of one library.
-async function buildLibrary(ctx: LibraryContext): Promise<Library> {
-	const { root, config, bootstrap, log } = ctx;
+async function buildLibrary(
+	ctx: LibraryContext,
+	tenant: string | null,
+): Promise<Library> {
+	const { root, bootstrap, log } = ctx;
+	const config =
+		tenant === null
+			? ctx.config
+			: { ...libraryConfig(ctx.config, tenant), PORT: ctx.origin.port };
+	if (tenant !== null) ensureDirs(config);
 	const collectionValidator = createCollectionValidator();
-	let composedStore: ComposedStore | undefined;
+	const injected = tenant === null ? bootstrap?.store : undefined;
+	const composedStore = injected
+		? undefined
+		: await ctx.storage.open(tenant, collectionValidator);
 	const scope = root.createScope();
 	try {
-		if (!bootstrap?.store)
-			composedStore = await composeStore(config, log, collectionValidator);
 		registerLibraryServices(scope, {
 			config,
-			inputs: { ...bootstrap, config, composedStore },
+			inputs: { ...bootstrap, store: injected, config, composedStore },
 			collectionValidator,
+			assetBaseUrl:
+				tenant === null
+					? undefined
+					: () => `http://${tenantHostname(tenant)}:${ctx.origin.port}`,
 		});
 		const services = resolveRuntimeServices(scope);
 		prepareLibrary(services, log);
-		const registry = registerExecutableTools(scope, log);
-		assertManifestMatchesRegistry(config, registry);
+		const registry = registerExecutableTools(scope, log, tenant === null);
+		if (tenant === null) assertManifestMatchesRegistry(config, registry);
 		registerServerEvents({ ...services, config });
 		if (ctx.onSettingsChanged)
 			services.bus.on("settings:changed", ctx.onSettingsChanged);
 		return {
-			name: null,
+			name: tenant,
 			scope,
 			services,
 			app: createLibraryApp(config, scope),
@@ -582,9 +661,39 @@ async function buildLibrary(ctx: LibraryContext): Promise<Library> {
 		};
 	} catch (error) {
 		await scope.dispose().catch(() => {});
-		if (!scope.hasRegistration("store"))
-			await composedStore?.close().catch(() => {});
+		await composedStore?.close().catch(() => {});
 		throw error;
+	}
+}
+
+/** A Store that refuses every call: the scope that checks the tools of a
+ * multi-library server at startup reads no library. */
+function refusingStore(): Store {
+	return new Proxy({} as Store, {
+		get: (_target, name) => () => {
+			throw new Error(`The startup check reads no library (${String(name)}).`);
+		},
+	});
+}
+
+/** Check, without any library, that the tools a library registers match the
+ * manifest and the activity contract. */
+async function checkLibraryTools(
+	root: AwilixContainer,
+	config: Config,
+	log: ServerLog,
+): Promise<void> {
+	const scope = root.createScope();
+	try {
+		registerLibraryServices(scope, {
+			config,
+			inputs: { store: refusingStore(), config },
+			collectionValidator: createCollectionValidator(),
+		});
+		const registry = registerExecutableTools(scope, log, true);
+		assertManifestMatchesRegistry(config, registry);
+	} finally {
+		await scope.dispose();
 	}
 }
 
@@ -597,30 +706,49 @@ export async function startMaketServer(
 	const config = options.config ?? createConfig();
 	const log = createServerLog(config, options.log);
 	log("[boot] Building Awilix container...");
-	if (options.bootstrap?.ensure !== false) ensureDirs(config);
+	const multi = config.STORE.kind === "postgres";
+	if (options.bootstrap?.ensure !== false) {
+		if (multi) mkdirSync(config.DATA_DIR, { recursive: true });
+		else ensureDirs(config);
+	}
 	const root = createProcessContainer(config, options.bootstrap);
-	const tenants = createTenants<Library>({
-		bound: Number.POSITIVE_INFINITY,
-		log,
-		build: () =>
-			buildLibrary({
-				root,
-				config,
-				bootstrap: options.bootstrap,
-				log,
-				onSettingsChanged: options.onSettingsChanged,
-			}),
-	});
+	const origin = root.resolve<ServerOrigin>("serverOrigin");
+	let storage: LibraryStorage | undefined;
+	let tenants: Tenants<Library> | undefined;
 	let transports: RunningTransports;
-	let library: Library;
+	let library: Library | undefined;
 	try {
-		const lease = await tenants.acquire(null);
-		lease.release();
-		library = lease.runtime;
-		transports = await startTransports(config, tenants, log);
+		const opened = await openLibraryStorage(
+			config,
+			log,
+			options.bootstrap?.wrapLibraryStore,
+		);
+		storage = opened;
+		const ctx: LibraryContext = {
+			root,
+			config,
+			storage: opened,
+			origin,
+			bootstrap: options.bootstrap,
+			log,
+			onSettingsChanged: options.onSettingsChanged,
+		};
+		tenants = createTenants<Library>({
+			bound: multi ? config.TENANT_CACHE_SIZE : Number.POSITIVE_INFINITY,
+			log,
+			build: (tenant) => buildLibrary(ctx, tenant),
+		});
+		if (multi) await checkLibraryTools(root, config, log);
+		else {
+			const lease = await tenants.acquire(null);
+			lease.release();
+			library = lease.runtime;
+		}
+		transports = await startTransports(config, origin, tenants, log);
 	} catch (error) {
 		log(`[boot] ${error instanceof Error ? error.message : String(error)}`);
-		await tenants.closeAll().catch(() => {});
+		await tenants?.closeAll().catch(() => {});
+		await storage?.close().catch(() => {});
 		await root.dispose().catch((disposeError) => {
 			log(
 				`[boot] Cleanup failed: ${disposeError instanceof Error ? disposeError.message : String(disposeError)}`,
@@ -628,6 +756,8 @@ export async function startMaketServer(
 		});
 		throw error;
 	}
+	const libraries = tenants;
+	const openedStorage = storage;
 	log("[boot] MCP endpoint ready at /mcp");
 	let watcherClosed = false;
 	let websocketClosed = false;
@@ -636,13 +766,16 @@ export async function startMaketServer(
 	let disposed = false;
 	let disposeError: unknown;
 	let closed = false;
-	const runtimeSettings = library.services.settings;
+	const runtimeSettings = library?.services.settings;
 	return {
 		config,
 		url: transports.url,
-		settings: () => runtimeSettings.get(),
+		settings: () =>
+			runtimeSettings
+				? runtimeSettings.get()
+				: readSettingsFile(config.SETTINGS_PATH),
 		tenants: () =>
-			tenants
+			libraries
 				.loaded()
 				.map((loaded) => loaded.name)
 				.filter((name): name is string => name !== null),
@@ -682,9 +815,13 @@ export async function startMaketServer(
 				disposeAttempted = true;
 				try {
 					try {
-						await tenants.closeAll();
+						await libraries.closeAll();
 					} finally {
-						await root.dispose();
+						try {
+							await openedStorage.close();
+						} finally {
+							await root.dispose();
+						}
 					}
 					disposed = true;
 				} catch (error) {

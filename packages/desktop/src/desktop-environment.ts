@@ -1,5 +1,11 @@
 /** Variables that would compose the server on PostgreSQL. */
-const POSTGRES_VARIABLES = ["MAKET_POSTGRES_URL", "MAKET_TENANT"] as const;
+const POSTGRES_VARIABLES = [
+  "MAKET_POSTGRES_URL",
+  "MAKET_TENANT",
+  "MAKET_TENANTS",
+  "MAKET_TENANT_CACHE_SIZE",
+  "MAKET_POSTGRES_POOL_SIZE",
+] as const;
 
 /**
  * The environment the desktop reads its configuration from: the process

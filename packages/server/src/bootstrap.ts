@@ -13,7 +13,7 @@ import {
 	createCollectionValidator,
 } from "@maket/shared";
 import type { Store } from "@maket/store";
-import { openPostgresStore } from "@maket/store-postgres";
+import { createPostgresStore, openPostgresPool } from "@maket/store-postgres";
 import { createSQLiteStore } from "@maket/store-sqlite";
 import type { AwilixContainer } from "awilix";
 import { asFunction, asValue, createContainer } from "awilix";
@@ -49,11 +49,14 @@ import {
 } from "./services/gmail-client.js";
 import { createItemSources } from "./services/item-sources/item-sources.js";
 import { createItemWindows } from "./services/item-windows.js";
-import { createLayoutService } from "./services/layout.js";
+import {
+	createLayoutService,
+	type LayoutServiceDeps,
+} from "./services/layout.js";
 import { createMcpAppViews } from "./services/mcp-app-views.js";
 import { createMermaidDiagrams } from "./services/mermaid-diagrams.js";
 import { createPageComposition } from "./services/page-composition.js";
-import { createPageFlow } from "./services/page-flow.js";
+import { createPageFlow, type PageFlowDeps } from "./services/page-flow.js";
 import { createPdfService } from "./services/pdf.js";
 import { createSettings } from "./services/settings.js";
 import { createStateRenderSlots } from "./services/state-render-slots.js";
@@ -88,6 +91,8 @@ export interface BootstrapInputs {
 	/** Owned render-browser factory. The headless entry point supplies the
 	 * Puppeteer implementation; Electron supplies `browserPool` instead. */
 	browserPoolFactory?: () => BrowserPool;
+	/** Tests: wrap the Store a library opens. */
+	wrapLibraryStore?: (tenant: string | null, store: Store) => Store;
 }
 
 /** A Store and the way to release it with its connections. */
@@ -101,32 +106,73 @@ export const PROCESS_REGISTRATIONS = [
 	"config",
 	"browserPool",
 	"mcpAppViews",
+	"serverOrigin",
 ] as const;
 
+/** The port the server listens on, known once it listens. */
+export interface ServerOrigin {
+	port: number;
+}
+
+/** Where the libraries of a server keep their data. */
+export interface LibraryStorage {
+	/** The Store of the library `tenant` (null: the implicit library). */
+	open(
+		tenant: string | null,
+		collectionValidator: CollectionValidator,
+	): Promise<ComposedStore>;
+	/** Release what the storage holds once every Store is closed. */
+	close(): Promise<void>;
+}
+
 /**
- * Create the Store the configuration asks for: SQLite on its file, or
- * PostgreSQL for one tenant on a pool of the application role.
+ * Open the storage the configuration asks for: the SQLite file of the
+ * implicit library, or the PostgreSQL pool of the application role shared
+ * by the Stores of the tenants.
  */
-export async function composeStore(
+export async function openLibraryStorage(
 	config: Config,
 	log: (...values: unknown[]) => void,
-	collectionValidator: CollectionValidator = createCollectionValidator(),
-): Promise<ComposedStore> {
+	wrap: (tenant: string | null, store: Store) => Store = (_tenant, store) =>
+		store,
+): Promise<LibraryStorage> {
 	const wanted = config.STORE;
 	if (wanted.kind === "sqlite") {
-		const store = createSQLiteStore(wanted.path, { collectionValidator });
-		log(`[boot] Store: SQLite ${wanted.path}`);
-		return { store, close: async () => await store.close() };
+		return {
+			async open(tenant, collectionValidator) {
+				const store = createSQLiteStore(wanted.path, { collectionValidator });
+				log(`[boot] Store: SQLite ${wanted.path}`);
+				return {
+					store: wrap(tenant, store),
+					close: async () => await store.close(),
+				};
+			},
+			close: async () => {},
+		};
 	}
-	const opened = await openPostgresStore({
+	const opened = await openPostgresPool({
 		url: wanted.url,
-		tenantId: wanted.tenant,
-		collectionValidator,
+		size: config.POSTGRES_POOL_SIZE,
 		onIdleError: (error) =>
 			log(`[store] PostgreSQL idle connection error: ${error.message}`),
 	});
-	log(`[boot] Store: PostgreSQL, tenant ${wanted.tenant}`);
-	return opened;
+	log(`[boot] Store: PostgreSQL, tenants ${wanted.tenants.join(",")}`);
+	return {
+		async open(tenant, collectionValidator) {
+			if (tenant === null)
+				throw new Error("A PostgreSQL library is opened by its tenant.");
+			const store = await createPostgresStore({
+				pool: opened.pool,
+				tenantId: tenant,
+				collectionValidator,
+			});
+			return {
+				store: wrap(tenant, store),
+				close: async () => await store.close(),
+			};
+		},
+		close: () => opened.close(),
+	};
 }
 
 function storeRegistration(config: Config, inputs: BootstrapInputs) {
@@ -172,6 +218,7 @@ export function createProcessContainer(
 					.singleton()
 					.disposer((p) => p.dispose()),
 		mcpAppViews: asFunction(createMcpAppViews).singleton(),
+		serverOrigin: asValue<ServerOrigin>({ port: config.PORT }),
 	});
 	return root;
 }
@@ -182,6 +229,9 @@ export interface LibrarySetup {
 	config: Config;
 	inputs: BootstrapInputs;
 	collectionValidator: CollectionValidator;
+	/** Where renders of a tenant read its images; absent for the implicit
+	 * library, which keeps the address of a single-library server. */
+	assetBaseUrl?: () => string;
 }
 
 /**
@@ -215,7 +265,9 @@ export function registerLibraryServices(
 		structuredWorkspaces: asFunction(createStructuredWorkspaces).scoped(),
 		itemSources: asFunction(createItemSources).scoped(),
 		itemWindows: asFunction(createItemWindows).scoped(),
-		pageFlow: asFunction(createPageFlow).scoped(),
+		pageFlow: asFunction((cradle: PageFlowDeps) =>
+			createPageFlow(cradle, { getAssetBaseUrl: setup.assetBaseUrl }),
+		).scoped(),
 		stateRenderSlots: asFunction(createStateRenderSlots).scoped(),
 		stateRenderer: asFunction(createStateRenderer).scoped(),
 		documentRenderer: asFunction(createDocumentRenderer).scoped(),
@@ -229,7 +281,9 @@ export function registerLibraryServices(
 			createAssetsService({ assetsDir: config.ASSETS_DIR }),
 		).scoped(),
 		gmailClient: gmailRegistration(config, inputs),
-		layout: asFunction(createLayoutService).scoped(),
+		layout: asFunction((cradle: LayoutServiceDeps) =>
+			createLayoutService(cradle, { getAssetBaseUrl: setup.assetBaseUrl }),
+		).scoped(),
 		mermaidDiagrams: asFunction(createMermaidDiagrams).scoped(),
 		pdfService: asFunction(createPdfService).scoped(),
 		thumbnailService: asFunction(createThumbnailService).scoped(),

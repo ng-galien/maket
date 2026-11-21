@@ -11,7 +11,6 @@
  */
 
 import { readFileSync, writeFileSync } from "node:fs";
-import { isAbsolute, join, resolve } from "node:path";
 import { normalizeCategoryPath } from "@maket/shared";
 import type { Store } from "@maket/store";
 import { createDocument, type Document, type Page } from "@maket/store";
@@ -19,9 +18,15 @@ import { asFunction } from "awilix";
 import { z } from "zod";
 import type { ToolHandler } from "../core/container.js";
 import type { ToolPack } from "../core/tool-pack.js";
+import {
+	importFile,
+	outputFile,
+	REFUSE_EXPORT_OUTPUT,
+	servesTenants,
+	shownFile,
+} from "../lib/library-paths.js";
 import { decodeBundle, MAKET_BUNDLE_EXT } from "../lib/maket-format.js";
 import { documentReadingPath } from "../lib/reading-link.js";
-import { resolveSafeOutputPath } from "../lib/safe-output-path.js";
 import type { BundleExportService } from "../services/bundle-export.js";
 import type {
 	BundleImportResult,
@@ -760,7 +765,7 @@ async function runExport(
 		: result.filename;
 	let outPath: string;
 	try {
-		outPath = resolveSafeOutputPath(filename, config.EXPORTS_DIR);
+		outPath = outputFile(config, filename, REFUSE_EXPORT_OUTPUT);
 	} catch (e) {
 		return text((e as Error).message, true);
 	}
@@ -785,7 +790,7 @@ async function runExport(
 			`\n  item "${item.item}" of "${item.workspace}" travels without its document "${item.documentName}": ${item.reason}`,
 	);
 	return text(
-		`Exported ${result.documents.length} document(s)${charteLabel}${assetReport} → ${outPath} (${Math.round(result.buffer.length / 1024)} KB)\n  ${docLabel}${leftOut.join("")}`,
+		`Exported ${result.documents.length} document(s)${charteLabel}${assetReport} → ${shownFile(config, outPath)} (${Math.round(result.buffer.length / 1024)} KB)\n  ${docLabel}${leftOut.join("")}`,
 	);
 }
 
@@ -797,16 +802,24 @@ async function runImport(
 	bundleImportService: BundleImportService,
 ) {
 	if (!args.input) return text("input is required for action=import", true);
-	const resolved = isAbsolute(args.input)
-		? args.input
-		: resolve(join(config.EXPORTS_DIR, args.input));
+	let resolved: string;
+	try {
+		resolved = importFile(config, args.input);
+	} catch (e) {
+		return text((e as Error).message, true);
+	}
 
 	let buf: Buffer;
 	try {
 		buf = readFileSync(resolved);
 	} catch (e) {
 		const msg = e instanceof Error ? e.message : String(e);
-		return text(`Could not read "${resolved}": ${msg}`, true);
+		return text(
+			servesTenants(config)
+				? `Could not read "${shownFile(config, resolved)}": no such file in this library's exports.`
+				: `Could not read "${resolved}": ${msg}`,
+			true,
+		);
 	}
 
 	let bundle: Awaited<ReturnType<typeof decodeBundle>>;
@@ -827,7 +840,7 @@ async function runImport(
 
 	const lines: string[] = [];
 	lines.push(
-		`Imported from ${resolved} (bundle v${imported.version}, exported ${imported.exportedAt || "unknown"})`,
+		`Imported from ${shownFile(config, resolved)} (bundle v${imported.version}, exported ${imported.exportedAt || "unknown"})`,
 	);
 	lines.push(`Documents: ${imported.documents.join(", ") || "(none)"}`);
 	if (imported.renamed.length) {

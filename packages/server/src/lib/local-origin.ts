@@ -54,7 +54,10 @@ export function isLoopbackOrigin(origin: string | undefined | null): boolean {
  *
  * Native HTTP clients (curl, the MCP bridge) send neither header and pass.
  */
-export function requireBrowserContext(trustedOrigins: readonly string[] = []) {
+export function requireBrowserContext(
+	trustedOrigins: readonly string[] = [],
+	tenant: string | null = null,
+) {
 	return (req: Request, res: Response, next: NextFunction): void => {
 		const referer = req.headers.referer;
 		if (referer) {
@@ -65,7 +68,14 @@ export function requireBrowserContext(trustedOrigins: readonly string[] = []) {
 				res.status(403).end();
 				return;
 			}
-			if (!isAllowedRequestOrigin(req.headers.host, origin, trustedOrigins)) {
+			if (
+				!isAllowedRequestOrigin(
+					req.headers.host,
+					origin,
+					trustedOrigins,
+					tenant,
+				)
+			) {
 				res.status(403).end();
 				return;
 			}
@@ -100,12 +110,39 @@ export function parseTrustedOrigins(raw: string | undefined): string[] {
 	return [...new Set(values as string[])];
 }
 
-/** A trusted HTTPS reverse proxy may preserve its authority or forward loopback Host. */
+/** The hostname a tenant is served at. */
+export function tenantHostname(tenant: string): string {
+	return `${tenant}.localhost`;
+}
+
+/** The tenant a Host names, `<tenant>.localhost[:port]`, or null. */
+export function hostTenant(host: string | undefined | null): string | null {
+	if (!host) return null;
+	const hostname = hostnameOnly(host)?.toLowerCase() ?? "";
+	return /^([a-z0-9][a-z0-9-]{0,62})\.localhost$/.exec(hostname)?.[1] ?? null;
+}
+
+/** True when an Origin URL names the tenant `tenant`. */
+function isTenantOrigin(origin: string, tenant: string): boolean {
+	try {
+		return hostTenant(new URL(origin).host) === tenant;
+	} catch {
+		return false;
+	}
+}
+
+/** A trusted HTTPS reverse proxy may preserve its authority or forward
+ * loopback Host. A request for a tenant comes from that tenant's host. */
 export function isAllowedRequestOrigin(
 	host: string | undefined,
 	origin: string | undefined,
 	trustedOrigins: readonly string[] = [],
+	tenant: string | null = null,
 ): boolean {
+	if (tenant !== null)
+		return (
+			hostTenant(host) === tenant && (!origin || isTenantOrigin(origin, tenant))
+		);
 	if (isLoopbackHost(host) && (!origin || isLoopbackOrigin(origin)))
 		return true;
 	return trustedOrigins.some((trusted) => {

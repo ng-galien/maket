@@ -18,6 +18,22 @@ export interface MaketEnvOverrides {
 	dataDir?: string;
 }
 
+/** The refusal of a bridge or a start on PostgreSQL without an explicit
+ * data folder, which would otherwise default to the home directory. */
+export const POSTGRES_DATA_DIR_REQUIRED =
+	"MAKET_DATA_DIR is required to start a Maket server on PostgreSQL (MAKET_POSTGRES_URL).";
+
+/** The refusal to give before anything is written, or null. */
+export function postgresDataDirRefusal(
+	overrides: MaketEnvOverrides = {},
+): string | null {
+	return process.env.MAKET_POSTGRES_URL &&
+		!overrides.dataDir &&
+		!process.env.MAKET_DATA_DIR
+		? POSTGRES_DATA_DIR_REQUIRED
+		: null;
+}
+
 /**
  * Resolve the Maket runtime env with layered precedence:
  *   CLI flag (override) > process env var > default.

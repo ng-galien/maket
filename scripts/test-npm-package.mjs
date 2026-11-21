@@ -104,7 +104,7 @@ try {
     MAKET_SETTINGS_FILE: join(dataDir, "settings.json"),
     PUPPETEER_CACHE_DIR: puppeteerCacheDir,
   };
-  for (const name of ["MAKET_POSTGRES_URL", "MAKET_TENANT", "MAKET_DB"]) delete env[name];
+  for (const name of ["MAKET_POSTGRES_URL", "MAKET_TENANT", "MAKET_TENANTS", "MAKET_DB"]) delete env[name];
   const doctor = run(bin, ["doctor"], { env });
   if (!doctor.stdout.includes("Chromium headless — HeadlessChrome/")) {
     throw new Error(`doctor did not launch headless Chromium:\n${doctor.stdout}`);

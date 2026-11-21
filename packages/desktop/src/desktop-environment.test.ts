@@ -10,7 +10,9 @@ describe("desktopEnvironment", () => {
     for (const env of [
       { MAKET_POSTGRES_URL: URL },
       { MAKET_TENANT: "atelier" },
-      { MAKET_POSTGRES_URL: URL, MAKET_TENANT: "atelier" },
+      { MAKET_TENANTS: "atelier,essai" },
+      { MAKET_POSTGRES_URL: URL, MAKET_TENANTS: "atelier,essai" },
+      { MAKET_TENANT_CACHE_SIZE: "none", MAKET_POSTGRES_POOL_SIZE: "none" },
     ]) {
       expect(() => createConfig({ env, homedir })).toThrow();
       const config = createConfig({ env: desktopEnvironment(env), homedir });
@@ -20,7 +22,15 @@ describe("desktopEnvironment", () => {
   });
 
   it("keeps every other variable and leaves the given environment untouched", () => {
-    const env = { MAKET_POSTGRES_URL: URL, MAKET_TENANT: "atelier", MAKET_PORT: "3000", PATH: "/bin" };
+    const env = {
+      MAKET_POSTGRES_URL: URL,
+      MAKET_TENANT: "atelier",
+      MAKET_TENANTS: "atelier",
+      MAKET_TENANT_CACHE_SIZE: "2",
+      MAKET_POSTGRES_POOL_SIZE: "2",
+      MAKET_PORT: "3000",
+      PATH: "/bin",
+    };
     expect(desktopEnvironment(env)).toEqual({ MAKET_PORT: "3000", PATH: "/bin" });
     expect(env.MAKET_TENANT).toBe("atelier");
   });

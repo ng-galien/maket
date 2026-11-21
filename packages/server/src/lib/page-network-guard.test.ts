@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import {
 	installNetworkGuard,
+	isAllowedRenderRequest,
+	libraryHostnameOf,
 	type NetworkGuardMode,
 } from "./page-network-guard.js";
 
@@ -115,4 +117,33 @@ describe("installNetworkGuard", () => {
 			}
 		},
 	);
+});
+
+describe("renders of a tenant", () => {
+	it("read the images of their own tenant host and of no other tenant", () => {
+		const own = libraryHostnameOf("http://atelier.localhost:24845");
+		expect(own).toBe("atelier.localhost");
+		expect(
+			isAllowedRenderRequest(
+				"http://atelier.localhost:24845/assets/logo.png",
+				"localhost-only",
+				own,
+			),
+		).toBe(true);
+		expect(
+			isAllowedRenderRequest(
+				"http://essai.localhost:24845/assets/logo.png",
+				"localhost-only",
+				own,
+			),
+		).toBe(false);
+		expect(
+			isAllowedRenderRequest(
+				"http://atelier.localhost:24845/assets/logo.png",
+				"offline",
+				own,
+			),
+		).toBe(false);
+		expect(libraryHostnameOf("http://localhost:3333")).toBeUndefined();
+	});
 });

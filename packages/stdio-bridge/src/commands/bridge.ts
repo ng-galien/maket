@@ -23,7 +23,11 @@ import {
 	waitForStdioClose,
 } from "../proxy-tools.ts";
 import { ensureServer } from "../spawn.ts";
-import { type MaketEnvOverrides, readEnv } from "./_env.ts";
+import {
+	type MaketEnvOverrides,
+	postgresDataDirRefusal,
+	readEnv,
+} from "./_env.ts";
 import { readVersion } from "./_version.ts";
 
 /**
@@ -68,6 +72,12 @@ function createStdioServer(client: Client, tools: Tool[]): McpServer {
 export async function runBridge(
 	overrides: MaketEnvOverrides = {},
 ): Promise<void> {
+	const refusal = postgresDataDirRefusal(overrides);
+	if (refusal) {
+		process.stderr.write(`${refusal}\n`);
+		process.exitCode = 1;
+		return;
+	}
 	const { port, host, dataDir, bridgeLog, pidFile } = readEnv(overrides);
 	const cmd = resolveServerCmd();
 
@@ -109,9 +119,17 @@ export async function runBridge(
 	);
 
 	try {
-		await client.connect(
-			new StreamableHTTPClientTransport(new URL(`http://${host}:${port}/mcp`)),
-		);
+		try {
+			await client.connect(
+				new StreamableHTTPClientTransport(
+					new URL(`http://${host}:${port}/mcp`),
+				),
+			);
+		} catch (error) {
+			log(`fatal connect: ${(error as Error).message}`);
+			process.exitCode = 1;
+			return;
+		}
 		const tools = await listAllTools(client);
 		log(`connected MCP v2 client; exposing ${tools.length} tools over stdio`);
 

@@ -84,6 +84,7 @@ try {
       MAKET_SETTINGS_FILE: join(scratch, "settings.json"),
       MAKET_POSTGRES_URL: `postgresql://maket_app@/maket?host=${scratch}`,
       MAKET_TENANT: "check",
+      MAKET_TENANTS: "check",
       CHECK_PACKAGE_DIR: ROOT,
       CHECK_PORT: String(port),
       CHECK_DATA_DIR: dataDir,

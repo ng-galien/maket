@@ -17,15 +17,19 @@ import { asFunction } from "awilix";
 import { z } from "zod";
 import type { ToolHandler } from "../core/container.js";
 import type { ToolPack } from "../core/tool-pack.js";
+import { REFUSE_IMAGE_PATH, servesTenants } from "../lib/library-paths.js";
 import type { AssetsService } from "../services/assets.js";
 import { validateAssetToken } from "../services/assets.js";
 import type { Bus } from "../services/bus.js";
+import type { Config } from "../services/config.js";
 import { text } from "./_helpers.js";
 
 export interface AssetsDeps {
 	store: Store;
 	bus: Bus;
 	assets: AssetsService;
+	/** The library configuration; a multi-library server refuses paths. */
+	config?: Pick<Config, "TENANT">;
 }
 
 const ActionSchema = z.enum(["list", "view", "meta", "import", "delete"]);
@@ -109,7 +113,7 @@ export function createMaketImageTool(deps: AssetsDeps): ToolHandler {
 				case "meta":
 					return await runMeta(args, store, bus, assets);
 				case "import":
-					return runImport(args, store, bus, assets);
+					return runImport(args, store, bus, assets, deps.config);
 				case "delete":
 					return await runDelete(args, store, bus, assets);
 			}
@@ -276,6 +280,7 @@ async function runImport(
 	store: Store,
 	bus: Bus,
 	assets: AssetsService,
+	config?: Pick<Config, "TENANT">,
 ): Promise<CallToolResult> {
 	const source = args.url || args.path;
 	const registerMode = !source && !!args.filename;
@@ -305,6 +310,8 @@ async function runImport(
 			if (/^https?:\/\//.test(source)) {
 				await assets.importFromUrl(source, filename, !!args.overwrite);
 			} else {
+				if (config && servesTenants(config))
+					return text(REFUSE_IMAGE_PATH, true);
 				await assets.importFromLocal(source, filename, !!args.overwrite);
 			}
 		} catch (e) {

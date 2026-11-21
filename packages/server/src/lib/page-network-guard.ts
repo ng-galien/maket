@@ -66,6 +66,7 @@ function isAllowedFontRequest(u: URL, hostname: string): boolean {
 export function isAllowedRenderRequest(
 	rawUrl: string,
 	mode: NetworkGuardMode,
+	libraryHostname?: string,
 ): boolean {
 	if (rawUrl.startsWith("data:") || rawUrl.startsWith("about:")) return true;
 	try {
@@ -73,15 +74,29 @@ export function isAllowedRenderRequest(
 		if (u.protocol !== "http:" && u.protocol !== "https:") return false;
 		const hostname = u.hostname.toLowerCase();
 		if (isAllowedFontRequest(u, hostname)) return true;
-		return mode === "localhost-only" && LOCAL_HOSTNAMES.has(hostname);
+		return (
+			mode === "localhost-only" &&
+			(LOCAL_HOSTNAMES.has(hostname) || hostname === libraryHostname)
+		);
 	} catch {
 		return false;
+	}
+}
+
+/** The tenant hostname an image base address names, if any. */
+export function libraryHostnameOf(baseUrl: string): string | undefined {
+	try {
+		const hostname = new URL(baseUrl).hostname.toLowerCase();
+		return hostname.endsWith(".localhost") ? hostname : undefined;
+	} catch {
+		return undefined;
 	}
 }
 
 export async function installNetworkGuard(
 	page: RenderPage,
 	mode: NetworkGuardMode,
+	libraryHostname?: string,
 ): Promise<void> {
 	if (page.setNetworkGuard) {
 		await page.setNetworkGuard(mode);
@@ -90,15 +105,19 @@ export async function installNetworkGuard(
 	const puppeteerPage = page as unknown as import("puppeteer").Page;
 	await puppeteerPage.setRequestInterception(true);
 	puppeteerPage.on("request", (req) => {
-		handleGuardedRequest(req, mode);
+		handleGuardedRequest(req, mode, libraryHostname);
 	});
 }
 
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
 // Request allow/deny policy for headless pages; coordinates URL checks and puppeteer request API.
-function handleGuardedRequest(req: HTTPRequest, mode: NetworkGuardMode): void {
+function handleGuardedRequest(
+	req: HTTPRequest,
+	mode: NetworkGuardMode,
+	libraryHostname?: string,
+): void {
 	const url = req.url();
-	if (isAllowedRenderRequest(url, mode)) {
+	if (isAllowedRenderRequest(url, mode, libraryHostname)) {
 		req.continue().catch(() => {});
 		return;
 	}

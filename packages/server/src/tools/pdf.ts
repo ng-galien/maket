@@ -11,6 +11,7 @@ import { asFunction } from "awilix";
 import { z } from "zod";
 import type { ToolHandler } from "../core/container.js";
 import type { ToolPack } from "../core/tool-pack.js";
+import { shownFile } from "../lib/library-paths.js";
 import type { Config } from "../services/config.js";
 import type { Documents } from "../services/documents.js";
 import type { PdfService } from "../services/pdf.js";
@@ -74,7 +75,7 @@ async function handleMaketPdfTool(rawArgs: unknown, deps: PdfDeps) {
 		);
 		const outPath = join(config.EXPORTS_DIR, `${safeFilename(doc.name)}.pdf`);
 		writeFileSync(outPath, buffer);
-		const summary = `PDF exported: ${outPath} (${Math.round(buffer.length / 1024)} KB, ${pageCount} page${pageCount > 1 ? "s" : ""})`;
+		const summary = `PDF exported: ${shownFile(config, outPath)} (${Math.round(buffer.length / 1024)} KB, ${pageCount} page${pageCount > 1 ? "s" : ""})`;
 		if (mismatches.length === 0)
 			return text(`${summary}\nEvery page renders as its preview.`);
 		return text(

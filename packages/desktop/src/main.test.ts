@@ -156,11 +156,13 @@ describe("desktop application lifecycle", () => {
   it("reads its settings path without the PostgreSQL variables of the session", async () => {
     vi.stubEnv("MAKET_POSTGRES_URL", "postgresql://maket_app@/maket?host=/tmp");
     vi.stubEnv("MAKET_TENANT", "atelier");
+    vi.stubEnv("MAKET_TENANTS", "atelier,essai");
     await boot("darwin");
     expect(boundary.createConfig).toHaveBeenCalledOnce();
     const env = boundary.createConfig.mock.calls[0]?.[0].env ?? {};
     expect(env.MAKET_POSTGRES_URL).toBeUndefined();
     expect(env.MAKET_TENANT).toBeUndefined();
+    expect(env.MAKET_TENANTS).toBeUndefined();
     expect(env.PATH).toBe(process.env.PATH);
   });
 
