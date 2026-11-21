@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { basename, join } from "node:path";
 import {
 	Client,
 	StreamableHTTPClientTransport,
@@ -5,10 +7,15 @@ import {
 import type { CallToolResult } from "@modelcontextprotocol/server";
 
 export class McpTestClient {
-	private constructor(private readonly client: Client) {}
+	private constructor(
+		private readonly client: Client,
+		private readonly baseURL: string,
+		private readonly libraryDir: string | undefined,
+	) {}
 
 	static async connect(
 		baseURL = "http://localhost:3399",
+		libraryDir?: string,
 	): Promise<McpTestClient> {
 		const client = new Client(
 			{ name: "maket-playwright", version: "1.0.0" },
@@ -17,7 +24,7 @@ export class McpTestClient {
 		await client.connect(
 			new StreamableHTTPClientTransport(new URL("/mcp", baseURL)),
 		);
-		return new McpTestClient(client);
+		return new McpTestClient(client, baseURL, libraryDir);
 	}
 
 	async call(
@@ -32,6 +39,42 @@ export class McpTestClient {
 			throw new Error(`${name} failed: ${resultText(result)}`);
 		}
 		return result;
+	}
+
+	/** Register an image file of this machine in the library: by path= on
+	 *  SQLite; on PostgreSQL, which refuses paths, by an upload then filename=. */
+	async importImage(
+		file: string,
+		args: Record<string, unknown> & { filename?: string },
+	): Promise<CallToolResult> {
+		if (!process.env.MAKET_POSTGRES_URL)
+			return this.call("maket_image", {
+				action: "import",
+				path: file,
+				...args,
+			});
+		const filename = (args.filename ?? basename(file)).replace(
+			/[^a-zA-Z0-9._-]/g,
+			"_",
+		);
+		const response = await fetch(new URL("/api/upload", this.baseURL), {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({
+				filename,
+				data: (await readFile(file)).toString("base64"),
+			}),
+		});
+		if (!response.ok)
+			throw new Error(`Upload of ${filename} failed: ${await response.text()}`);
+		return this.call("maket_image", { action: "import", ...args, filename });
+	}
+
+	/** The file an answer names: exports/<file> of the library on
+	 *  PostgreSQL, an absolute path on SQLite. */
+	answeredFile(answered: string | undefined): string | undefined {
+		if (!answered?.startsWith("exports/") || !this.libraryDir) return answered;
+		return join(this.libraryDir, answered);
 	}
 
 	async callJson<T>(name: string, args: Record<string, unknown>): Promise<T> {

@@ -19,46 +19,78 @@ const SERVER_ENTRY = path.join(ROOT, "packages/server/index.ts");
 const START_TIMEOUT_MS = 30_000;
 const STOP_TIMEOUT_MS = 5_000;
 
+/** A library an isolated server serves: its address and its folder. */
+export interface IsolatedLibrary {
+	url: string;
+	dir: string;
+}
+
 interface IsolatedServer {
 	process: ChildProcess;
-	url: string;
+	libraries: IsolatedLibrary[];
 }
 
 export const test = base.extend<{
 	gatewayBasePath: string;
 	documentCacheSize: string;
+	libraryCount: number;
+	libraries: IsolatedLibrary[];
+	libraryDir: string;
 }>({
 	gatewayBasePath: ["", { option: true }],
 	documentCacheSize: ["", { option: true }],
-	baseURL: async ({ gatewayBasePath, documentCacheSize }, use) => {
+	libraryCount: [1, { option: true }],
+	libraries: async (
+		{ gatewayBasePath, documentCacheSize, libraryCount },
+		use,
+	) => {
 		const dataDir = await mkdtemp(path.join(tmpdir(), "maket-playwright-"));
 		const server = await startServer(
 			dataDir,
 			gatewayBasePath,
 			documentCacheSize,
+			libraryCount,
 		);
 		try {
-			await use(server.url);
+			await use(server.libraries);
 		} finally {
 			await stopServer(server.process);
 			await rm(dataDir, { recursive: true, force: true });
 		}
 	},
+	baseURL: async ({ libraries }, use) => {
+		await use(firstLibrary(libraries).url);
+	},
+	libraryDir: async ({ libraries }, use) => {
+		await use(firstLibrary(libraries).dir);
+	},
 });
 
 export { expect };
 
-/** Settings are user-level by default, so each isolated server must be pointed
- *  at its own file rather than the developer's real one. */
-/** On PostgreSQL, a tenant of its own for each isolated server, and the line
+function firstLibrary(libraries: IsolatedLibrary[]): IsolatedLibrary {
+	const library = libraries[0];
+	if (!library) throw new Error("The isolated server serves no library");
+	return library;
+}
+
+/** On PostgreSQL, tenants of their own for each isolated server, and the line
  * its start must log for the composition the run asks for. */
-function isolatedStore(): {
+function isolatedStore(count: number): {
 	env: Record<string, string>;
 	expectedLine: string;
+	tenants: string[];
 } {
 	const url = process.env.MAKET_POSTGRES_URL;
-	if (!url) return { env: {}, expectedLine: "[boot] Store: SQLite" };
-	const tenant = `e2e-isolated-${randomBytes(6).toString("hex")}`;
+	if (!url) {
+		if (count !== 1)
+			throw new Error("Several libraries in one server need PostgreSQL");
+		return { env: {}, expectedLine: "[boot] Store: SQLite", tenants: [] };
+	}
+	const tenants = Array.from(
+		{ length: count },
+		() => `e2e-isolated-${randomBytes(6).toString("hex")}`,
+	);
 	const named = /application_name=[^&]*/.test(url)
 		? url.replace(
 				/application_name=[^&]*/,
@@ -66,8 +98,9 @@ function isolatedStore(): {
 			)
 		: `${url}${url.includes("?") ? "&" : "?"}application_name=maket-e2e-isolated`;
 	return {
-		env: { MAKET_POSTGRES_URL: named, MAKET_TENANT: tenant },
-		expectedLine: `[boot] Store: PostgreSQL, tenant ${tenant}`,
+		env: { MAKET_POSTGRES_URL: named, MAKET_TENANTS: tenants.join(",") },
+		expectedLine: `[boot] Store: PostgreSQL, tenants ${tenants.join(",")}`,
+		tenants,
 	};
 }
 
@@ -75,8 +108,9 @@ async function startServer(
 	dataDir: string,
 	gatewayBasePath: string,
 	documentCacheSize: string,
+	libraryCount: number,
 ): Promise<IsolatedServer> {
-	const store = isolatedStore();
+	const store = isolatedStore(libraryCount);
 	const child = spawn(process.execPath, [TSX_CLI, SERVER_ENTRY], {
 		cwd: ROOT,
 		env: {
@@ -96,7 +130,7 @@ async function startServer(
 	});
 
 	let output = "";
-	const listening = new Promise<string>((resolve, reject) => {
+	const listening = new Promise<IsolatedLibrary[]>((resolve, reject) => {
 		const timer = setTimeout(() => {
 			reject(
 				new Error(`Timed out waiting for isolated Maket server.\n${output}`),
@@ -115,7 +149,15 @@ async function startServer(
 				);
 				return;
 			}
-			resolve(`http://127.0.0.1:${match[1]}`);
+			const port = match[1];
+			resolve(
+				store.tenants.length === 0
+					? [{ url: `http://127.0.0.1:${port}`, dir: dataDir }]
+					: store.tenants.map((tenant) => ({
+							url: `http://${tenant}.localhost:${port}`,
+							dir: path.join(dataDir, tenant),
+						})),
+			);
 		};
 		child.stdout?.on("data", capture);
 		child.stderr?.on("data", capture);
@@ -130,7 +172,7 @@ async function startServer(
 	});
 
 	try {
-		return { process: child, url: await listening };
+		return { process: child, libraries: await listening };
 	} catch (error) {
 		child.kill("SIGTERM");
 		throw error;

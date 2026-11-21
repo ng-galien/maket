@@ -6,6 +6,10 @@ import { WebSocket, WebSocketServer } from "ws";
 import { createDocument, expect, test } from "./workspace-test";
 
 const BASE_PATH = "/mobile/apps/maket";
+test.skip(
+	!!process.env.MAKET_POSTGRES_URL,
+	"MAKET_BASE_PATH is refused on PostgreSQL: each tenant has its own host.",
+);
 test.use({ gatewayBasePath: BASE_PATH });
 
 test("reads a linked document through the prefixed HTTP and WebSocket gateway", async ({

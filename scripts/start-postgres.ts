@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * start-postgres — try Maket on PostgreSQL locally, for one named tenant.
+ * start-postgres — try Maket on PostgreSQL locally, for named tenants.
  *
  * Builds the client into its own folder, starts a PostgreSQL instance
  * dedicated to Maket (its data kept from one launch to the next, no TCP
@@ -13,7 +13,10 @@
  * the port is taken.
  *
  * Usage:
- *   npm run start:postgres -- <tenant>
+ *   npm run start:postgres -- <tenant> [<tenant>…]
+ *
+ * Each tenant is served at http://<tenant>.localhost:24845/, its files under
+ * files/<tenant>/ of the folder.
  *
  * Folder: .maket-postgres/ of the repository, or MAKET_POSTGRES_HOME.
  * Needs initdb, pg_ctl and postgres of one PostgreSQL installation: the
@@ -58,19 +61,18 @@ function buildClient(home: string): void {
   });
 }
 
-function serverEnvironment(home: string, tenant: string): NodeJS.ProcessEnv {
+function serverEnvironment(home: string, tenants: string[]): NodeJS.ProcessEnv {
   const environment: NodeJS.ProcessEnv = {};
   for (const [name, value] of Object.entries(process.env))
     if (!name.startsWith("MAKET_") && !name.startsWith("PG")) environment[name] = value;
-  const files = join(home, "files", tenant);
+  const files = join(home, "files");
   mkdirSync(files, { recursive: true });
   const query = new URLSearchParams({ host: home, port: String(SOCKET_PORT) });
   return {
     ...environment,
     MAKET_POSTGRES_URL: `postgresql://${ROLES.application}@/${DATABASE}?${query}`,
-    MAKET_TENANT: tenant,
+    MAKET_TENANTS: tenants.join(","),
     MAKET_DATA_DIR: files,
-    MAKET_SETTINGS_FILE: join(files, "settings.json"),
     MAKET_PUBLIC_DIR: join(home, "public"),
     MAKET_PORT: String(PORT),
     MAKET_BIND_HOST: "127.0.0.1",
@@ -100,10 +102,14 @@ async function startServer(env: NodeJS.ProcessEnv, pidFile: string, home: string
 }
 
 async function main(): Promise<void> {
-  const tenant = process.argv[2] ?? "";
-  if (!TENANT_NAME.test(tenant))
+  const tenants = process.argv.slice(2);
+  if (
+    tenants.length === 0 ||
+    tenants.some((tenant) => !TENANT_NAME.test(tenant)) ||
+    new Set(tenants).size !== tenants.length
+  )
     fail(
-      "Usage: npm run start:postgres -- <tenant>\nThe tenant name is 1 to 63 lowercase letters, digits or hyphens, starting with a letter or a digit.",
+      "Usage: npm run start:postgres -- <tenant> [<tenant>…]\nEach tenant name is 1 to 63 lowercase letters, digits or hyphens, starting with a letter or a digit, named once.",
     );
   let tools: ReturnType<typeof postgresBinaries>;
   try {
@@ -154,7 +160,7 @@ async function main(): Promise<void> {
       applicationRole: ROLES.application,
       database: DATABASE,
     });
-    server = await startServer(serverEnvironment(home, tenant), pidFile, home);
+    server = await startServer(serverEnvironment(home, tenants), pidFile, home);
   } catch (error) {
     process.stderr.write(`${(error as Error).message}\n`);
     await stop(1);
@@ -164,9 +170,11 @@ async function main(): Promise<void> {
   process.stdout.write(
     [
       "",
-      `Maket sur PostgreSQL, locataire ${tenant}`,
-      `  Application : http://127.0.0.1:${PORT}/`,
-      `  MCP : http://127.0.0.1:${PORT}/mcp`,
+      "Maket sur PostgreSQL",
+      ...tenants.map(
+        (tenant) =>
+          `  ${tenant} — application http://${tenant}.localhost:${PORT}/ — MCP http://${tenant}.localhost:${PORT}/mcp`,
+      ),
       "  Ctrl-C arrête le serveur puis l'instance ; les données restent.",
       "",
     ].join("\n"),

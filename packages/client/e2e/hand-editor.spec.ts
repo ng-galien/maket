@@ -348,11 +348,7 @@ test.describe("Hand editor", () => {
 			imagePath,
 			`<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400"><rect width="600" height="400" fill="rgb(${IMAGE_FILL.join(",")})"/></svg>`,
 		);
-		await mcp.call("maket_image", {
-			action: "import",
-			path: imagePath,
-			filename: "hand-hero.svg",
-		});
+		await mcp.importImage(imagePath, { filename: "hand-hero.svg" });
 		await openWorkspace(page);
 
 		// Criterion 1 — exact category destination, including nested categories.
@@ -698,7 +694,9 @@ test.describe("Hand editor", () => {
 			doc,
 			quality: "screen",
 		});
-		const pdfPath = exported.match(/^PDF exported:\s*(.+?)\s+\(/)?.[1];
+		const pdfPath = mcp.answeredFile(
+			exported.match(/^PDF exported:\s*(.+?)\s+\(/)?.[1],
+		);
 		if (!pdfPath) throw new Error(`PDF path missing in ${exported}`);
 		const { stdout: info } = await execFileAsync("pdfinfo", [pdfPath]);
 		const pageSize = /Page size:\s+([\d.]+) x ([\d.]+) pts/.exec(info);
@@ -1220,9 +1218,7 @@ test("finds images in a larger library without clipping or an extra confirmation
 		'<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100"><rect width="160" height="100" fill="#356579"/></svg>',
 	);
 	for (let index = 1; index <= 65; index++)
-		await mcp.call("maket_image", {
-			action: "import",
-			path: imagePath,
+		await mcp.importImage(imagePath, {
 			filename:
 				index === 65 ? "recherche & détail #65.svg" : `library-${index}.svg`,
 			title: `Library image ${index}`,

@@ -7,8 +7,8 @@ interface WorkspaceFixtures {
 }
 
 export const test = isolatedTest.extend<WorkspaceFixtures>({
-	mcp: async ({ baseURL }, use) => {
-		const mcp = await McpTestClient.connect(baseURL);
+	mcp: async ({ baseURL, libraryDir }, use) => {
+		const mcp = await McpTestClient.connect(baseURL, libraryDir);
 		try {
 			await use(mcp);
 		} finally {

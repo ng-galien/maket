@@ -5,7 +5,8 @@ import { defineConfig, devices } from "@playwright/test";
 // `e2e:server` script wipes `.e2e-maket/` before each run so tests always
 // start from an empty workspace, and builds the client into `.e2e-maket/public`
 // (MAKET_PUBLIC_DIR), never into the `public/` that running servers watch.
-const BASE_URL = "http://localhost:3399";
+// On PostgreSQL the shared server serves its tenant at its own host.
+const BASE_URL = process.env.E2E_BASE_URL ?? "http://localhost:3399";
 
 export default defineConfig({
 	testDir: "./e2e",

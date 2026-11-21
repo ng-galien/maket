@@ -26,11 +26,7 @@ test.describe("Preview and PDF export", () => {
 	}, testInfo) => {
 		const docName = "Sequence SVG print isolation proof";
 		await openWorkspace(page);
-		await mcp.call("maket_image", {
-			action: "import",
-			path: sequenceSvg,
-			filename: "sequence-diagram.svg",
-		});
+		await mcp.importImage(sequenceSvg, { filename: "sequence-diagram.svg" });
 		await createDocument(mcp, docName, {
 			html: '<style>@import url("data:text/css,.top%7Boutline%3A4px%20solid%20%2316a34a%7D");:root{--ink:#b91c1c}.sheet{width:210mm;height:297mm;background:#fef3c7}.top{display:flex;color:var(--ink)}</style><main class="sheet"><div class="top">Cover</div></main>',
 		});
@@ -79,7 +75,9 @@ test.describe("Preview and PDF export", () => {
 			quality: "screen",
 		});
 		expect(result).toContain("2 pages");
-		const pdfPath = result.match(/^PDF exported:\s*(.+?)\s+\(/)?.[1];
+		const pdfPath = mcp.answeredFile(
+			result.match(/^PDF exported:\s*(.+?)\s+\(/)?.[1],
+		);
 		if (!pdfPath) throw new Error("PDF path is missing");
 		const prefix = testInfo.outputPath("sequence-svg-page-2");
 		await mkdir(dirname(prefix), { recursive: true });
@@ -164,7 +162,9 @@ test.describe("Preview and PDF export", () => {
 			quality: "screen",
 		});
 		expect(result).toContain("2 pages");
-		const pdfPath = result.match(/^PDF exported:\s*(.+?)\s+\(/)?.[1];
+		const pdfPath = mcp.answeredFile(
+			result.match(/^PDF exported:\s*(.+?)\s+\(/)?.[1],
+		);
 		if (!pdfPath) throw new Error("PDF path is missing");
 		const prefix = testInfo.outputPath("generated-mermaid-page-2");
 		await mkdir(dirname(prefix), { recursive: true });
@@ -349,7 +349,9 @@ test.describe("Preview and PDF export", () => {
 			rows: "preview",
 		});
 		expect(pdfResult).toContain("2 pages");
-		const pdfPath = pdfResult.match(/^PDF exported:\s*(.+?)\s+\(/)?.[1];
+		const pdfPath = mcp.answeredFile(
+			pdfResult.match(/^PDF exported:\s*(.+?)\s+\(/)?.[1],
+		);
 		expect(pdfPath).toBeTruthy();
 		const pdf = await readFile(pdfPath as string);
 		expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");

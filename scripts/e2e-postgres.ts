@@ -51,8 +51,10 @@ function compositionGaps(instanceLog: string): string[] {
   const gaps: string[] = [];
   const serverLog = join(ROOT, ".e2e-maket", "server.log");
   const shared = existsSync(serverLog) ? readFileSync(serverLog, "utf-8") : "";
-  if (!shared.includes(`[boot] Store: PostgreSQL, tenant ${TENANT}`))
-    gaps.push(`${serverLog} has no "[boot] Store: PostgreSQL, tenant ${TENANT}" line.`);
+  if (!shared.includes(`[boot] Store: PostgreSQL, tenants ${TENANT}`))
+    gaps.push(`${serverLog} has no "[boot] Store: PostgreSQL, tenants ${TENANT}" line.`);
+  if (!shared.includes(`[tenants] Loaded ${TENANT}`))
+    gaps.push(`${serverLog} has no "[tenants] Loaded ${TENANT}" line.`);
   if (shared.includes("[boot] Store: SQLite")) gaps.push(`${serverLog} shows a server composed on SQLite.`);
   const log = existsSync(instanceLog) ? readFileSync(instanceLog, "utf-8") : "";
   const authorized = log
@@ -115,7 +117,8 @@ async function main(): Promise<void> {
       ...environment,
       CI: "1",
       MAKET_POSTGRES_URL: `postgresql://${ROLES.application}@/${DATABASE}?${query}`,
-      MAKET_TENANT: TENANT,
+      MAKET_TENANTS: TENANT,
+      E2E_BASE_URL: `http://${TENANT}.localhost:3399`,
     });
     const gaps = compositionGaps(instanceLog);
     for (const gap of gaps) process.stderr.write(`[e2e-postgres] ${gap}\n`);

@@ -179,6 +179,7 @@ interface McpLike {
 		content: Array<{ type: string; data?: string; mimeType?: string }>;
 	}>;
 	callText(name: string, args: Record<string, unknown>): Promise<string>;
+	answeredFile(answered: string | undefined): string | undefined;
 }
 
 async function createAuthoredPage(
@@ -299,7 +300,9 @@ async function expectExportSurfaces(
 		rows: "preview",
 	});
 	expect(pdfResult).toContain("1 page");
-	const pdfPath = pdfResult.match(/^PDF exported:\s*(.+?)\s+\(/)?.[1];
+	const pdfPath = mcp.answeredFile(
+		pdfResult.match(/^PDF exported:\s*(.+?)\s+\(/)?.[1],
+	);
 	if (!pdfPath) throw new Error(`PDF path is missing for ${docName}`);
 	await expectPdfPixels(printPage, pdfPath, spec, docName, testInfo);
 }
@@ -407,7 +410,9 @@ async function expectLifecycleStage({
 		rows: "preview",
 	});
 	expect(pdfResult).toContain("1 page");
-	const pdfPath = pdfResult.match(/^PDF exported:\s*(.+?)\s+\(/)?.[1];
+	const pdfPath = mcp.answeredFile(
+		pdfResult.match(/^PDF exported:\s*(.+?)\s+\(/)?.[1],
+	);
 	if (!pdfPath) throw new Error(`PDF path is missing for ${stageName}`);
 	const pdf = await readFile(pdfPath);
 	expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
