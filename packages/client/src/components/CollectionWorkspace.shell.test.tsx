@@ -323,4 +323,25 @@ describe("CollectionWorkspace with a collection that cites another", () => {
 			),
 		).toBeVisible();
 	});
+
+	it("keeps the save of a citing collection disabled while the refusal of its citation shows", async () => {
+		const user = userEvent.setup();
+		const id = "urn:maket:people-unsaved";
+		useStore.setState({
+			collections: [cited(id), citing(id)],
+			focusedCollectionName: "guests",
+			collectionDrafts: {},
+		});
+		render(<CollectionWorkspace />);
+		act(() => useStore.getState().setCollections([citing(id)]));
+		await user.click(screen.getByRole("tab", { name: "Schema" }));
+		await user.type(screen.getByPlaceholderText("Description"), "Changed");
+		expect(screen.getByRole("button", { name: "Reset changes" })).toBeVisible();
+		expect(
+			screen.getByText(
+				`Invalid schema: can't resolve reference ${id} from id #`,
+			),
+		).toBeVisible();
+		expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+	});
 });
