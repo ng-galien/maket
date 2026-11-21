@@ -5,10 +5,11 @@ import {
 	type CollectionSchema,
 	type CollectionSummary,
 	type CollectionTemplateIssue,
+	type CollectionValidator,
+	createCollectionValidator,
 	listCollectionFields,
 	MessageError,
 	summarizeCollection,
-	validateCollection,
 } from "@maket/shared";
 import type { Document, Store } from "@maket/store";
 import type { Bus } from "./bus.js";
@@ -63,9 +64,17 @@ export interface CollectionsDeps {
 	bus: Bus;
 	documents: Documents;
 	store: Store;
+	/** The validator of the library; a new one when absent (tests). */
+	collectionValidator?: CollectionValidator;
 }
 
-export function createCollections(deps: CollectionsDeps): Collections {
+export function createCollections(input: CollectionsDeps): Collections {
+	const fallback = createCollectionValidator();
+	const deps: CollectionsDeps = Object.create(input, {
+		collectionValidator: {
+			get: () => input.collectionValidator ?? fallback,
+		},
+	});
 	return {
 		async list() {
 			return (await deps.store.loadAllCollections()).map(summarizeCollection);
@@ -159,7 +168,11 @@ async function validateCollectionSchemaChange(
 	schema: CollectionSchema,
 ): Promise<CollectionSchemaValidation> {
 	const collection = await resolveRequiredCollection(deps, name);
-	const issues = validateCollection({ ...collection, schema });
+	const validator = deps.collectionValidator ?? createCollectionValidator();
+	const issues = validator.validateCollection({
+		...collection,
+		schema,
+	});
 	return { valid: issues.length === 0, issues };
 }
 

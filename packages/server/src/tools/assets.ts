@@ -377,7 +377,7 @@ export const assetsPack: ToolPack = {
 	declaresTools: ["maket_image"],
 	register(container) {
 		container.register({
-			maketImageTool: asFunction(createMaketImageTool).singleton(),
+			maketImageTool: asFunction(createMaketImageTool).scoped(),
 		});
 	},
 };

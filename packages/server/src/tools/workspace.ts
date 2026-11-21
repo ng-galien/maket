@@ -278,7 +278,7 @@ export const workspacePack: ToolPack = {
 	declaresTools: ["maket_workspace"],
 	register(container) {
 		container.register({
-			maketWorkspaceTool: asFunction(createMaketWorkspaceTool).singleton(),
+			maketWorkspaceTool: asFunction(createMaketWorkspaceTool).scoped(),
 		});
 	},
 };

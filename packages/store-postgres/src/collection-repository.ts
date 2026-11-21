@@ -1,8 +1,5 @@
-import type { Collection } from "@maket/shared";
-import {
-	formatCollectionTemplateIssues,
-	validateCollection,
-} from "@maket/shared";
+import type { Collection, CollectionValidator } from "@maket/shared";
+import { formatCollectionTemplateIssues } from "@maket/shared";
 import type { CollectionRepository } from "@maket/store";
 import type { Implementation } from "./implementation.js";
 import { NOW_SECONDS, type Session, type TenantScope } from "./session.js";
@@ -21,6 +18,7 @@ interface MemberRow {
 
 export function createCollectionRepository(
 	scope: TenantScope,
+	validator: CollectionValidator,
 ): Implementation<CollectionRepository> {
 	const sql = {
 		upsert: `
@@ -61,7 +59,7 @@ export function createCollectionRepository(
 
 	return {
 		async saveCollection(db, c) {
-			const issues = validateCollection(c);
+			const issues = validator.validateCollection(c);
 			if (issues.length > 0)
 				throw new Error(formatCollectionTemplateIssues(issues));
 			await db.run(sql.upsert, [

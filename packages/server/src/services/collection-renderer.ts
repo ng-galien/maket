@@ -1,3 +1,4 @@
+import type { CollectionValidator } from "@maket/shared";
 import type { Document } from "@maket/store";
 import type { CollectionRenderOptions } from "../lib/collection-render.js";
 import { renderCollectionDocument } from "../lib/collection-render.js";
@@ -9,6 +10,8 @@ export interface CollectionRenderer {
 
 export interface CollectionRendererDeps {
 	collections: Pick<Collections, "referencedBy">;
+	/** The validator of the library; a new one when absent (tests). */
+	collectionValidator?: CollectionValidator;
 }
 
 export function createCollectionRenderer(
@@ -21,6 +24,7 @@ export function createCollectionRenderer(
 				doc,
 				new Map(referenced.map((collection) => [collection.name, collection])),
 				options,
+				deps.collectionValidator,
 			);
 		},
 	};

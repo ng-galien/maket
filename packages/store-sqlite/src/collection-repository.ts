@@ -1,9 +1,6 @@
 import type { DatabaseSync, StatementSync } from "node:sqlite";
-import type { Collection } from "@maket/shared";
-import {
-	formatCollectionTemplateIssues,
-	validateCollection,
-} from "@maket/shared";
+import type { Collection, CollectionValidator } from "@maket/shared";
+import { formatCollectionTemplateIssues } from "@maket/shared";
 import type { CollectionRepository } from "@maket/store";
 import type { Synchronous } from "./synchronous.js";
 
@@ -23,12 +20,13 @@ const COLLECTION_ROW_INSERT_SQL = `
 
 export function createCollectionRepository(
 	db: DatabaseSync,
+	validator: CollectionValidator,
 ): Synchronous<CollectionRepository> {
 	const statements = prepareCollectionStatements(db);
 
 	return {
 		saveCollection(c) {
-			assertValidCollection(c);
+			assertValidCollection(validator, c);
 			db.exec("SAVEPOINT maket_repository");
 			try {
 				statements.collectionUpsert.run({
@@ -101,8 +99,11 @@ function prepareCollectionStatements(db: DatabaseSync): {
 	};
 }
 
-function assertValidCollection(collection: Collection): void {
-	const issues = validateCollection(collection);
+function assertValidCollection(
+	validator: CollectionValidator,
+	collection: Collection,
+): void {
+	const issues = validator.validateCollection(collection);
 	if (issues.length > 0) {
 		throw new Error(formatCollectionTemplateIssues(issues));
 	}

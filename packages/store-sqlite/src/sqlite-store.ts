@@ -1,5 +1,9 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { DatabaseSync } from "node:sqlite";
+import {
+	type CollectionValidator,
+	createCollectionValidator,
+} from "@maket/shared";
 import type { Store } from "@maket/store";
 import { createAnnotationRepository } from "./annotation-repository.js";
 import { createAssetRepository } from "./asset-repository.js";
@@ -51,7 +55,18 @@ function createConnectionLock(): ConnectionLock {
 
 // code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
 // Store composition intentionally assembles every focused SQLite repository.
-export function createSQLiteStore(dbPath: string): Store {
+export interface SQLiteStoreOptions {
+	/** The collection validator of the library; a new one by default. */
+	collectionValidator?: CollectionValidator;
+}
+
+// code-moniker: ignore[maket-ownership-keeps-behavior-with-its-owner]
+// Store composition intentionally assembles every focused SQLite repository.
+export function createSQLiteStore(
+	dbPath: string,
+	options: SQLiteStoreOptions = {},
+): Store {
+	const validator = options.collectionValidator ?? createCollectionValidator();
 	const db = new DatabaseSync(dbPath);
 	db.exec("PRAGMA journal_mode = WAL;");
 	db.exec("PRAGMA foreign_keys = ON;");
@@ -60,7 +75,7 @@ export function createSQLiteStore(dbPath: string): Store {
 	const repositories: Repositories = {
 		...createDocumentRepository(db),
 		...createCharteRepository(db),
-		...createCollectionRepository(db),
+		...createCollectionRepository(db, validator),
 		...createCollectionCursorRepository(db),
 		...createDocumentStateRepository(db),
 		...createStructuredWorkspaceRepository(db),

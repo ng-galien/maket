@@ -409,7 +409,7 @@ export const previewPack: ToolPack = {
 	declaresTools: ["maket_preview"],
 	register(container) {
 		container.register({
-			maketPreviewTool: asFunction(createMaketPreviewTool).singleton(),
+			maketPreviewTool: asFunction(createMaketPreviewTool).scoped(),
 		});
 	},
 };

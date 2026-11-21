@@ -667,7 +667,7 @@ export const structuredWorkspacesPack: ToolPack = {
 		container.register({
 			maketStructuredWorkspaceTool: asFunction(
 				createMaketStructuredWorkspaceTool,
-			).singleton(),
+			).scoped(),
 		});
 	},
 };

@@ -887,7 +887,7 @@ export const documentsPack: ToolPack = {
 	declaresTools: ["maket_doc"],
 	register(container) {
 		container.register({
-			maketDocTool: asFunction(createMaketDocTool).singleton(),
+			maketDocTool: asFunction(createMaketDocTool).scoped(),
 		});
 	},
 };

@@ -1,8 +1,8 @@
 import {
 	type Collection,
 	type CollectionField,
+	type CollectionTemplateIssue,
 	listCollectionFields,
-	validateCollection,
 } from "@maket/shared";
 import {
 	AlertTriangle,
@@ -31,6 +31,7 @@ import {
 } from "react-data-grid";
 import { useShallow } from "zustand/shallow";
 import { useT } from "../i18n/useT";
+import { collectionValidator } from "../lib/collectionValidator";
 import {
 	applyPastedTable,
 	parseTabularClipboard,
@@ -240,7 +241,8 @@ function collectionDockNaturalHeight(
 	collection: Collection,
 ): number {
 	const fixedChromeHeight = 88;
-	const issueHeight = validateCollection(collection).length > 0 ? 36 : 0;
+	const issueHeight =
+		collectionValidator.validateCollection(collection).length > 0 ? 36 : 0;
 	const contentHeight =
 		view === "data"
 			? 32 + Math.max(1, collection.members.length) * 32
@@ -284,7 +286,10 @@ function CollectionEditor(props: CollectionEditorProps) {
 		() => new Set(collection.members.map((member) => member.id)),
 		[collection],
 	);
-	const issues = useMemo(() => validateCollection(draft), [draft]);
+	const issues = useMemo(
+		() => collectionValidator.validateCollection(draft),
+		[draft],
+	);
 	const dirty = useMemo(
 		() => collectionHasChanged(collection, draft),
 		[collection, draft],
@@ -956,11 +961,7 @@ function SchemaFieldList({
 	);
 }
 
-function ValidationIssues({
-	issues,
-}: {
-	issues: ReturnType<typeof validateCollection>;
-}) {
+function ValidationIssues({ issues }: { issues: CollectionTemplateIssue[] }) {
 	const t = useT();
 	return (
 		<div className="flex items-start gap-1.5 px-2.5 py-1.5 border-b border-danger/30 bg-danger/10 text-danger">
@@ -977,7 +978,7 @@ function ValidationIssues({
 }
 
 function validationIssueText(
-	issue: ReturnType<typeof validateCollection>[number],
+	issue: CollectionTemplateIssue,
 	t: ReturnType<typeof useT>,
 ): string {
 	if (issue.code === "invalidSchema") {
@@ -998,7 +999,7 @@ function validationIssueText(
 }
 
 function validationTemplateIssueText(
-	issue: ReturnType<typeof validateCollection>[number],
+	issue: CollectionTemplateIssue,
 	t: ReturnType<typeof useT>,
 ): string {
 	if (issue.code === "unknownGeneratedValue") {

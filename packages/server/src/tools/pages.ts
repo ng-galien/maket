@@ -431,7 +431,7 @@ export const pagesPack: ToolPack = {
 	declaresTools: ["maket_page"],
 	register(container) {
 		container.register({
-			maketPageTool: asFunction(createMaketPageTool).singleton(),
+			maketPageTool: asFunction(createMaketPageTool).scoped(),
 		});
 	},
 };

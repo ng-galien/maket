@@ -105,7 +105,7 @@ export const pdfPack: ToolPack = {
 	declaresTools: ["maket_pdf"],
 	register(container) {
 		container.register({
-			maketPdfTool: asFunction(createMaketPdfTool).singleton(),
+			maketPdfTool: asFunction(createMaketPdfTool).scoped(),
 		});
 	},
 };

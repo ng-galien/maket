@@ -1103,7 +1103,7 @@ export const htmlPack: ToolPack = {
 	declaresTools: ["maket_html"],
 	register(container) {
 		container.register({
-			maketHtmlTool: asFunction(createMaketHtmlTool).singleton(),
+			maketHtmlTool: asFunction(createMaketHtmlTool).scoped(),
 		});
 	},
 };

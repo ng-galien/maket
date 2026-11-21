@@ -8,7 +8,6 @@ import {
 	parseDeclaredStateValue,
 	placedCompositionFormat,
 	readJsonPointer,
-	resolveCollectionText,
 	stateActionValueAttribute,
 } from "@maket/shared";
 import { MessageCircle } from "lucide-react";
@@ -31,6 +30,7 @@ import {
 	renderedElementBox,
 } from "../lib/annotationMarkers";
 import { prefixDocumentAssetUrls } from "../lib/browserBasePath";
+import { collectionValidator } from "../lib/collectionValidator";
 import { morphHtml } from "../lib/morph-html";
 import type { Document } from "../store/types";
 import {
@@ -135,7 +135,7 @@ function collectionPreviewHtml(
 		if (member) {
 			try {
 				return {
-					html: resolveCollectionText(rawHtml, collection, {
+					html: collectionValidator.resolveCollectionText(rawHtml, collection, {
 						member,
 						memberNumber: preview.memberNumber,
 						memberTotal: preview.memberTotal,

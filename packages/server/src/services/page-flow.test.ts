@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createBus } from "./bus.js";
 import {
 	createPageFlow,
+	defaultAssetBaseUrl,
 	flowedPageIdentity,
 	flowSourcePageId,
 	isFlowContinuation,
@@ -153,5 +154,20 @@ describe("page flow planning", () => {
 		await flow.settle();
 
 		expect(newPage).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe("defaultAssetBaseUrl", () => {
+	it("reads the images of a single-library render where it always did", () => {
+		const saved = process.env.MAKET_PORT;
+		try {
+			delete process.env.MAKET_PORT;
+			expect(defaultAssetBaseUrl()).toBe("http://localhost:3333");
+			process.env.MAKET_PORT = "24843";
+			expect(defaultAssetBaseUrl()).toBe("http://localhost:24843");
+		} finally {
+			if (saved === undefined) delete process.env.MAKET_PORT;
+			else process.env.MAKET_PORT = saved;
+		}
 	});
 });

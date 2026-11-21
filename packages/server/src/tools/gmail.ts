@@ -875,7 +875,7 @@ export const gmailPack: ToolPack = {
 	declaresTools: ["maket_gmail"],
 	register(container) {
 		container.register({
-			maketGmailTool: asFunction(createMaketGmailTool).singleton(),
+			maketGmailTool: asFunction(createMaketGmailTool).scoped(),
 		});
 	},
 };

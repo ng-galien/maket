@@ -141,7 +141,7 @@ export const canvasPack: ToolPack = {
 	declaresTools: ["maket_canvas"],
 	register(container) {
 		container.register({
-			maketCanvasTool: asFunction(createMaketCanvasTool).singleton(),
+			maketCanvasTool: asFunction(createMaketCanvasTool).scoped(),
 		});
 	},
 };

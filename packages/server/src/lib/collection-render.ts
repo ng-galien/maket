@@ -1,9 +1,9 @@
 import {
 	type Collection,
+	type CollectionValidator,
+	createCollectionValidator,
 	formatCollectionTemplateIssues,
 	type PageCollectionCursor,
-	resolveCollectionText,
-	validateCollectionTemplate,
 } from "@maket/shared";
 import type { Document, Page } from "@maket/store";
 
@@ -51,13 +51,14 @@ export function renderCollectionDocument(
 	doc: Document,
 	collections: ReadonlyMap<string, Collection>,
 	options: CollectionRenderOptions = {},
+	validator: CollectionValidator = createCollectionValidator(),
 ): Document {
-	const entries = expandRenderEntries(doc, collections, options);
+	const entries = expandRenderEntries(doc, collections, validator, options);
 	const pageTotal = entries.length;
 	return {
 		...doc,
 		pages: entries.map((entry, index) =>
-			renderEntryPage(entry, index + 1, pageTotal),
+			renderEntryPage(validator, entry, index + 1, pageTotal),
 		),
 		activePage: Math.min(doc.activePage, Math.max(entries.length - 1, 0)),
 	};
@@ -66,6 +67,7 @@ export function renderCollectionDocument(
 function expandRenderEntries(
 	doc: Document,
 	collections: ReadonlyMap<string, Collection>,
+	validator: CollectionValidator,
 	options: CollectionRenderOptions,
 ): RenderEntry[] {
 	const entries: RenderEntry[] = [];
@@ -78,7 +80,10 @@ function expandRenderEntries(
 		if (!collection) {
 			throw new Error(`Collection "${page.collection.name}" not found.`);
 		}
-		const issues = validateCollectionTemplate(page.html ?? "", collection);
+		const issues = validator.validateCollectionTemplate(
+			page.html ?? "",
+			collection,
+		);
 		if (issues.length > 0) {
 			throw new Error(formatCollectionTemplateIssues(issues));
 		}
@@ -143,6 +148,7 @@ function collectionEntry(
 }
 
 function renderEntryPage(
+	validator: CollectionValidator,
 	entry: RenderEntry,
 	pageNumber: number,
 	pageTotal: number,
@@ -153,7 +159,7 @@ function renderEntryPage(
 		id: `${entry.page.id}:${entry.collection.name}:${entry.member.id}`,
 		name: `${entry.page.name ?? "Page"} - ${entry.memberNumber}`,
 		html: entry.page.html
-			? resolveCollectionText(entry.page.html, entry.collection, {
+			? validator.resolveCollectionText(entry.page.html, entry.collection, {
 					member: entry.member,
 					memberNumber: entry.memberNumber,
 					memberTotal: entry.memberTotal,

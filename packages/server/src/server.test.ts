@@ -60,6 +60,53 @@ describe("embedded Maket server", () => {
 		}
 	});
 
+	it("reads no collection cursor before the first request on a populated library", async () => {
+		const dataDir = mkdtempSync(join(tmpdir(), "maket-lazy-cursors-"));
+		directories.push(dataDir);
+		const store = createSQLiteStore(":memory:");
+		await store.saveDoc(
+			createDocument({
+				name: "Stored",
+				canvas: {
+					format: "A4",
+					orientation: "portrait",
+					w: 210,
+					h: 297,
+					bg: "#fff",
+				},
+			}),
+		);
+		const reads = vi.spyOn(store, "loadAllCollectionCursors");
+		const server = await startMaketServer({
+			config: createConfig({
+				packageDir: resolve(import.meta.dirname, "../../.."),
+				packaged: true,
+				env: {
+					MAKET_DATA_DIR: dataDir,
+					MAKET_SETTINGS_FILE: join(dataDir, "settings.json"),
+					MAKET_PORT: "0",
+					MAKET_BIND_HOST: "127.0.0.1",
+				},
+			}),
+			bootstrap: { store, browserPool },
+			loadEnvironment: false,
+			log: () => {},
+		});
+		try {
+			expect(reads).not.toHaveBeenCalled();
+			const socket = new WebSocket(server.url.replace(/^http/, "ws"));
+			const state = once(socket, "message");
+			await once(socket, "open");
+			await state;
+			socket.close();
+			await once(socket, "close");
+			expect(reads).toHaveBeenCalledOnce();
+		} finally {
+			await server.close();
+			await store.close();
+		}
+	});
+
 	it("composes on SQLite in its data directory without any PostgreSQL variable", async () => {
 		const dataDir = mkdtempSync(join(tmpdir(), "maket-sqlite-composition-"));
 		directories.push(dataDir);

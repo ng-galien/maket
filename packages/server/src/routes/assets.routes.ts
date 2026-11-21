@@ -20,6 +20,7 @@ import type { Request, Response } from "express";
 import express, { Router as createRouter, type Router } from "express";
 import { BodyTooLargeError, readBoundedBody } from "../lib/bounded-body.js";
 import { rasterizeSvg } from "../lib/svg-rasterize.js";
+import type { Activity } from "../services/activity.js";
 import {
 	type AssetsService,
 	assetThumbnailFilename,
@@ -36,6 +37,8 @@ export interface AssetsRouterDeps {
 	store: Store;
 	bus: Bus;
 	assets: AssetsService;
+	/** Holds the library while an upload is optimized after its response. */
+	activity?: Activity;
 }
 
 const ALLOWED_IMG_EXTS = new Set([
@@ -65,6 +68,7 @@ export function createAssetsRouter({
 	store,
 	bus,
 	assets,
+	activity,
 }: AssetsRouterDeps): Router {
 	const router = createRouter();
 	const { ASSETS_DIR } = config;
@@ -83,7 +87,7 @@ export function createAssetsRouter({
 		async (_req, res) => await listAssets(res, store, assets),
 	);
 	router.post("/api/upload", parseUploadJson, (req, res) =>
-		handleUpload(req, res, assets, bus),
+		handleUpload(req, res, { assets, bus, activity }),
 	);
 
 	return router;
@@ -238,8 +242,11 @@ async function listAssets(
 async function handleUpload(
 	req: Request,
 	res: Response<UploadResponse>,
-	assets: AssetsService,
-	bus: Bus,
+	{
+		assets,
+		bus,
+		activity,
+	}: Pick<AssetsRouterDeps, "assets" | "bus" | "activity">,
 ): Promise<void> {
 	try {
 		const upload = await readUpload(req, res);
@@ -251,8 +258,11 @@ async function handleUpload(
 		}
 		const replaced = assets.exists(upload.cleanName);
 		await assets.importBuffer(upload.buf, upload.cleanName, true);
-		// biome-ignore lint/complexity/noVoid: optimize catches its errors and answers null
-		setTimeout(() => void assets.optimize(upload.cleanName), 0);
+		const release = activity?.hold();
+		setTimeout(() => {
+			// biome-ignore lint/complexity/noVoid: optimize catches its errors and answers null
+			void assets.optimize(upload.cleanName).finally(() => release?.());
+		}, 0);
 		await bus.emit("assets:changed", {});
 		log(
 			`${replaced ? "Replaced" : "Uploaded"}: ${upload.cleanName} (${upload.buf.length} bytes)`,

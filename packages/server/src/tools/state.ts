@@ -326,7 +326,7 @@ export const statePack: ToolPack = {
 	declaresTools: ["maket_state"],
 	register(container) {
 		container.register({
-			maketStateTool: asFunction(createMaketStateTool).singleton(),
+			maketStateTool: asFunction(createMaketStateTool).scoped(),
 		});
 	},
 };

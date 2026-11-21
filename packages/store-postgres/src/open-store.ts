@@ -1,3 +1,4 @@
+import type { CollectionValidator } from "@maket/shared";
 import type { Store } from "@maket/store";
 import pg from "pg";
 import { createPostgresStore } from "./postgres-store.js";
@@ -10,6 +11,8 @@ export interface OpenPostgresStoreOptions {
 	tenantId: string;
 	/** Called with the error of a connection cut while idle in the pool. */
 	onIdleError: (error: Error) => void;
+	/** The collection validator of the library. */
+	collectionValidator?: CollectionValidator;
 }
 
 export interface OpenedPostgresStore {
@@ -36,7 +39,11 @@ export async function openPostgresStore(
 	pool.on("error", (error) => options.onIdleError(error));
 	let store: Store;
 	try {
-		store = await createPostgresStore({ pool, tenantId: options.tenantId });
+		store = await createPostgresStore({
+			pool,
+			tenantId: options.tenantId,
+			collectionValidator: options.collectionValidator,
+		});
 	} catch (error) {
 		await pool.end().catch(() => {});
 		throw error;

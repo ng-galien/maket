@@ -247,7 +247,7 @@ export const chartesPack: ToolPack = {
 	declaresTools: ["maket_charte"],
 	register(container) {
 		container.register({
-			maketCharteTool: asFunction(createMaketCharteTool).singleton(),
+			maketCharteTool: asFunction(createMaketCharteTool).scoped(),
 		});
 	},
 };

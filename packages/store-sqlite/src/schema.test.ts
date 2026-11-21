@@ -1,4 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
+import { createCollectionValidator } from "@maket/shared";
 import { describe, expect, it } from "vitest";
 import { createAnnotationRepository } from "./annotation-repository.js";
 import { createAssetRepository } from "./asset-repository.js";
@@ -25,7 +26,10 @@ describe("SQLite schema migrations", () => {
 
 		const documents = createDocumentRepository(db);
 		const chartes = createCharteRepository(db);
-		const collections = createCollectionRepository(db);
+		const collections = createCollectionRepository(
+			db,
+			createCollectionValidator(),
+		);
 		const assets = createAssetRepository(db);
 		expect(documents.listDocumentNames()).toEqual(["first", "second"]);
 		expect(chartes.loadAllChartes()).toHaveLength(1);

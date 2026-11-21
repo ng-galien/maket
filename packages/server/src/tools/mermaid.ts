@@ -477,7 +477,7 @@ export const mermaidPack: ToolPack = {
 	declaresTools: ["maket_mermaid"],
 	register(container) {
 		container.register({
-			maketMermaidTool: asFunction(createMaketMermaidTool).singleton(),
+			maketMermaidTool: asFunction(createMaketMermaidTool).scoped(),
 		});
 	},
 };

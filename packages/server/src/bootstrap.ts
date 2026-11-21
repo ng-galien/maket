@@ -1,11 +1,17 @@
 /**
- * bootstrap — build the Awilix container with all services registered.
+ * bootstrap — build the Awilix containers: the process container, which
+ * holds only what no library owns, and one scope per library, which holds
+ * every service, tool and router of that library.
  *
  * Single place where concrete service implementations are wired to their
  * registration names. Handlers and tool packs resolve services from the
- * container by destructured parameter name.
+ * library scope by destructured parameter name.
  */
 
+import {
+	type CollectionValidator,
+	createCollectionValidator,
+} from "@maket/shared";
 import type { Store } from "@maket/store";
 import { openPostgresStore } from "@maket/store-postgres";
 import { createSQLiteStore } from "@maket/store-sqlite";
@@ -20,6 +26,7 @@ import { createMcpRouter } from "./routes/mcp.routes.js";
 import { createMcpHttpHandler } from "./routes/mcp-handler.js";
 import { createOAuthRouter } from "./routes/oauth.routes.js";
 import { createThumbnailRouter } from "./routes/thumbnail.routes.js";
+import { createActivity } from "./services/activity.js";
 import { createAnnotations } from "./services/annotations.js";
 import { createAssetsService } from "./services/assets.js";
 import type { BrowserPool } from "./services/browser-pool.js";
@@ -59,9 +66,6 @@ import { createWsRegistry } from "./services/ws-registry.js";
 /**
  * Test overrides for services whose concrete implementation is expensive or
  * side-effecting (SQLite file I/O, Gmail OAuth, document cache hydration).
- * Other services (`bus`, `layout`, `pdf`, `assets`, `wsRegistry`, `wsHandler`)
- * have no override because their default factories are cheap and deterministic
- * enough for integration tests — add one here if that stops being true.
  */
 export interface BootstrapInputs {
 	/** Optional pre-built config (tests). Defaults to `createConfig()`. */
@@ -71,8 +75,8 @@ export interface BootstrapInputs {
 	/** Optional Store override — tests pass an in-memory store and close it
 	 * themselves. */
 	store?: Store;
-	/** The Store `composeStore` created; the container closes it, then its
-	 * pool, when it is disposed. */
+	/** The Store `composeStore` created; the library scope closes it, then
+	 * its pool, when it is disposed. */
 	composedStore?: ComposedStore;
 	/** Optional Documents override — tests inject a stub. */
 	documents?: Documents;
@@ -92,6 +96,13 @@ export interface ComposedStore {
 	close(): Promise<void>;
 }
 
+/** The registrations of the process container; nothing else may live there. */
+export const PROCESS_REGISTRATIONS = [
+	"config",
+	"browserPool",
+	"mcpAppViews",
+] as const;
+
 /**
  * Create the Store the configuration asks for: SQLite on its file, or
  * PostgreSQL for one tenant on a pool of the application role.
@@ -99,16 +110,18 @@ export interface ComposedStore {
 export async function composeStore(
 	config: Config,
 	log: (...values: unknown[]) => void,
+	collectionValidator: CollectionValidator = createCollectionValidator(),
 ): Promise<ComposedStore> {
 	const wanted = config.STORE;
 	if (wanted.kind === "sqlite") {
-		const store = createSQLiteStore(wanted.path);
+		const store = createSQLiteStore(wanted.path, { collectionValidator });
 		log(`[boot] Store: SQLite ${wanted.path}`);
 		return { store, close: async () => await store.close() };
 	}
 	const opened = await openPostgresStore({
 		url: wanted.url,
 		tenantId: wanted.tenant,
+		collectionValidator,
 		onIdleError: (error) =>
 			log(`[store] PostgreSQL idle connection error: ${error.message}`),
 	});
@@ -121,13 +134,15 @@ function storeRegistration(config: Config, inputs: BootstrapInputs) {
 	const composed = inputs.composedStore;
 	if (composed)
 		return asFunction(() => composed.store)
-			.singleton()
+			.scoped()
 			.disposer(async () => await composed.close());
 	if (config.STORE.kind !== "sqlite")
 		throw new Error("A PostgreSQL Store is created by composeStore.");
 	const path = config.STORE.path;
-	return asFunction(() => createSQLiteStore(path))
-		.singleton()
+	return asFunction(({ collectionValidator }) =>
+		createSQLiteStore(path, { collectionValidator }),
+	)
+		.scoped()
 		.disposer(async (s) => await s.close());
 }
 
@@ -137,107 +152,125 @@ function gmailRegistration(config: Config, inputs: BootstrapInputs) {
 		return asValue(createAbsentGmailClient());
 	return asFunction(() =>
 		createGmailClient({ dataDir: config.DATA_DIR }),
-	).singleton();
+	).scoped();
 }
 
-export function createAppContainer(
-	inputs: BootstrapInputs = {},
+/** The process container: configuration, render browser and MCP views. */
+export function createProcessContainer(
+	config: Config,
+	inputs: Pick<BootstrapInputs, "browserPool" | "browserPoolFactory"> = {},
 ): AwilixContainer {
-	const config = inputs.config ?? createConfig();
-	if (inputs.ensure !== false) ensureDirs(config);
 	if (!inputs.browserPool && !inputs.browserPoolFactory) {
 		throw new Error("A browser pool or browser pool factory is required");
 	}
-
-	const container = createContainer({ strict: true });
-
-	container.register({
+	const root = createContainer({ strict: true });
+	root.register({
 		config: asValue(config),
-
-		bus: asFunction(createBus).singleton(),
-		settings: asFunction(createSettings).singleton(),
-
-		store: storeRegistration(config, inputs),
-
-		documents: inputs.documents
-			? asValue(inputs.documents)
-			: asFunction(createDocuments).singleton(),
-
-		pending: asFunction(createAnnotations).singleton(),
-
-		displayedDocuments: asFunction(createDisplayedDocuments).singleton(),
-
-		collections: asFunction(createCollections).singleton(),
-
-		collectionRenderer: asFunction(createCollectionRenderer).singleton(),
-
-		documentStates: asFunction(createDocumentStates).singleton(),
-
-		documentStateMutations: asFunction(
-			createDocumentStateMutations,
-		).singleton(),
-
-		structuredWorkspaces: asFunction(createStructuredWorkspaces).singleton(),
-
-		itemSources: asFunction(createItemSources).singleton(),
-		itemWindows: asFunction(createItemWindows).singleton(),
-
-		pageFlow: asFunction(createPageFlow).singleton(),
-
-		stateRenderSlots: asFunction(createStateRenderSlots).singleton(),
-
-		stateRenderer: asFunction(createStateRenderer).singleton(),
-
-		documentRenderer: asFunction(createDocumentRenderer).singleton(),
-
-		collectionCursors: asFunction(createCollectionCursors).singleton(),
-
-		bundleExportService: asFunction(createBundleExportService).singleton(),
-
-		bundleImportService: asFunction(createBundleImportService).singleton(),
-
-		wsRegistry: asFunction(createWsRegistry).singleton(),
-
-		pageComposition: asFunction(createPageComposition).singleton(),
-		wsHandler: asFunction(createWsHandler).singleton(),
-
-		assets: asFunction(() =>
-			createAssetsService({ assetsDir: config.ASSETS_DIR }),
-		).singleton(),
-
-		gmailClient: gmailRegistration(config, inputs),
-
-		layout: asFunction(createLayoutService).singleton(),
-
-		mermaidDiagrams: asFunction(createMermaidDiagrams).singleton(),
-
-		mcpAppViews: asFunction(createMcpAppViews).singleton(),
-
 		browserPool: inputs.browserPool
 			? asValue(inputs.browserPool)
 			: asFunction(inputs.browserPoolFactory as () => BrowserPool)
 					.singleton()
 					.disposer((p) => p.dispose()),
-
-		pdfService: asFunction(createPdfService).singleton(),
-
-		thumbnailService: asFunction(createThumbnailService).singleton(),
+		mcpAppViews: asFunction(createMcpAppViews).singleton(),
 	});
+	return root;
+}
 
-	container.register({
-		container: asValue(container),
+/** What a library scope is built from. */
+export interface LibrarySetup {
+	/** The configuration of the library (its folders and settings file). */
+	config: Config;
+	inputs: BootstrapInputs;
+	collectionValidator: CollectionValidator;
+}
+
+/**
+ * Register every service, router and MCP handler of one library on its
+ * scope. All are scoped: each library resolves and caches its own.
+ */
+// code-moniker: ignore[maket-hygiene-limits-callable-size]
+// The registration list is the composition root of a library, one entry per service.
+export function registerLibraryServices(
+	scope: AwilixContainer,
+	setup: LibrarySetup,
+): void {
+	const { config, inputs } = setup;
+	scope.register({
+		container: asValue(scope),
+		config: asValue(config),
+		collectionValidator: asValue(setup.collectionValidator),
+		activity: asFunction(createActivity).scoped(),
+		bus: asFunction(createBus).scoped(),
+		settings: asFunction(createSettings).scoped(),
+		store: storeRegistration(config, inputs),
+		documents: inputs.documents
+			? asValue(inputs.documents)
+			: asFunction(createDocuments).scoped(),
+		pending: asFunction(createAnnotations).scoped(),
+		displayedDocuments: asFunction(createDisplayedDocuments).scoped(),
+		collections: asFunction(createCollections).scoped(),
+		collectionRenderer: asFunction(createCollectionRenderer).scoped(),
+		documentStates: asFunction(createDocumentStates).scoped(),
+		documentStateMutations: asFunction(createDocumentStateMutations).scoped(),
+		structuredWorkspaces: asFunction(createStructuredWorkspaces).scoped(),
+		itemSources: asFunction(createItemSources).scoped(),
+		itemWindows: asFunction(createItemWindows).scoped(),
+		pageFlow: asFunction(createPageFlow).scoped(),
+		stateRenderSlots: asFunction(createStateRenderSlots).scoped(),
+		stateRenderer: asFunction(createStateRenderer).scoped(),
+		documentRenderer: asFunction(createDocumentRenderer).scoped(),
+		collectionCursors: asFunction(createCollectionCursors).scoped(),
+		bundleExportService: asFunction(createBundleExportService).scoped(),
+		bundleImportService: asFunction(createBundleImportService).scoped(),
+		wsRegistry: asFunction(createWsRegistry).scoped(),
+		pageComposition: asFunction(createPageComposition).scoped(),
+		wsHandler: asFunction(createWsHandler).scoped(),
+		assets: asFunction(() =>
+			createAssetsService({ assetsDir: config.ASSETS_DIR }),
+		).scoped(),
+		gmailClient: gmailRegistration(config, inputs),
+		layout: asFunction(createLayoutService).scoped(),
+		mermaidDiagrams: asFunction(createMermaidDiagrams).scoped(),
+		pdfService: asFunction(createPdfService).scoped(),
+		thumbnailService: asFunction(createThumbnailService).scoped(),
 		mcpHttpHandler: asFunction(createMcpHttpHandler)
-			.singleton()
+			.scoped()
 			.disposer((handler) => handler.close()),
-		appRouter: asFunction(createAppRouter).singleton(),
-		assetsRouter: asFunction(createAssetsRouter).singleton(),
-		chartesRouter: asFunction(createChartesRouter).singleton(),
-		exportRouter: asFunction(createExportRouter).singleton(),
-		thumbnailRouter: asFunction(createThumbnailRouter).singleton(),
-		oauthRouter: asFunction(createOAuthRouter).singleton(),
-		gmailRouter: asFunction(createGmailRouter).singleton(),
-		mcpRouter: asFunction(createMcpRouter).singleton(),
+		appRouter: asFunction(createAppRouter).scoped(),
+		assetsRouter: asFunction(createAssetsRouter).scoped(),
+		chartesRouter: asFunction(createChartesRouter).scoped(),
+		exportRouter: asFunction(createExportRouter).scoped(),
+		thumbnailRouter: asFunction(createThumbnailRouter).scoped(),
+		oauthRouter: asFunction(createOAuthRouter).scoped(),
+		gmailRouter: asFunction(createGmailRouter).scoped(),
+		mcpRouter: asFunction(createMcpRouter).scoped(),
 	});
+}
 
-	return container;
+/**
+ * The container of a single library on its own process container: the
+ * library scope, whose disposal also disposes its process container. Used by
+ * tests and by hosts that serve one library.
+ */
+export function createAppContainer(
+	inputs: BootstrapInputs = {},
+): AwilixContainer {
+	const config = inputs.config ?? createConfig();
+	if (inputs.ensure !== false) ensureDirs(config);
+	const root = createProcessContainer(config, inputs);
+	const scope = root.createScope();
+	registerLibraryServices(scope, {
+		config,
+		inputs,
+		collectionValidator: createCollectionValidator(),
+	});
+	const disposeScope = scope.dispose.bind(scope);
+	scope.dispose = async () => {
+		try {
+			await disposeScope();
+		} finally {
+			await root.dispose();
+		}
+	};
+	return scope;
 }

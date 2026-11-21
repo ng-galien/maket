@@ -1,4 +1,8 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import {
+	type CollectionValidator,
+	createCollectionValidator,
+} from "@maket/shared";
 import type { Store } from "@maket/store";
 import type { Pool, PoolClient } from "pg";
 import { createAnnotationRepository } from "./annotation-repository.js";
@@ -23,6 +27,8 @@ export interface PostgresStoreOptions {
 	pool: Pool;
 	/** The opaque identifier of the tenant the Store serves. */
 	tenantId: string;
+	/** The collection validator of the library; a new one by default. */
+	collectionValidator?: CollectionValidator;
 }
 
 type Repositories = Implementation<Omit<Store, "transaction" | "close">>;
@@ -63,7 +69,10 @@ export async function createScopedPostgresStore(
 	const repositories: Repositories = {
 		...createDocumentRepository(scope),
 		...createCharteRepository(scope),
-		...createCollectionRepository(scope),
+		...createCollectionRepository(
+			scope,
+			options.collectionValidator ?? createCollectionValidator(),
+		),
 		...createCollectionCursorRepository(scope),
 		...createDocumentStateRepository(scope),
 		...createStructuredWorkspaceRepository(scope),

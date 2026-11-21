@@ -108,7 +108,6 @@ const collectionPlaceholderAttribute = "data-collection-placeholder";
 const collectionPlaceholderKindAttribute = "data-collection-placeholder-kind";
 const collectionPlaceholderBoundAttribute = "data-collection-bound";
 const scalarJsonTypes = new Set(["string", "number", "integer", "boolean"]);
-const ajv = new Ajv({ allErrors: true, strict: false });
 type TemplateToken = TemplateSpans[number];
 
 export function parseCollectionPlaceholder(
@@ -145,41 +144,59 @@ export function listCollectionPlaceholders(
 	);
 }
 
-export function validateCollectionTemplate(
-	template: string,
-	collection: Collection,
-): CollectionTemplateIssue[] {
-	return [
+/** The collection checks bound to one Ajv instance: the schemas a library
+ * compiles resolve their `$id` and `$ref` among themselves only. */
+export interface CollectionValidator {
+	validateCollectionTemplate(
+		template: string,
+		collection: Collection,
+	): CollectionTemplateIssue[];
+	validateCollection(collection: Collection): CollectionTemplateIssue[];
+	resolveCollectionText(
+		template: string,
+		collection: Collection,
+		context: CollectionRenderContext,
+	): string;
+}
+
+/** A validator with its own Ajv instance; one per library. */
+export function createCollectionValidator(): CollectionValidator {
+	const ajv = new Ajv({ allErrors: true, strict: false });
+	const validateCollection = (
+		collection: Collection,
+	): CollectionTemplateIssue[] => {
+		const schemaIssues = validateCollectionSchema(ajv, collection.schema);
+		if (schemaIssues.length > 0) return schemaIssues;
+		const validate = ajv.compile(collection.schema);
+		return collection.members.flatMap((member) =>
+			validateCollectionMember(ajv, member, validate),
+		);
+	};
+	const validateCollectionTemplate = (
+		template: string,
+		collection: Collection,
+	): CollectionTemplateIssue[] => [
 		...validateCollection(collection),
 		...validateTemplatePlaceholders(template, collection),
 	];
-}
-
-export function validateCollection(
-	collection: Collection,
-): CollectionTemplateIssue[] {
-	const schemaIssues = validateCollectionSchema(collection.schema);
-	if (schemaIssues.length > 0) return schemaIssues;
-	const validate = ajv.compile(collection.schema);
-	const memberIssues = collection.members.flatMap((member) =>
-		validateCollectionMember(member, validate),
-	);
-	return memberIssues;
-}
-
-export function resolveCollectionText(
-	template: string,
-	collection: Collection,
-	context: CollectionRenderContext,
-): string {
-	const issues = [
-		...validateCollectionTemplate(template, collection),
-		...validateCollectionMember(context.member, ajv.compile(collection.schema)),
-	];
-	if (issues.length > 0) {
-		throw new Error(formatCollectionTemplateIssues(issues));
-	}
-	return resolveValidatedCollectionText(template, collection, context);
+	return {
+		validateCollection,
+		validateCollectionTemplate,
+		resolveCollectionText(template, collection, context) {
+			const issues = [
+				...validateCollectionTemplate(template, collection),
+				...validateCollectionMember(
+					ajv,
+					context.member,
+					ajv.compile(collection.schema),
+				),
+			];
+			if (issues.length > 0) {
+				throw new Error(formatCollectionTemplateIssues(issues));
+			}
+			return resolveValidatedCollectionText(template, collection, context);
+		},
+	};
 }
 
 /**
@@ -300,6 +317,7 @@ function validateTemplatePlaceholder(
 }
 
 function validateCollectionSchema(
+	ajv: Ajv,
 	schema: CollectionSchema,
 ): CollectionTemplateIssue[] {
 	const issues: CollectionTemplateIssue[] = [];
@@ -328,6 +346,7 @@ function validateCollectionSchema(
 }
 
 function validateCollectionMember(
+	ajv: Ajv,
 	member: CollectionMember,
 	validate: ReturnType<Ajv["compile"]>,
 ): CollectionTemplateIssue[] {

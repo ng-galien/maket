@@ -2,11 +2,18 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createCollectionValidator } from "@maket/shared";
 import type { Store } from "@maket/store";
 import { createSQLiteStore } from "@maket/store-sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { type BootstrapInputs, createAppContainer } from "./bootstrap.js";
+import {
+	type BootstrapInputs,
+	createAppContainer,
+	createProcessContainer,
+	PROCESS_REGISTRATIONS,
+	registerLibraryServices,
+} from "./bootstrap.js";
 import { assertActivityContract } from "./core/activity-contract.js";
 import { registerToolPacks } from "./core/tool-pack-registry.js";
 import { createConfig } from "./services/config.js";
@@ -286,5 +293,49 @@ describe("registerToolPacks", () => {
 		assertActivityContract(toolRegistry);
 		expect([...registryNames].sort()).toEqual([...manifestNames].sort());
 		c.dispose();
+	});
+	it("keeps every library service, tool and router in the scope of its library", async () => {
+		const tmp = mkdtempSync(join(tmpdir(), "maket-scopes-"));
+		try {
+			const config = createConfig({
+				env: { MAKET_DATA_DIR: tmp },
+				homedir: () => "/nowhere",
+			});
+			const root = createProcessContainer(config, { browserPool });
+			const scopes = ["a", "b"].map((name) => {
+				const scope = root.createScope();
+				registerLibraryServices(scope, {
+					config,
+					inputs: { store: createSQLiteStore(":memory:"), config },
+					collectionValidator: createCollectionValidator(),
+				});
+				registerToolPacks(scope, { packs: manifestTools }, allPacks);
+				for (const registration of Object.keys(scope.registrations))
+					scope.resolve(registration);
+				return { name, scope };
+			});
+			expect(Object.keys(root.registrations).sort()).toEqual(
+				[...PROCESS_REGISTRATIONS].sort(),
+			);
+			for (const name of root.cache.keys())
+				expect(PROCESS_REGISTRATIONS).toContain(name);
+			const [a, b] = scopes;
+			if (!a || !b) throw new Error("Two scopes expected");
+			for (const { scope } of scopes)
+				expect(scope.resolve("container")).toBe(scope);
+			expect(a.scope.resolve("toolRegistry")).not.toBe(
+				b.scope.resolve("toolRegistry"),
+			);
+			expect(a.scope.resolve("documents")).not.toBe(
+				b.scope.resolve("documents"),
+			);
+			for (const { scope } of scopes) {
+				await scope.resolve<Store>("store").close();
+				await scope.dispose();
+			}
+			await root.dispose();
+		} finally {
+			rmSync(tmp, { recursive: true, force: true });
+		}
 	});
 });

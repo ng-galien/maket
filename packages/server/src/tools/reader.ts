@@ -302,7 +302,7 @@ export const readerPack: ToolPack = {
 	declaresTools: ["maket_reader"],
 	register(container) {
 		container.register({
-			maketReaderTool: asFunction(createMaketReaderTool).singleton(),
+			maketReaderTool: asFunction(createMaketReaderTool).scoped(),
 		});
 	},
 };

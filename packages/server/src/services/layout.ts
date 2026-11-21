@@ -31,6 +31,7 @@ import {
 import type { BrowserPool, RenderBrowser, RenderPage } from "./browser-pool.js";
 import type { Bus } from "./bus.js";
 import type { Documents } from "./documents.js";
+import { defaultAssetBaseUrl } from "./page-flow.js";
 
 /** px per mm at 96 DPI — matches the viewport puppeteer renders into. */
 const PX_PER_MM = 96 / 25.4;
@@ -225,9 +226,7 @@ export function createLayoutService(
 	opts: LayoutServiceOptions = {},
 ): LayoutService {
 	const { bus, documents, browserPool } = deps;
-	const getAssetBaseUrl =
-		opts.getAssetBaseUrl ??
-		(() => `http://localhost:${process.env.MAKET_PORT || "3333"}`);
+	const getAssetBaseUrl = opts.getAssetBaseUrl ?? defaultAssetBaseUrl;
 	const getBrowser = opts.browserLaunch
 		? async () => (await opts.browserLaunch?.()) as unknown as RenderBrowser
 		: () => browserPool.get();

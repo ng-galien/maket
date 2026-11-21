@@ -336,7 +336,7 @@ export const collectionsPack: ToolPack = {
 	declaresTools: ["maket_collection"],
 	register(container) {
 		container.register({
-			maketCollectionTool: asFunction(createMaketCollectionTool).singleton(),
+			maketCollectionTool: asFunction(createMaketCollectionTool).scoped(),
 		});
 	},
 };

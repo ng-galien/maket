@@ -22,6 +22,7 @@ import type { Document, Page } from "@maket/store";
 import { escapeCssValue, stripStyleClose } from "../lib/css-escape.js";
 import { installNetworkGuard } from "../lib/page-network-guard.js";
 import { waitForPageStable } from "../lib/page-stable-wait.js";
+import type { Activity } from "./activity.js";
 import type { BrowserPool, RenderPage } from "./browser-pool.js";
 import type { Bus } from "./bus.js";
 import type { Documents } from "./documents.js";
@@ -61,6 +62,8 @@ export interface PageFlowDeps {
 	bus: Bus;
 	browserPool: BrowserPool;
 	documents: Pick<Documents, "charteCss">;
+	/** Holds the library while measurements run outside a request. */
+	activity?: Activity;
 }
 
 export interface PageFlowOptions {
@@ -147,17 +150,22 @@ export function remapPageLinkNumbers(
 	);
 }
 
+/** The address a single-library server's renders read its images from. */
+export function defaultAssetBaseUrl(): string {
+	return `http://localhost:${process.env.MAKET_PORT || "3333"}`;
+}
+
 export function createPageFlow(
 	deps: PageFlowDeps,
 	opts: PageFlowOptions = {},
 ): PageFlow {
-	const getAssetBaseUrl =
-		opts.getAssetBaseUrl ??
-		(() => `http://localhost:${process.env.MAKET_PORT || "3333"}`);
+	const getAssetBaseUrl = opts.getAssetBaseUrl ?? defaultAssetBaseUrl;
 	const plans = new Map<string, CachedPlan>();
 	const queue = new Map<string, QueuedPlan>();
 	const measuring = new Map<string, string>();
 	let running: Promise<void> | null = null;
+	const track = (work: Promise<void>) =>
+		deps.activity ? deps.activity.track(work) : work;
 
 	function remember(key: string, plan: CachedPlan): void {
 		plans.delete(key);
@@ -203,7 +211,7 @@ export function createPageFlow(
 	}
 
 	function schedule(): void {
-		running ??= drain().finally(() => {
+		running ??= track(drain()).finally(() => {
 			running = null;
 			if (queue.size > 0) schedule();
 		});

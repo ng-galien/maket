@@ -1,16 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
 	type Collection,
+	createCollectionValidator,
 	escapeCollectionValue,
 	formatCollectionTemplateIssues,
 	listCollectionPlaceholders,
 	markCollectionPlaceholders,
 	parseCollectionPlaceholder,
 	parseCollectionPlaceholderName,
+} from "./collections.js";
+
+const {
 	resolveCollectionText,
 	validateCollection,
 	validateCollectionTemplate,
-} from "./collections.js";
+} = createCollectionValidator();
 
 const collection: Collection = {
 	name: "clients",
@@ -350,5 +354,52 @@ describe("formatCollectionTemplateIssues", () => {
 		).toBe(
 			'Unknown collection field "prospect_name".\nUnknown generated value "page.index".',
 		);
+	});
+});
+
+describe("createCollectionValidator", () => {
+	const withId = (required: string[]): Collection => ({
+		name: "clients",
+		schema: {
+			$id: "urn:maket:clients",
+			type: "object",
+			properties: { name: { type: "string" }, city: { type: "string" } },
+			required,
+		},
+		members: [{ id: "m1", position: 0, data: { name: "Ada" } }],
+	});
+
+	it("lets the collections of one library refer to each other by $id, as one shared instance did", () => {
+		const validator = createCollectionValidator();
+		const people: Collection = {
+			name: "people",
+			schema: {
+				$id: "urn:maket:people",
+				type: "object",
+				properties: { name: { type: "string" } },
+				required: ["name"],
+			},
+			members: [],
+		};
+		const guests: Collection = {
+			name: "guests",
+			schema: {
+				type: "object",
+				properties: { name: { type: "string" } },
+				allOf: [{ $ref: "urn:maket:people" }],
+			},
+			members: [{ id: "g1", position: 0, data: {} }],
+		};
+		expect(validator.validateCollection(people)).toEqual([]);
+		expect(validator.validateCollection(guests)).toEqual([
+			expect.objectContaining({ code: "invalidMember", memberId: "g1" }),
+		]);
+	});
+
+	it("keeps the $id of each library apart", () => {
+		const a = createCollectionValidator();
+		const b = createCollectionValidator();
+		expect(a.validateCollection(withId(["name", "city"]))).toHaveLength(1);
+		expect(b.validateCollection(withId(["name"]))).toEqual([]);
 	});
 });

@@ -112,7 +112,7 @@ export const learnPack: ToolPack = {
 	declaresTools: ["maket_learn"],
 	register(container) {
 		container.register({
-			maketLearnTool: asFunction(createMaketLearnTool).singleton(),
+			maketLearnTool: asFunction(createMaketLearnTool).scoped(),
 		});
 	},
 };
