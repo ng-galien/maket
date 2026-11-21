@@ -1,7 +1,14 @@
 import type { DatabaseSync, StatementSync } from "node:sqlite";
-import type { Collection, CollectionValidator } from "@maket/shared";
-import { formatCollectionTemplateIssues } from "@maket/shared";
-import type { CollectionRepository } from "@maket/store";
+import type {
+	CitedSchemas,
+	Collection,
+	CollectionValidator,
+} from "@maket/shared";
+import {
+	citedSchemasFrom,
+	formatCollectionTemplateIssues,
+} from "@maket/shared";
+import type { CollectionRepository, CollectionSchemaEntry } from "@maket/store";
 import type { Synchronous } from "./synchronous.js";
 
 const COLLECTION_UPSERT_SQL = `
@@ -11,6 +18,11 @@ const COLLECTION_UPSERT_SQL = `
     description = excluded.description,
     schema      = excluded.schema,
     updated_at  = datetime('now')
+`;
+
+const COLLECTION_SCHEMA_BY_ID_SQL = `
+  SELECT name, schema FROM collections WHERE json_extract(schema, '$."$id"') = ?
+  ORDER BY updated_at DESC, name DESC LIMIT 1
 `;
 
 const COLLECTION_ROW_INSERT_SQL = `
@@ -23,10 +35,16 @@ export function createCollectionRepository(
 	validator: CollectionValidator,
 ): Synchronous<CollectionRepository> {
 	const statements = prepareCollectionStatements(db);
+	const schemaStatement = db.prepare(COLLECTION_SCHEMA_BY_ID_SQL);
 
 	return {
-		saveCollection(c) {
-			assertValidCollection(validator, c);
+		saveCollection(c, options = {}) {
+			const extra = options.citedSchemas;
+			const cited = citedSchemasFrom(
+				c.schema,
+				(id) => extra?.get(id) ?? schemaById(schemaStatement, id)?.schema,
+			);
+			assertValidCollection(validator, c, cited);
 			db.exec("SAVEPOINT maket_repository");
 			try {
 				statements.collectionUpsert.run({
@@ -66,11 +84,23 @@ export function createCollectionRepository(
 				statements.collectionRowsByName.all(member.name) as any[],
 			);
 		},
+		loadCollectionSchema(id) {
+			return schemaById(schemaStatement, id);
+		},
 		deleteCollection(name) {
 			const result = statements.collectionDelete.run(name);
 			return result.changes > 0;
 		},
 	};
+}
+
+/** The last saved collection of the library whose schema has the `$id` `id`. */
+function schemaById(
+	statement: StatementSync,
+	id: string,
+): CollectionSchemaEntry | null {
+	const row = statement.get(id) as { name: string; schema: string } | undefined;
+	return row ? { name: row.name, schema: JSON.parse(row.schema) } : null;
 }
 
 function prepareCollectionStatements(db: DatabaseSync): {
@@ -102,8 +132,9 @@ function prepareCollectionStatements(db: DatabaseSync): {
 function assertValidCollection(
 	validator: CollectionValidator,
 	collection: Collection,
+	cited: CitedSchemas,
 ): void {
-	const issues = validator.validateCollection(collection);
+	const issues = validator.validateCollection(collection, cited);
 	if (issues.length > 0) {
 		throw new Error(formatCollectionTemplateIssues(issues));
 	}

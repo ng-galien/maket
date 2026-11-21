@@ -41,7 +41,7 @@ describe("CollectionRenderer", () => {
 		]);
 
 		const rendered = await createCollectionRenderer({
-			collections: { referencedBy },
+			collections: { referencedBy, citedSchemas: async () => new Map() },
 		}).render(doc);
 
 		expect(referencedBy).toHaveBeenCalledWith([doc]);

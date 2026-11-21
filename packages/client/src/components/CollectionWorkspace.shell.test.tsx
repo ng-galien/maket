@@ -1,5 +1,6 @@
 import type { Collection } from "@maket/shared";
 import {
+	act,
 	cleanup,
 	fireEvent,
 	render,
@@ -273,5 +274,53 @@ describe("CollectionWorkspace shell", () => {
 		expect(screen.getByDisplayValue("Initial")).toBeVisible();
 		await user.click(screen.getByRole("button", { name: "Close" }));
 		expect(useStore.getState().focusedCollectionName).toBeNull();
+	});
+});
+
+describe("CollectionWorkspace with a collection that cites another", () => {
+	const cited = (id: string): Collection => ({
+		name: "people",
+		schema: {
+			$id: id,
+			type: "object",
+			properties: { name: { type: "string" } },
+			required: ["name"],
+		},
+		members: [],
+	});
+	const citing = (id: string): Collection => ({
+		name: "guests",
+		schema: {
+			type: "object",
+			properties: { name: { type: "string" } },
+			allOf: [{ $ref: id }],
+		},
+		members: [{ id: "g1", position: 0, data: { name: "Ada" } }],
+	});
+
+	it("opens a citing collection whose cited collection was never checked in this window", () => {
+		const id = "urn:maket:people-opened";
+		useStore.setState({
+			collections: [cited(id), citing(id)],
+			focusedCollectionName: "guests",
+		});
+		render(<CollectionWorkspace />);
+		expect(screen.getByText("guests")).toBeInTheDocument();
+		expect(screen.queryByText(/Invalid schema/)).toBeNull();
+	});
+
+	it("shows the refusal of a citation whose cited collection was deleted, with its text", () => {
+		const id = "urn:maket:people-deleted";
+		useStore.setState({
+			collections: [cited(id), citing(id)],
+			focusedCollectionName: "guests",
+		});
+		render(<CollectionWorkspace />);
+		act(() => useStore.getState().setCollections([citing(id)]));
+		expect(
+			screen.getByText(
+				`Invalid schema: can't resolve reference ${id} from id #`,
+			),
+		).toBeVisible();
 	});
 });

@@ -31,7 +31,7 @@ import {
 } from "react-data-grid";
 import { useShallow } from "zustand/shallow";
 import { useT } from "../i18n/useT";
-import { collectionValidator } from "../lib/collectionValidator";
+import { collectionIssues } from "../lib/collectionValidator";
 import {
 	applyPastedTable,
 	parseTabularClipboard,
@@ -142,6 +142,7 @@ export function CollectionWorkspace({
 		setDraftCursorOverride,
 	} = useStore(useShallow((state) => selectCollectionWorkspaceState(state)));
 	const inferredLayout = useStore(selectCollectionWorkspaceLayout);
+	const collections = useStore((state) => state.collections);
 	const layout = requestedLayout ?? inferredLayout;
 	const dockStorageKey = DOCK_HEIGHT_KEYS[dataDockMode];
 	const [height, setHeight] = useBottomDockHeight(
@@ -167,7 +168,11 @@ export function CollectionWorkspace({
 	const activeView =
 		editorView.collectionName === collection.name ? editorView.view : "data";
 	const visibleDraft = collectionDraft ?? collection;
-	const naturalHeight = collectionDockNaturalHeight(activeView, visibleDraft);
+	const naturalHeight = collectionDockNaturalHeight(
+		activeView,
+		visibleDraft,
+		collections,
+	);
 	const dockHeight =
 		manuallySizedDockKey === dockStorageKey
 			? height
@@ -239,10 +244,11 @@ function expandedDockHeight(): number {
 function collectionDockNaturalHeight(
 	view: CollectionEditorView,
 	collection: Collection,
+	collections: readonly Collection[],
 ): number {
 	const fixedChromeHeight = 88;
 	const issueHeight =
-		collectionValidator.validateCollection(collection).length > 0 ? 36 : 0;
+		collectionIssues(collection, collections).length > 0 ? 36 : 0;
 	const contentHeight =
 		view === "data"
 			? 32 + Math.max(1, collection.members.length) * 32
@@ -269,6 +275,7 @@ function CollectionEditor(props: CollectionEditorProps) {
 	const { close, selectMember, setView } = props.actions;
 	const [draft, setDraftState] = useState(initialDraft);
 	const setCollectionDraft = useStore((s) => s.setCollectionDraft);
+	const collections = useStore((s) => s.collections);
 	const clearCollectionDraft = useStore((s) => s.clearCollectionDraft);
 	const setDraft = useCallback<SetCollectionDraft>(
 		(action) => {
@@ -287,8 +294,8 @@ function CollectionEditor(props: CollectionEditorProps) {
 		[collection],
 	);
 	const issues = useMemo(
-		() => collectionValidator.validateCollection(draft),
-		[draft],
+		() => collectionIssues(draft, collections),
+		[draft, collections],
 	);
 	const dirty = useMemo(
 		() => collectionHasChanged(collection, draft),

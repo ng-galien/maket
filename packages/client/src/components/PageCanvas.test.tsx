@@ -1208,6 +1208,54 @@ describe("PageCanvas toolbar interactions", () => {
 		expect(document.querySelector('[data-id="a"]')?.textContent).toBe("Acme");
 	});
 
+	it("renders a row of a collection that cites another one of the window's library", () => {
+		const doc = makeDoc('<p data-id="a">{{ client_name }}</p>');
+		doc.pages[0].collection = { name: "guests" };
+		const id = "urn:maket:people-canvas";
+		const people: Collection = {
+			name: "people",
+			schema: {
+				$id: id,
+				type: "object",
+				properties: { client_name: { type: "string" } },
+				required: ["client_name"],
+			},
+			members: [],
+		};
+		const guests: Collection = {
+			name: "guests",
+			schema: {
+				type: "object",
+				properties: { client_name: { type: "string" } },
+				allOf: [{ $ref: id }],
+			},
+			members: [{ id: "member_1", position: 0, data: { client_name: "Acme" } }],
+		};
+		useStore.setState({ collections: [people, guests] });
+
+		render(
+			<PageCanvas
+				doc={doc}
+				pageIndex={0}
+				charteCss=""
+				focused={true}
+				collection={guests}
+				preview={{
+					mode: "rendered",
+					memberId: "member_1",
+					memberNumber: 1,
+					memberTotal: 1,
+					pageNumber: 1,
+					pageTotal: 1,
+				}}
+			/>,
+		);
+
+		expect(document.querySelector('[data-id="a"]')?.textContent).toBe("Acme");
+		expect(document.body.textContent).not.toContain("can't resolve reference");
+		useStore.setState({ collections: [] });
+	});
+
 	it("does not offer text editing on rendered collection rows", async () => {
 		const doc = makeDoc('<p data-id="a">{{ client_name }}</p>');
 		doc.pages[0].collection = { name: "clients" };

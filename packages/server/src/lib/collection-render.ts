@@ -1,4 +1,5 @@
 import {
+	type CitedSchemas,
 	type Collection,
 	type CollectionValidator,
 	createCollectionValidator,
@@ -52,13 +53,20 @@ export function renderCollectionDocument(
 	collections: ReadonlyMap<string, Collection>,
 	options: CollectionRenderOptions = {},
 	validator: CollectionValidator = createCollectionValidator(),
+	cited: ReadonlyMap<string, CitedSchemas> = new Map(),
 ): Document {
-	const entries = expandRenderEntries(doc, collections, validator, options);
+	const entries = expandRenderEntries(
+		doc,
+		collections,
+		validator,
+		options,
+		cited,
+	);
 	const pageTotal = entries.length;
 	return {
 		...doc,
 		pages: entries.map((entry, index) =>
-			renderEntryPage(validator, entry, index + 1, pageTotal),
+			renderEntryPage(validator, entry, index + 1, pageTotal, cited),
 		),
 		activePage: Math.min(doc.activePage, Math.max(entries.length - 1, 0)),
 	};
@@ -69,6 +77,7 @@ function expandRenderEntries(
 	collections: ReadonlyMap<string, Collection>,
 	validator: CollectionValidator,
 	options: CollectionRenderOptions,
+	cited: ReadonlyMap<string, CitedSchemas>,
 ): RenderEntry[] {
 	const entries: RenderEntry[] = [];
 	for (const page of doc.pages) {
@@ -83,6 +92,7 @@ function expandRenderEntries(
 		const issues = validator.validateCollectionTemplate(
 			page.html ?? "",
 			collection,
+			cited.get(collection.name) ?? new Map(),
 		);
 		if (issues.length > 0) {
 			throw new Error(formatCollectionTemplateIssues(issues));
@@ -152,6 +162,7 @@ function renderEntryPage(
 	entry: RenderEntry,
 	pageNumber: number,
 	pageTotal: number,
+	cited: ReadonlyMap<string, CitedSchemas>,
 ): Page {
 	if (entry.kind === "static") return { ...entry.page };
 	return {
@@ -159,13 +170,18 @@ function renderEntryPage(
 		id: `${entry.page.id}:${entry.collection.name}:${entry.member.id}`,
 		name: `${entry.page.name ?? "Page"} - ${entry.memberNumber}`,
 		html: entry.page.html
-			? validator.resolveCollectionText(entry.page.html, entry.collection, {
-					member: entry.member,
-					memberNumber: entry.memberNumber,
-					memberTotal: entry.memberTotal,
-					pageNumber,
-					pageTotal,
-				})
+			? validator.resolveCollectionText(
+					entry.page.html,
+					entry.collection,
+					{
+						member: entry.member,
+						memberNumber: entry.memberNumber,
+						memberTotal: entry.memberTotal,
+						pageNumber,
+						pageTotal,
+					},
+					cited.get(entry.collection.name) ?? new Map(),
+				)
 			: undefined,
 	};
 }

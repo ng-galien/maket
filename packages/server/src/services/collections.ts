@@ -1,4 +1,5 @@
 import {
+	type CitedSchemas,
 	type Collection,
 	type CollectionField,
 	type CollectionMember,
@@ -8,6 +9,7 @@ import {
 	type CollectionValidator,
 	createCollectionValidator,
 	listCollectionFields,
+	loadCitedSchemas,
 	MessageError,
 	summarizeCollection,
 } from "@maket/shared";
@@ -53,6 +55,11 @@ export interface Collections {
 	): Promise<Document>;
 	clearPageBinding(docName: string, pageIndex: number): Promise<Document>;
 	referencedBy(docs: readonly Document[]): Promise<Collection[]>;
+	/** The schemas `schema` cites in the library, directly or through others. */
+	citedSchemas(schema: CollectionSchema): Promise<CitedSchemas>;
+	/** The collections of the library that `collections` cite, directly or
+	 * through others, besides `collections` themselves. */
+	citedBy(collections: readonly Collection[]): Promise<Collection[]>;
 }
 
 export interface CollectionSchemaValidation {
@@ -121,6 +128,12 @@ export function createCollections(input: CollectionsDeps): Collections {
 		async referencedBy(docs) {
 			return await referencedBy(deps, docs);
 		},
+		async citedSchemas(schema) {
+			return await citedSchemasOf(deps, schema);
+		},
+		async citedBy(collections) {
+			return await citedCollections(deps, collections);
+		},
 	};
 }
 
@@ -169,10 +182,10 @@ async function validateCollectionSchemaChange(
 ): Promise<CollectionSchemaValidation> {
 	const collection = await resolveRequiredCollection(deps, name);
 	const validator = deps.collectionValidator ?? createCollectionValidator();
-	const issues = validator.validateCollection({
-		...collection,
-		schema,
-	});
+	const issues = validator.validateCollection(
+		{ ...collection, schema },
+		await citedSchemasOf(deps, schema),
+	);
 	return { valid: issues.length === 0, issues };
 }
 
@@ -330,6 +343,46 @@ async function referencedBy(
 	for (const name of names)
 		collections.push(await resolveRequiredCollection(deps, name));
 	return collections;
+}
+
+async function citedSchemasOf(
+	{ store }: CollectionsDeps,
+	schema: CollectionSchema,
+): Promise<CitedSchemas> {
+	return await loadCitedSchemas(
+		schema,
+		async (id) => (await store.loadCollectionSchema(id))?.schema ?? null,
+	);
+}
+
+async function citedCollections(
+	{ store }: CollectionsDeps,
+	collections: readonly Collection[],
+): Promise<Collection[]> {
+	const listed = new Set(collections.map((collection) => collection.name));
+	const found = new Map<string, Collection>();
+	const read = async (id: string) =>
+		await readCitedCollection(store, id, listed, found);
+	for (const collection of collections)
+		await loadCitedSchemas(collection.schema, read);
+	return [...found.values()];
+}
+
+/** The schema with the `$id` `id` in the library; its collection joins
+ * `found` unless `listed` names it. */
+async function readCitedCollection(
+	store: Store,
+	id: string,
+	listed: ReadonlySet<string>,
+	found: Map<string, Collection>,
+): Promise<CollectionSchema | null> {
+	const entry = await store.loadCollectionSchema(id);
+	if (!entry) return null;
+	if (!listed.has(entry.name) && !found.has(entry.name)) {
+		const collection = await store.loadCollection(entry.name);
+		if (collection) found.set(collection.name, collection);
+	}
+	return entry.schema;
 }
 
 function collectionMember(

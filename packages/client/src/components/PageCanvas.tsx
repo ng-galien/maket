@@ -30,7 +30,10 @@ import {
 	renderedElementBox,
 } from "../lib/annotationMarkers";
 import { prefixDocumentAssetUrls } from "../lib/browserBasePath";
-import { collectionValidator } from "../lib/collectionValidator";
+import {
+	citedSchemasIn,
+	collectionValidator,
+} from "../lib/collectionValidator";
 import { morphHtml } from "../lib/morph-html";
 import type { Document } from "../store/types";
 import {
@@ -111,20 +114,20 @@ export function isTextEditable(el: HTMLElement): boolean {
 
 function collectionPreviewHtml(
 	rawHtml: string,
-	hasCollection: boolean,
+	binding: { name: string } | undefined,
 	collection: Collection | null,
-	collectionName: string | undefined,
 	preview: CollectionPagePreview | undefined,
 	showTemplateMarkers: boolean,
+	collections: readonly Collection[],
 ): { html: string; error: string | null } {
-	if (!hasCollection) return { html: rawHtml, error: null };
+	if (!binding) return { html: rawHtml, error: null };
 	if (!collection) {
 		return {
 			html: showTemplateMarkers
 				? markedTemplateHtml(rawHtml, null).html
 				: rawHtml,
 			error: translate("msg_collection_not_found", {
-				name: collectionName ?? "",
+				name: binding.name ?? "",
 			}),
 		};
 	}
@@ -135,13 +138,18 @@ function collectionPreviewHtml(
 		if (member) {
 			try {
 				return {
-					html: collectionValidator.resolveCollectionText(rawHtml, collection, {
-						member,
-						memberNumber: preview.memberNumber,
-						memberTotal: preview.memberTotal,
-						pageNumber: preview.pageNumber,
-						pageTotal: preview.pageTotal,
-					}),
+					html: collectionValidator.resolveCollectionText(
+						rawHtml,
+						collection,
+						{
+							member,
+							memberNumber: preview.memberNumber,
+							memberTotal: preview.memberTotal,
+							pageNumber: preview.pageNumber,
+							pageTotal: preview.pageTotal,
+						},
+						citedSchemasIn(collections, collection.schema),
+					),
 					error: null,
 				};
 			} catch (error) {
@@ -292,6 +300,7 @@ export const PageCanvas = memo(function PageCanvas({
 		(s) => s.stateCanvasModes[doc.name] ?? "live",
 	);
 	const readOnly = useStore((s) => s.readOnly);
+	const collections = useStore((s) => s.collections);
 	const activePolicy =
 		policy ??
 		presentationPolicy({
@@ -322,13 +331,20 @@ export const PageCanvas = memo(function PageCanvas({
 	const collectionRender = useMemo(() => {
 		return collectionPreviewHtml(
 			rawHtml,
-			Boolean(page?.collection),
+			page?.collection,
 			collection,
-			page?.collection?.name,
 			preview,
 			activePolicy.authoring,
+			collections,
 		);
-	}, [activePolicy.authoring, collection, page?.collection, preview, rawHtml]);
+	}, [
+		activePolicy.authoring,
+		collection,
+		collections,
+		page?.collection,
+		preview,
+		rawHtml,
+	]);
 	const html = useMemo(
 		() =>
 			prefixDocumentAssetUrls(

@@ -285,30 +285,65 @@ async function importChartes(
 	return { added, skipped };
 }
 
+/** Add the collections of a bundle whose name the library lacks; those added
+ * together may cite one another, in any order. */
 async function importCollections(
 	collections: DecodedBundle["collections"],
 	store: Store,
 	bus: Bus,
 ): Promise<{ added: string[]; skipped: string[] }> {
+	const { adding, skipped } = await partitionCollections(collections, store);
+	const citedSchemas = new Map(
+		adding.flatMap((collection) =>
+			typeof collection.schema.$id === "string"
+				? [[collection.schema.$id, collection.schema] as const]
+				: [],
+		),
+	);
 	const added: string[] = [];
-	const skipped: string[] = [];
-	for (const collection of collections) {
-		try {
-			if (await store.loadCollection(collection.name)) {
-				skipped.push(collection.name);
-				continue;
-			}
-			await store.saveCollection(collection);
+	for (const collection of adding) {
+		await importStep(collection.name, async () => {
+			await store.saveCollection(collection, { citedSchemas });
 			await bus.emit("collection:saved", { name: collection.name });
-			added.push(collection.name);
-		} catch (error) {
-			throw new Error(
-				`Could not import collection "${collection.name}": ${errorMessage(error)}`,
-				{ cause: error },
-			);
-		}
+		});
+		added.push(collection.name);
 	}
 	return { added, skipped };
+}
+
+/** The collections of a bundle to add, and the names it skips: those the
+ * library holds, and the repeated ones. */
+async function partitionCollections(
+	collections: DecodedBundle["collections"],
+	store: Store,
+): Promise<{ adding: DecodedBundle["collections"]; skipped: string[] }> {
+	const adding: DecodedBundle["collections"] = [];
+	const skipped: string[] = [];
+	const names = new Set<string>();
+	for (const collection of collections) {
+		const held = await importStep(
+			collection.name,
+			async () =>
+				names.has(collection.name) ||
+				(await store.loadCollection(collection.name)) !== null,
+		);
+		if (held) skipped.push(collection.name);
+		else adding.push(collection);
+		names.add(collection.name);
+	}
+	return { adding, skipped };
+}
+
+/** `step` of the import of collection `name`, its failure named after it. */
+async function importStep<T>(name: string, step: () => Promise<T>): Promise<T> {
+	try {
+		return await step();
+	} catch (error) {
+		throw new Error(
+			`Could not import collection "${name}": ${errorMessage(error)}`,
+			{ cause: error },
+		);
+	}
 }
 
 function errorMessage(error: unknown): string {

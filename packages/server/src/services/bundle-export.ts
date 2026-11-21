@@ -69,7 +69,7 @@ export interface BundleExportService {
 export interface BundleExportServiceDeps {
 	documents: Documents;
 	documentRenderer: SettlingDocumentRenderer;
-	collections: Pick<Collections, "referencedBy">;
+	collections: Pick<Collections, "referencedBy" | "citedBy">;
 	store: Store;
 	config: Config;
 	structuredWorkspaces?: Pick<
@@ -169,7 +169,11 @@ async function buildBundle(
 		),
 	);
 	const chartes = await loadReferencedChartes(portableDocuments, deps.store);
-	const collections = await deps.collections.referencedBy(portableDocuments);
+	const referenced = await deps.collections.referencedBy(portableDocuments);
+	const collections = [
+		...referenced,
+		...(await deps.collections.citedBy(referenced)),
+	];
 	const documentStates = await currentDocumentStateSnapshots(
 		portableDocuments,
 		deps.store,

@@ -150,3 +150,91 @@ describe("bundle export — render slots", () => {
 		await store.close();
 	});
 });
+
+describe("bundle export — collections a collection cites", () => {
+	it("joins the collections a bound collection cites, in a chain, once each", async () => {
+		const store = createSQLiteStore(":memory:");
+		const bus = createBus();
+		const documents = createDocuments({ store });
+		const schema = (id: string, cites: string | null) => ({
+			$id: `urn:maket:${id}`,
+			type: "object",
+			properties: { name: { type: "string" } },
+			...(cites ? { allOf: [{ $ref: `urn:maket:${cites}` }] } : {}),
+		});
+		const member = { id: "m1", position: 0, data: { name: "Ada" } };
+		await store.saveCollection({
+			name: "c",
+			schema: schema("c", null),
+			members: [member],
+		});
+		await store.saveCollection({
+			name: "b",
+			schema: schema("b", "c"),
+			members: [member],
+		});
+		await store.saveCollection({
+			name: "a",
+			schema: schema("a", "b"),
+			members: [member],
+		});
+		await store.saveCollection({
+			name: "also-a",
+			schema: { type: "object", allOf: [{ $ref: "urn:maket:a" }] },
+			members: [member],
+		});
+		const canvas = {
+			format: "A4",
+			orientation: "portrait",
+			w: 210,
+			h: 297,
+			bg: "#fff",
+		};
+		await store.saveDoc(
+			createDocument({
+				name: "Fiche",
+				canvas,
+				pages: [
+					{
+						name: "A",
+						elements: [],
+						html: "<main>{{ name }}</main>",
+						collection: { name: "a" },
+					},
+					{
+						name: "Also",
+						elements: [],
+						html: "<main>{{ name }}</main>",
+						collection: { name: "also-a" },
+					},
+				],
+			}),
+		);
+		const service = createBundleExportService({
+			documents,
+			documentRenderer: {
+				render: async (document) => document,
+				renderSettled: async (document) => document,
+			},
+			collections: createCollections({ bus, documents, store }),
+			store,
+			config: { EXPORTS_DIR: "/tmp" } as unknown as Config,
+		});
+
+		const result = await service.build({ names: ["Fiche"] });
+
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.collections.map((collection) => collection.name)).toEqual([
+			"a",
+			"also-a",
+			"b",
+			"c",
+		]);
+		const bundle = await decodeBundle(result.buffer);
+		expect(
+			bundle.collections.map((collection) => collection.name).sort(),
+		).toEqual(["a", "also-a", "b", "c"]);
+		await store.close();
+	});
+});

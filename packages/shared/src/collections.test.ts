@@ -2,6 +2,7 @@ import Ajv from "ajv";
 import { describe, expect, it, vi } from "vitest";
 import {
 	type Collection,
+	citedSchemasFrom,
 	createCollectionValidator,
 	escapeCollectionValue,
 	formatCollectionTemplateIssues,
@@ -11,11 +12,17 @@ import {
 	parseCollectionPlaceholderName,
 } from "./collections.js";
 
-const {
-	resolveCollectionText,
-	validateCollection,
-	validateCollectionTemplate,
-} = createCollectionValidator();
+const validator = createCollectionValidator();
+const NONE = new Map();
+const validateCollection = (collection: Collection) =>
+	validator.validateCollection(collection, NONE);
+const validateCollectionTemplate = (template: string, collection: Collection) =>
+	validator.validateCollectionTemplate(template, collection, NONE);
+const resolveCollectionText = (
+	template: string,
+	collection: Collection,
+	context: Parameters<typeof validator.resolveCollectionText>[2],
+) => validator.resolveCollectionText(template, collection, context, NONE);
 
 const collection: Collection = {
 	name: "clients",
@@ -369,65 +376,221 @@ describe("createCollectionValidator", () => {
 		},
 		members: [{ id: "m1", position: 0, data: { name: "Ada" } }],
 	});
+	const people = (required: string[] = ["name"]): Collection => ({
+		name: "people",
+		schema: {
+			$id: "urn:maket:people",
+			type: "object",
+			properties: { name: { type: "string" }, city: { type: "string" } },
+			required,
+		},
+		members: [],
+	});
+	const citing = (
+		ref: string,
+		data: Record<string, unknown>,
+		name = "guests",
+	): Collection => ({
+		name,
+		schema: { type: "object", allOf: [{ $ref: ref }] },
+		members: [{ id: "g1", position: 0, data }],
+	});
+	const library = (...collections: Collection[]) =>
+		new Map(
+			collections.map((collection) => [
+				String(collection.schema.$id),
+				collection.schema,
+			]),
+		);
+	const context = (member: Collection["members"][number]) => ({
+		member,
+		memberNumber: 1,
+		memberTotal: 1,
+		pageNumber: 1,
+		pageTotal: 1,
+	});
 
-	it("lets the collections of one library refer to each other by $id, as one shared instance did", () => {
-		const validator = createCollectionValidator();
-		const people: Collection = {
-			name: "people",
-			schema: {
-				$id: "urn:maket:people",
-				type: "object",
-				properties: { name: { type: "string" } },
-				required: ["name"],
-			},
-			members: [],
-		};
-		const guests: Collection = {
-			name: "guests",
-			schema: {
-				type: "object",
-				properties: { name: { type: "string" } },
-				allOf: [{ $ref: "urn:maket:people" }],
-			},
-			members: [{ id: "g1", position: 0, data: {} }],
-		};
-		expect(validator.validateCollection(people)).toEqual([]);
-		expect(validator.validateCollection(guests)).toEqual([
+	it("validates a citing collection first, with the schemas of its library", () => {
+		const fresh = createCollectionValidator();
+		const table = library(people());
+		expect(
+			fresh.validateCollection(citing("urn:maket:people", {}), table),
+		).toEqual([
 			expect.objectContaining({ code: "invalidMember", memberId: "g1" }),
 		]);
+		const guests = citing("urn:maket:people", { name: "Ada" });
+		expect(fresh.validateCollection(guests, table)).toEqual([]);
+		const member = guests.members[0];
+		if (!member) throw new Error("No member");
+		expect(
+			createCollectionValidator().resolveCollectionText(
+				"Hello",
+				guests,
+				context(member),
+				table,
+			),
+		).toBe("Hello");
+	});
+
+	it("resolves a citation of a fragment of an $id", () => {
+		const fresh = createCollectionValidator();
+		const table = library(people());
+		const fragment = (data: Record<string, unknown>): Collection => ({
+			name: "names",
+			schema: {
+				type: "object",
+				properties: {
+					name: { $ref: "urn:maket:people#/properties/name" },
+				},
+			},
+			members: [{ id: "n1", position: 0, data }],
+		});
+		expect(fresh.validateCollection(fragment({ name: "Ada" }), table)).toEqual(
+			[],
+		);
+		expect(fresh.validateCollection(fragment({ name: 3 }), table)).toEqual([
+			expect.objectContaining({ code: "invalidMember", memberId: "n1" }),
+		]);
+	});
+
+	it("follows citations in a chain and in a cycle", () => {
+		const fresh = createCollectionValidator();
+		const a: Collection = {
+			name: "a",
+			schema: {
+				$id: "urn:maket:a",
+				type: "object",
+				allOf: [{ $ref: "urn:maket:b" }],
+			},
+			members: [{ id: "m1", position: 0, data: { name: "Ada" } }],
+		};
+		const b = (required: string[]): Collection => ({
+			name: "b",
+			schema: {
+				$id: "urn:maket:b",
+				type: "object",
+				properties: {
+					name: { type: "string" },
+					friend: { $ref: "urn:maket:a" },
+				},
+				required,
+				allOf: [{ $ref: "urn:maket:c" }],
+			},
+			members: [],
+		});
+		const c = (required: string[]): Collection => ({
+			name: "c",
+			schema: {
+				$id: "urn:maket:c",
+				type: "object",
+				properties: { name: { type: "string" }, city: { type: "string" } },
+				required,
+			},
+			members: [],
+		});
+		const readC = (required: string[]) =>
+			citedSchemasFrom(a.schema, (id) =>
+				library(b(["name"]), c(required)).get(id),
+			);
+		expect([...readC(["name"]).keys()]).toEqual(["urn:maket:b", "urn:maket:c"]);
+		expect(fresh.validateCollection(a, readC(["name"]))).toEqual([]);
+		expect(
+			fresh.validateCollection(
+				{ ...b(["name"]), members: [{ id: "m2", position: 0, data: {} }] },
+				library(a, c(["name"])),
+			),
+		).toEqual([
+			expect.objectContaining({ code: "invalidMember", memberId: "m2" }),
+		]);
+		expect(fresh.validateCollection(a, readC(["name", "city"]))).toEqual([
+			expect.objectContaining({ code: "invalidMember", memberId: "m1" }),
+		]);
+		expect(
+			fresh.validateCollection(
+				{
+					...a,
+					members: [
+						{ id: "m3", position: 0, data: { name: "Ada", city: "Paris" } },
+					],
+				},
+				readC(["name", "city"]),
+			),
+		).toEqual([]);
+		expect(fresh.validateCollection(a, readC(["name"]))).toEqual([]);
+	});
+
+	it("follows the cited schema that changed under the same $id, without registering it twice", () => {
+		const fresh = createCollectionValidator();
+		const guests = citing("urn:maket:people", { name: "Ada" });
+		expect(fresh.validateCollection(guests, library(people()))).toEqual([]);
+		expect(
+			fresh.validateCollection(guests, library(people(["name", "city"]))),
+		).toEqual([
+			expect.objectContaining({ code: "invalidMember", memberId: "g1" }),
+		]);
+		expect(fresh.validateCollection(guests, library(people()))).toEqual([]);
+		expect(fresh.validateCollection(people(["name", "city"]), NONE)).toEqual(
+			[],
+		);
+		expect(fresh.validateCollection(guests, library(people()))).toEqual([]);
+	});
+
+	it("refuses a citation of an $id its library does not hold, even one it compiled before", () => {
+		const fresh = createCollectionValidator();
+		const nobody = citing("urn:maket:nobody", {});
+		expect(() => fresh.validateCollection(nobody, NONE)).toThrow(
+			"can't resolve reference urn:maket:nobody from id #",
+		);
+		const guests = citing("urn:maket:people", { name: "Ada" });
+		expect(fresh.validateCollection(guests, library(people()))).toEqual([]);
+		expect(() => fresh.validateCollection(guests, NONE)).toThrow(
+			"can't resolve reference urn:maket:people from id #",
+		);
+		expect(fresh.validateCollection(guests, library(people()))).toEqual([]);
 	});
 
 	it("keeps the $id of each library apart", () => {
 		const a = createCollectionValidator();
 		const b = createCollectionValidator();
-		expect(a.validateCollection(withId(["name", "city"]))).toHaveLength(1);
-		expect(b.validateCollection(withId(["name"]))).toEqual([]);
+		expect(a.validateCollection(withId(["name", "city"]), NONE)).toHaveLength(
+			1,
+		);
+		expect(b.validateCollection(withId(["name"]), NONE)).toEqual([]);
+		const guests = citing("urn:maket:clients", { name: "Ada" });
+		expect(
+			a.validateCollection(guests, library(withId(["name", "city"]))),
+		).toHaveLength(1);
+		expect(b.validateCollection(guests, library(withId(["name"])))).toEqual([]);
 	});
 
 	it("validates and renders a collection with an $id each time it is read again", () => {
-		const validator = createCollectionValidator();
+		const fresh = createCollectionValidator();
 		const stored = JSON.stringify(withId(["name"]));
 		for (let read = 0; read < 3; read++) {
 			const collection = JSON.parse(stored) as Collection;
-			expect(validator.validateCollection(collection)).toEqual([]);
+			expect(fresh.validateCollection(collection, NONE)).toEqual([]);
 			const member = collection.members[0];
 			if (!member) throw new Error("No member");
 			expect(
-				validator.resolveCollectionText("{{ name }}", collection, {
-					member,
-					memberNumber: 1,
-					memberTotal: 1,
-					pageNumber: 1,
-					pageTotal: 1,
-				}),
+				fresh.resolveCollectionText(
+					"{{ name }}",
+					collection,
+					context(member),
+					NONE,
+				),
 			).toBe("Ada");
 		}
 	});
 
 	it("keeps a bounded number of compiled schemas, and compiles again the ones it dropped", () => {
-		const validator = createCollectionValidator({ compiledSchemaLimit: 2 });
+		const bounded = createCollectionValidator({ compiledSchemaLimit: 2 });
 		const compiles = vi.spyOn(Ajv.prototype, "compile");
+		const additions = vi.spyOn(Ajv.prototype, "addSchema");
 		const removals = vi.spyOn(Ajv.prototype, "removeSchema");
+		const registered = () =>
+			compiles.mock.calls.length +
+			additions.mock.calls.length -
+			removals.mock.calls.length;
 		const numbered = (index: number): Collection => ({
 			name: `c${index}`,
 			schema: {
@@ -449,52 +612,30 @@ describe("createCollectionValidator", () => {
 		});
 		for (let round = 0; round < 3; round++)
 			for (let index = 0; index < 2; index++)
-				expect(validator.validateCollection(numbered(index))).toEqual([]);
-		expect(compiles).toHaveBeenCalledTimes(2);
+				expect(bounded.validateCollection(numbered(index), NONE)).toEqual([]);
+		expect(additions).toHaveBeenCalledTimes(2);
 		for (let round = 0; round < 3; round++)
 			for (let index = 0; index < 5; index++)
-				expect(validator.validateCollection(numbered(index))).toEqual([]);
-		expect(compiles).toHaveBeenCalledTimes(2 + 13);
+				expect(bounded.validateCollection(numbered(index), NONE)).toEqual([]);
+		expect(additions).toHaveBeenCalledTimes(2 + 13);
 		expect(removals).toHaveBeenCalledTimes(13);
 		for (let round = 0; round < 3; round++) {
-			expect(validator.validateCollection(plain(["name"]))).toEqual([]);
+			expect(bounded.validateCollection(plain(["name"]), NONE)).toEqual([]);
 			expect(
-				validator.validateCollection(plain(["name", "city"])),
+				bounded.validateCollection(plain(["name", "city"]), NONE),
 			).toHaveLength(1);
 		}
-		expect(validator.validateCollection(withId(["name"]))).toEqual([]);
-		for (let index = 0; index < 5; index++)
-			expect(validator.validateCollection(numbered(index))).toEqual([]);
-		expect(validator.validateCollection(withId(["name", "city"]))).toEqual([
-			expect.objectContaining({ code: "invalidMember", memberId: "m1" }),
-		]);
-		expect(validator.validateCollection(withId(["name", "city"]))).toHaveLength(
-			1,
-		);
-		expect(compiles.mock.calls.length - removals.mock.calls.length).toBe(2);
+		expect(registered()).toBe(2);
+		const guests = citing("urn:maket:people", { name: "Ada" });
+		expect(bounded.validateCollection(guests, library(people()))).toEqual([]);
+		for (let index = 0; index < 3; index++)
+			expect(bounded.validateCollection(numbered(index), NONE)).toEqual([]);
+		expect(
+			bounded.validateCollection(guests, library(people(["name", "city"]))),
+		).toHaveLength(1);
+		expect(registered()).toBe(2);
 		compiles.mockRestore();
+		additions.mockRestore();
 		removals.mockRestore();
-	});
-
-	it("validates against the new schema of an $id that changed, and the schemas that refer to it", () => {
-		const validator = createCollectionValidator();
-		const guests: Collection = {
-			name: "guests",
-			schema: {
-				type: "object",
-				allOf: [{ $ref: "urn:maket:clients" }],
-			},
-			members: [{ id: "g1", position: 0, data: { name: "Ada" } }],
-		};
-		expect(validator.validateCollection(withId(["name"]))).toEqual([]);
-		expect(validator.validateCollection(guests)).toEqual([]);
-		expect(validator.validateCollection(withId(["name", "city"]))).toEqual([
-			expect.objectContaining({ code: "invalidMember", memberId: "m1" }),
-		]);
-		expect(validator.validateCollection(guests)).toEqual([
-			expect.objectContaining({ code: "invalidMember", memberId: "g1" }),
-		]);
-		expect(validator.validateCollection(withId(["name"]))).toEqual([]);
-		expect(validator.validateCollection(guests)).toEqual([]);
 	});
 });

@@ -103,4 +103,73 @@ export const collectionCases: ContractCase[] = [
 			expect(await store.deleteCollection("clients")).toBe(false);
 		},
 	},
+	{
+		name: "finds the schema of a collection by its $id, the last saved one when several have it",
+		covers: ["loadCollectionSchema"],
+		async run({ store }) {
+			const people = (name: string, required: string[]): Collection => ({
+				name,
+				schema: {
+					$id: "urn:maket:people",
+					type: "object",
+					properties: { name: { type: "string" }, city: { type: "string" } },
+					required,
+				},
+				members: [],
+			});
+			await store.saveCollection({
+				name: "plain",
+				schema: { type: "object", properties: { name: { type: "string" } } },
+				members: [],
+			});
+			expect(await store.loadCollectionSchema("urn:maket:people")).toBeNull();
+			await store.saveCollection(people("a-first", ["name"]));
+			expect(await store.loadCollectionSchema("urn:maket:people")).toEqual({
+				name: "a-first",
+				schema: people("a-first", ["name"]).schema,
+			});
+			await store.saveCollection(people("b-second", ["name", "city"]));
+			expect(await store.loadCollectionSchema("urn:maket:people")).toEqual({
+				name: "b-second",
+				schema: people("b-second", ["name", "city"]).schema,
+			});
+			expect(await store.loadCollectionSchema("urn:maket:nobody")).toBeNull();
+		},
+	},
+	{
+		name: "checks a collection with the schemas it cites in its library or beside it",
+		covers: ["saveCollection", "loadCollectionSchema"],
+		async run({ store, peer }) {
+			const guests = (data: Record<string, unknown>): Collection => ({
+				name: "guests",
+				schema: { type: "object", allOf: [{ $ref: "urn:maket:people" }] },
+				members: [{ id: "g1", position: 0, data }],
+			});
+			const people = {
+				$id: "urn:maket:people",
+				type: "object",
+				properties: { name: { type: "string" } },
+				required: ["name"],
+			};
+			await expect(store.saveCollection(guests({}))).rejects.toThrow(
+				"can't resolve reference urn:maket:people from id #",
+			);
+			await store.saveCollection(guests({ name: "Ada" }), {
+				citedSchemas: new Map([["urn:maket:people", people]]),
+			});
+			await store.saveCollection({
+				name: "people",
+				schema: people,
+				members: [],
+			});
+			const other = await peer();
+			await expect(other.saveCollection(guests({}))).rejects.toThrow(
+				'Collection member "g1" does not match schema',
+			);
+			await other.saveCollection(guests({ name: "Zoe" }));
+			expect((await store.loadCollection("guests"))?.members[0]?.data).toEqual({
+				name: "Zoe",
+			});
+		},
+	},
 ];

@@ -3,6 +3,7 @@ import { createSQLiteStore } from "@maket/store-sqlite";
 import { describe, expect, it } from "vitest";
 import { createBus } from "../services/bus.js";
 import { createCollectionCursors } from "../services/collection-cursor.js";
+import { createCollectionRenderer } from "../services/collection-renderer.js";
 import { createCollections } from "../services/collections.js";
 import { createDocuments } from "../services/documents.js";
 import { collectionsPack, createMaketCollectionTool } from "./collections.js";
@@ -92,6 +93,123 @@ describe("maket_collection", () => {
 			NO_EXTRA,
 		);
 		expect((await store.loadCollection("clients"))?.members).toEqual([]);
+		await cleanup();
+	});
+
+	it("checks a schema change of a citing collection with the schemas its library holds", async () => {
+		const { store, collections, tool, cleanup } = await fixture();
+		const people = {
+			$id: "urn:maket:people",
+			type: "object",
+			properties: { name: { type: "string" } },
+			required: ["name"],
+		};
+		await tool.handler(
+			{ action: "create", name: "people", schema: people },
+			NO_EXTRA,
+		);
+		const citing = (extra: Record<string, unknown>) => ({
+			type: "object",
+			properties: { name: { type: "string" }, city: { type: "string" } },
+			allOf: [{ $ref: "urn:maket:people" }],
+			...extra,
+		});
+		await tool.handler(
+			{ action: "create", name: "guests", schema: citing({}) },
+			NO_EXTRA,
+		);
+		await tool.handler(
+			{ action: "add_row", name: "guests", data: { name: "Ada" } },
+			NO_EXTRA,
+		);
+		const changed = await tool.handler(
+			{
+				action: "change_schema",
+				name: "guests",
+				schema: citing({ title: "Invités" }),
+			},
+			NO_EXTRA,
+		);
+		expect(changed.isError, body(changed)).not.toBe(true);
+		expect((await store.loadCollection("guests"))?.schema.title).toBe(
+			"Invités",
+		);
+		const refused = await collections.validateSchema(
+			"guests",
+			citing({ required: ["city"] }),
+		);
+		expect(refused.valid).toBe(false);
+		await cleanup();
+	});
+
+	it("refuses a collection citing an $id its library does not hold, with the text of the refusal", async () => {
+		const { store, tool, cleanup } = await fixture();
+		const created = await tool.handler(
+			{
+				action: "create",
+				name: "guests",
+				schema: { type: "object", allOf: [{ $ref: "urn:maket:nobody" }] },
+			},
+			NO_EXTRA,
+		);
+		expect(created.isError).toBe(true);
+		expect(body(created)).toContain(
+			"can't resolve reference urn:maket:nobody from id #",
+		);
+		expect(await store.loadCollection("guests")).toBeNull();
+		await cleanup();
+	});
+
+	it("renders a page of a citing collection with a validator that compiled nothing", async () => {
+		const { store, collections, cleanup } = await fixture();
+		const restarted = createCollections({
+			store,
+			bus: createBus(),
+			documents: createDocuments({ store }),
+		});
+		await store.saveCollection({
+			name: "people",
+			schema: {
+				$id: "urn:maket:people",
+				type: "object",
+				properties: { name: { type: "string" } },
+				required: ["name"],
+			},
+			members: [],
+		});
+		await collections.save({
+			name: "guests",
+			schema: {
+				type: "object",
+				properties: { name: { type: "string" } },
+				allOf: [{ $ref: "urn:maket:people" }],
+			},
+			members: [{ id: "g1", position: 0, data: { name: "Ada" } }],
+		});
+		const doc = createDocument({
+			name: "Fiche",
+			canvas: {
+				format: "A4",
+				orientation: "portrait",
+				w: 210,
+				h: 297,
+				bg: "#fff",
+			},
+			pages: [
+				{
+					name: "Fiche",
+					elements: [],
+					html: "<main>{{ name }}</main>",
+					collection: { name: "guests" },
+				},
+			],
+		});
+		const rendered = await createCollectionRenderer({
+			collections: restarted,
+		}).render(doc);
+		expect(rendered.pages.map((page) => page.html)).toEqual([
+			"<main>Ada</main>",
+		]);
 		await cleanup();
 	});
 

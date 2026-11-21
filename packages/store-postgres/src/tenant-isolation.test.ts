@@ -48,7 +48,7 @@ async function seed(store: Store, marker: string): Promise<void> {
 	await store.saveCollection({
 		name: "clients",
 		description: marker,
-		schema: { type: "object" },
+		schema: { $id: "urn:maket:clients", type: "object", title: marker },
 		members: [{ id: "m1", position: 0, data: { marker } }],
 	});
 	await store.saveCollectionCursor({
@@ -237,6 +237,13 @@ function exercises(marker: string): Exercise[] {
 			"loadCollection",
 			async (s) =>
 				expect((await s.loadCollection("clients"))?.description).toBe(marker),
+		],
+		[
+			"loadCollectionSchema",
+			async (s) =>
+				expect(
+					(await s.loadCollectionSchema("urn:maket:clients"))?.schema.title,
+				).toBe(marker),
 		],
 		[
 			"loadAllCollectionCursors",

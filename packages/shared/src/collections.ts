@@ -144,19 +144,86 @@ export function listCollectionPlaceholders(
 	);
 }
 
-/** The collection checks bound to one Ajv instance: the schemas a library
- * compiles resolve their `$id` and `$ref` among themselves only. */
+/** The schemas a collection cites by `$ref`, directly or through others,
+ * by their `$id`: the ones its library holds. */
+export type CitedSchemas = ReadonlyMap<string, CollectionSchema>;
+
+/** The collection checks bound to one Ajv instance. A collection is checked
+ * with the schemas it cites, read from its own library: a citation resolves
+ * against them only. */
 export interface CollectionValidator {
 	validateCollectionTemplate(
 		template: string,
 		collection: Collection,
+		cited: CitedSchemas,
 	): CollectionTemplateIssue[];
-	validateCollection(collection: Collection): CollectionTemplateIssue[];
+	validateCollection(
+		collection: Collection,
+		cited: CitedSchemas,
+	): CollectionTemplateIssue[];
 	resolveCollectionText(
 		template: string,
 		collection: Collection,
 		context: CollectionRenderContext,
+		cited: CitedSchemas,
 	): string;
+}
+
+/** The `$id` a schema cites: the part before `#` of each absolute `$ref`. */
+export function citedSchemaIds(schema: unknown): string[] {
+	const ids = new Set<string>();
+	const visit = (value: unknown): void => {
+		if (Array.isArray(value)) {
+			for (const item of value) visit(item);
+			return;
+		}
+		if (value === null || typeof value !== "object") return;
+		for (const [key, item] of Object.entries(value)) {
+			if (key === "$ref" && typeof item === "string") {
+				const id = item.split("#")[0] ?? "";
+				if (/^[a-z][a-z0-9+.-]*:/i.test(id)) ids.add(id);
+			} else visit(item);
+		}
+	};
+	visit(schema);
+	return [...ids];
+}
+
+/** The schemas `schema` cites, directly or through others, as `read` finds
+ * them by `$id`; a citation `read` does not find is left out. */
+export function citedSchemasFrom(
+	schema: CollectionSchema,
+	read: (id: string) => CollectionSchema | null | undefined,
+): Map<string, CollectionSchema> {
+	const cited = new Map<string, CollectionSchema>();
+	const own = typeof schema.$id === "string" ? schema.$id : null;
+	const pending = citedSchemaIds(schema);
+	for (let id = pending.shift(); id !== undefined; id = pending.shift()) {
+		if (id === own || cited.has(id)) continue;
+		const found = read(id);
+		if (!found) continue;
+		cited.set(id, found);
+		pending.push(...citedSchemaIds(found));
+	}
+	return cited;
+}
+
+/** `citedSchemasFrom` for a reading that waits, such as a Store. */
+export async function loadCitedSchemas(
+	schema: CollectionSchema,
+	read: (id: string) => Promise<CollectionSchema | null>,
+): Promise<Map<string, CollectionSchema>> {
+	const cited = new Map<string, CollectionSchema>();
+	const own = typeof schema.$id === "string" ? schema.$id : null;
+	const pending = citedSchemaIds(schema);
+	for (let id = pending.shift(); id !== undefined; id = pending.shift()) {
+		if (id === own || cited.has(id)) continue;
+		const found = await read(id);
+		if (!found) continue;
+		cited.set(id, found);
+		pending.push(...citedSchemaIds(found));
+	}
+	return cited;
 }
 
 /** A validator with its own Ajv instance; one per library. A schema is
@@ -172,10 +239,11 @@ export function createCollectionValidator(
 	);
 	const validateCollection = (
 		collection: Collection,
+		cited: CitedSchemas,
 	): CollectionTemplateIssue[] => {
 		const schemaIssues = validateCollectionSchema(ajv, collection.schema);
 		if (schemaIssues.length > 0) return schemaIssues;
-		const validate = compile(collection.schema);
+		const validate = compile(collection.schema, cited);
 		return collection.members.flatMap((member) =>
 			validateCollectionMember(ajv, member, validate),
 		);
@@ -183,20 +251,21 @@ export function createCollectionValidator(
 	const validateCollectionTemplate = (
 		template: string,
 		collection: Collection,
+		cited: CitedSchemas,
 	): CollectionTemplateIssue[] => [
-		...validateCollection(collection),
+		...validateCollection(collection, cited),
 		...validateTemplatePlaceholders(template, collection),
 	];
 	return {
 		validateCollection,
 		validateCollectionTemplate,
-		resolveCollectionText(template, collection, context) {
+		resolveCollectionText(template, collection, context, cited) {
 			const issues = [
-				...validateCollectionTemplate(template, collection),
+				...validateCollectionTemplate(template, collection, cited),
 				...validateCollectionMember(
 					ajv,
 					context.member,
-					compile(collection.schema),
+					compile(collection.schema, cited),
 				),
 			];
 			if (issues.length > 0) {
@@ -330,49 +399,122 @@ type CompiledSchema = ReturnType<Ajv["compile"]>;
  * JSON Schema validators of json-schema-validators.ts. */
 const COMPILED_SCHEMA_LIMIT = 256;
 
-/** Compile a collection schema in `ajv` once per content. A schema is known,
- * and registered in `ajv`, by its `$id`, or by its text without one. At most
- * `limit` compiled schemas are kept: beyond it, the least recently used ones
- * leave `ajv` and are compiled again when they are needed. */
+interface SchemaEntry {
+	text: string;
+	/** The `$id` the schema is registered under in Ajv, if any. */
+	id: string | null;
+	/** The `$id` the schema cites. */
+	cites: string[];
+	/** Its compiled form; absent while it is only registered as cited. */
+	validate?: CompiledSchema;
+}
+
+/** Compile a collection schema in `ajv` once per content, with the schemas it
+ * cites registered first. A schema is known, and registered in `ajv`, by its
+ * `$id`, or by its text without one. A cited schema whose text changed, or
+ * that its library no longer holds, leaves `ajv` with every schema that cites
+ * it, directly or through others. At most `limit` schemas are kept: beyond
+ * it, the least recently used ones leave `ajv` the same way and are compiled
+ * again when they are needed. */
 function createSchemaCompiler(
 	ajv: Ajv,
 	limit: number,
-): (schema: CollectionSchema) => CompiledSchema {
-	const compiled = new Map<
-		string,
-		{ text: string; validate: CompiledSchema }
-	>();
-	const forget = (
-		key: string,
-		entry: { text: string; validate: CompiledSchema },
-	) => {
-		compiled.delete(key);
-		ajv.removeSchema(key === entry.text ? entry.validate.schema : key);
+): (schema: CollectionSchema, cited: CitedSchemas) => CompiledSchema {
+	const entries = new Map<string, SchemaEntry>();
+	const forget = (key: string): void => {
+		const entry = entries.get(key);
+		if (!entry) return;
+		entries.delete(key);
+		ajv.removeSchema(entry.id ?? entry.validate?.schema ?? key);
+		if (entry.id === null) return;
+		for (const [other, dependent] of [...entries])
+			if (dependent.cites.includes(entry.id)) forget(other);
 	};
-	return (schema) => {
-		const text = JSON.stringify(schema);
-		const id = typeof schema.$id === "string" ? schema.$id : null;
+	const touch = (key: string, entry: SchemaEntry): void => {
+		entries.delete(key);
+		entries.set(key, entry);
+	};
+	const dropStale = (
+		schema: CollectionSchema,
+		id: string | null,
+		wanted: ReadonlyMap<string, CollectionSchema>,
+	): void => {
+		for (const other of [schema, ...wanted.values()].flatMap(citedSchemaIds))
+			if (other !== id && !wanted.has(other)) forget(other);
+		for (const [other, found] of wanted)
+			if (entries.get(other)?.text !== JSON.stringify(found)) forget(other);
+	};
+	const registerCited = (wanted: ReadonlyMap<string, CollectionSchema>) => {
+		for (const [other, found] of wanted) {
+			const known = entries.get(other);
+			if (known) touch(other, known);
+			else {
+				ajv.addSchema(found, other);
+				entries.set(other, {
+					text: JSON.stringify(found),
+					id: other,
+					cites: citedSchemaIds(found),
+				});
+			}
+		}
+	};
+	const compileOwn = (
+		schema: CollectionSchema,
+		text: string,
+		id: string | null,
+	): CompiledSchema => {
 		const key = id ?? text;
-		const known = compiled.get(key);
-		if (known?.text === text) {
-			compiled.delete(key);
-			compiled.set(key, known);
-			return known.validate;
+		if (entries.get(key)?.text !== text) forget(key);
+		const entry = entries.get(key);
+		let validate = entry?.validate;
+		if (!validate) {
+			try {
+				validate = compileEntry(ajv, schema, id, !entry);
+			} catch (error) {
+				entries.delete(key);
+				throw error;
+			}
 		}
-		if (id !== null) {
-			const reference = JSON.stringify(id);
-			for (const [other, entry] of [...compiled])
-				if (other === key || entry.text.includes(reference))
-					forget(other, entry);
-		}
-		const validate = ajv.compile(schema);
-		compiled.set(key, { text, validate });
-		for (const [oldest, entry] of compiled) {
-			if (compiled.size <= limit) break;
-			forget(oldest, entry);
-		}
+		entries.delete(key);
+		entries.set(key, { text, id, cites: citedSchemaIds(schema), validate });
 		return validate;
 	};
+	const evictBeyondLimit = (kept: string): void => {
+		for (const oldest of [...entries.keys()]) {
+			if (entries.size <= limit) break;
+			if (oldest !== kept) forget(oldest);
+		}
+	};
+	return (schema, cited) => {
+		const text = JSON.stringify(schema);
+		const id = typeof schema.$id === "string" ? schema.$id : null;
+		const wanted = citedSchemasFrom(schema, (other) => cited.get(other));
+		dropStale(schema, id, wanted);
+		registerCited(wanted);
+		const validate = compileOwn(schema, text, id);
+		evictBeyondLimit(id ?? text);
+		return validate;
+	};
+}
+
+/** Compile `schema`; one with an `$id` is registered under it first unless
+ * it already is, and leaves `ajv` again when its compilation fails. */
+function compileEntry(
+	ajv: Ajv,
+	schema: CollectionSchema,
+	id: string | null,
+	register: boolean,
+): CompiledSchema {
+	if (id === null) return ajv.compile(schema);
+	if (register) ajv.addSchema(schema, id);
+	try {
+		const validate = ajv.getSchema(id);
+		if (!validate) throw new Error(`Schema "${id}" is not registered.`);
+		return validate;
+	} catch (error) {
+		ajv.removeSchema(id);
+		throw error;
+	}
 }
 
 function validateCollectionSchema(

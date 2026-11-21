@@ -1,6 +1,9 @@
 import type { Collection, CollectionValidator } from "@maket/shared";
-import { formatCollectionTemplateIssues } from "@maket/shared";
-import type { CollectionRepository } from "@maket/store";
+import {
+	formatCollectionTemplateIssues,
+	loadCitedSchemas,
+} from "@maket/shared";
+import type { CollectionRepository, CollectionSchemaEntry } from "@maket/store";
 import type { Implementation } from "./implementation.js";
 import { NOW_SECONDS, type Session, type TenantScope } from "./session.js";
 
@@ -38,7 +41,21 @@ export function createCollectionRepository(
 		members: `SELECT id, position, data FROM maket.collection_rows
       WHERE ${scope.is()} AND collection_name = $2 ORDER BY position ASC`,
 		remove: `DELETE FROM maket.collections WHERE ${scope.is()} AND name = $2`,
+		schemaById: `SELECT name, schema FROM maket.collections
+      WHERE ${scope.is()} AND schema->>'$id' = $2
+      ORDER BY updated_at DESC, name DESC LIMIT 1`,
 	};
+
+	async function schemaById(
+		db: Session,
+		id: string,
+	): Promise<CollectionSchemaEntry | null> {
+		const row = await db.row<{ name: string; schema: Collection["schema"] }>(
+			sql.schemaById,
+			[id],
+		);
+		return row ? { name: row.name, schema: row.schema } : null;
+	}
 
 	async function withMembers(
 		db: Session,
@@ -58,8 +75,14 @@ export function createCollectionRepository(
 	}
 
 	return {
-		async saveCollection(db, c) {
-			const issues = validator.validateCollection(c);
+		async saveCollection(db, c, options = {}) {
+			const extra = options.citedSchemas;
+			const cited = await loadCitedSchemas(
+				c.schema,
+				async (id) =>
+					extra?.get(id) ?? (await schemaById(db, id))?.schema ?? null,
+			);
+			const issues = validator.validateCollection(c, cited);
 			if (issues.length > 0)
 				throw new Error(formatCollectionTemplateIssues(issues));
 			await db.run(sql.upsert, [
@@ -85,6 +108,9 @@ export function createCollectionRepository(
 		async loadCollection(db, name) {
 			const row = await db.row<CollectionRow>(sql.one, [name]);
 			return row ? await withMembers(db, row) : null;
+		},
+		async loadCollectionSchema(db, id) {
+			return await schemaById(db, id);
 		},
 		async deleteCollection(db, name) {
 			return (await db.run(sql.remove, [name])) > 0;
