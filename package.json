@@ -23,7 +23,8 @@
   },
   "overrides": {
     "tar": "7.5.22",
-    "tmp": "0.2.7"
+    "tmp": "0.2.7",
+    "extract-zip": "npm:@electron-internal/extract-zip@1.0.8"
   },
   "scripts": {
     "build:client": "npm run build -w @maket/client && npm run build:mcp-view",
