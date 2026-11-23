@@ -24,7 +24,14 @@
   "overrides": {
     "tar": "7.5.22",
     "tmp": "0.2.7",
-    "extract-zip": "npm:@electron-internal/extract-zip@1.0.8"
+    "extract-zip": "npm:@electron-internal/extract-zip@1.0.8",
+    "@electron/universal": {
+      "minimatch@9": "11.0.9"
+    },
+    "test-exclude": {
+      "glob": "14.0.6",
+      "minimatch@10": "11.0.9"
+    }
   },
   "scripts": {
     "build:client": "npm run build -w @maket/client && npm run build:mcp-view",
@@ -64,13 +71,13 @@
     "prepare": "lefthook install"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.5.7",
+    "@biomejs/biome": "^2.5.12",
     "@modelcontextprotocol/client": "^2.0.0",
     "@types/semver": "^7.8.0",
     "@vitest/coverage-v8": "^4.1.10",
     "c8": "^12.0.0",
     "esbuild": "^0.28.1",
-    "fast-check": "4.10.2",
+    "fast-check": "4.11.0",
     "istanbul-lib-coverage": "^3.2.2",
     "istanbul-lib-report": "^3.0.1",
     "istanbul-reports": "^3.2.0",
