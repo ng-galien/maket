@@ -2010,7 +2010,7 @@ function StateValueEditor({
 					type="text"
 					value="null"
 					readOnly
-					className="h-9 w-full rounded-lg border border-border bg-input px-3 font-mono text-sm text-text-1 outline-none"
+					className="h-9 w-full rounded-lg border border-border bg-input px-3 font-mono text-sm text-text-1 outline-hidden"
 				/>
 			) : (
 				<input
@@ -2024,7 +2024,7 @@ function StateValueEditor({
 						setInvalid(false);
 					}}
 					aria-invalid={invalid}
-					className="h-9 w-full rounded-lg border border-border bg-input px-3 text-sm text-text-1 outline-none focus:border-accent"
+					className="h-9 w-full rounded-lg border border-border bg-input px-3 text-sm text-text-1 outline-hidden focus:border-accent"
 				/>
 			)}
 			{invalid && (

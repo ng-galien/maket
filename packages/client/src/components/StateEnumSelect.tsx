@@ -129,7 +129,11 @@ export function StateEnumSelect({ state, root, onCancel, onSubmit }: Props) {
 				} else if (event.key === "End") {
 					event.preventDefault();
 					move(state.options.length - 1);
-				} else if (event.key === "Enter" || event.key === " ") {
+				} else if (
+					(event.key === "Enter" || event.key === " ") &&
+					!event.nativeEvent.isComposing &&
+					event.keyCode !== 229
+				) {
 					event.preventDefault();
 					choose(activeIndex);
 				} else if (event.key === "Escape") {

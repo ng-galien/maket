@@ -360,7 +360,7 @@ function ViewerBar({
 				title={t("viewer_open_file")}
 				aria-label={t("viewer_open_file")}
 				onClick={() => inputRef.current?.click()}
-				className="hidden size-10 items-center justify-center rounded-xl text-text-3 transition-colors hover:bg-input hover:text-text-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 sm:flex"
+				className="hidden size-10 items-center justify-center rounded-xl text-text-3 transition-colors hover:bg-input hover:text-text-1 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent/40 sm:flex"
 			>
 				<FileUp size={14} />
 			</button>
@@ -369,7 +369,7 @@ function ViewerBar({
 				title={t("viewer_toggle_dark")}
 				aria-label={t("viewer_toggle_dark")}
 				onClick={() => useStore.getState().toggleDarkMode()}
-				className="hidden size-10 items-center justify-center rounded-xl text-text-3 transition-colors hover:bg-input hover:text-text-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 sm:flex"
+				className="hidden size-10 items-center justify-center rounded-xl text-text-3 transition-colors hover:bg-input hover:text-text-1 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent/40 sm:flex"
 			>
 				{darkMode ? <Sun size={14} /> : <Moon size={14} />}
 			</button>
@@ -439,7 +439,7 @@ function ViewerMobileActions({
 				aria-label={t("viewer_more_actions")}
 				aria-expanded={open}
 				onClick={() => setOpen((value) => !value)}
-				className="flex size-10 items-center justify-center rounded-xl text-text-3 transition-colors hover:bg-input hover:text-text-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+				className="flex size-10 items-center justify-center rounded-xl text-text-3 transition-colors hover:bg-input hover:text-text-1 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent/40"
 			>
 				<MoreHorizontal size={18} />
 			</button>
@@ -457,7 +457,7 @@ function ViewerMobileActions({
 							setOpen(false);
 							onOpenFile();
 						}}
-						className="flex h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-text-2 outline-none transition-colors hover:bg-input focus-visible:bg-input focus-visible:text-text-1"
+						className="flex h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-text-2 outline-hidden transition-colors hover:bg-input focus-visible:bg-input focus-visible:text-text-1"
 					>
 						<FileUp size={16} />
 						{t("viewer_open_file")}
@@ -468,7 +468,7 @@ function ViewerMobileActions({
 							onToggleDarkMode();
 							setOpen(false);
 						}}
-						className="flex h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-text-2 outline-none transition-colors hover:bg-input focus-visible:bg-input focus-visible:text-text-1"
+						className="flex h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-text-2 outline-hidden transition-colors hover:bg-input focus-visible:bg-input focus-visible:text-text-1"
 					>
 						{darkMode ? <Sun size={16} /> : <Moon size={16} />}
 						{t("viewer_toggle_dark")}

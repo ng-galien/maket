@@ -44,10 +44,23 @@ interface JsonRpcMessage {
 	error?: { message?: string };
 }
 
+function resolveInitialHostOrigin(): string | null {
+	if (!document.referrer) return null;
+	try {
+		const url = new URL(document.referrer);
+		return url.protocol === "http:" || url.protocol === "https:"
+			? url.origin
+			: null;
+	} catch {
+		return null;
+	}
+}
+
 /** Connect to the host: the handshake starts at once; events arrive as the
  * host sends them. */
 export function connectMcpApp(events: BridgeEvents): McpAppBridge {
 	const target = window.parent;
+	let hostOrigin = resolveInitialHostOrigin();
 	let nextId = 1;
 	let initialized = false;
 	let lastSize: { width?: number; height: number } | null = null;
@@ -55,7 +68,10 @@ export function connectMcpApp(events: BridgeEvents): McpAppBridge {
 		number | string,
 		{ resolve: (value: unknown) => void; reject: (error: unknown) => void }
 	>();
-	const send = (message: JsonRpcMessage) => target.postMessage(message, "*");
+	const send = (message: JsonRpcMessage) => {
+		const targetOrigin = hostOrigin ?? "*";
+		target.postMessage(message, targetOrigin);
+	};
 	const request = (method: string, params: unknown) =>
 		new Promise<unknown>((resolve, reject) => {
 			const id = nextId++;
@@ -67,6 +83,17 @@ export function connectMcpApp(events: BridgeEvents): McpAppBridge {
 
 	window.addEventListener("message", (event) => {
 		if (event.source !== target) return;
+		if (
+			hostOrigin &&
+			event.origin &&
+			event.origin !== "null" &&
+			event.origin !== hostOrigin
+		) {
+			return;
+		}
+		if (!hostOrigin && event.origin && event.origin !== "null") {
+			hostOrigin = event.origin;
+		}
 		const message = event.data as JsonRpcMessage | undefined;
 		if (message?.jsonrpc !== "2.0") return;
 		if (message.method === undefined && message.id !== undefined) {

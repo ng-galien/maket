@@ -974,7 +974,7 @@ function ReaderZoomControls({
 					title={t("fit")}
 					aria-label={`${t("fit")} — ${percentage}%`}
 					onClick={zoom.reset}
-					className={`${variant === "minimal" ? "h-8 min-w-11 px-1" : "h-9 min-w-14 px-2"} rounded-md text-xs font-semibold tabular-nums text-text-2 transition-colors hover:bg-input hover:text-text-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40`}
+					className={`${variant === "minimal" ? "h-8 min-w-11 px-1" : "h-9 min-w-14 px-2"} rounded-md text-xs font-semibold tabular-nums text-text-2 transition-colors hover:bg-input hover:text-text-1 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent/40`}
 				>
 					{percentage}%
 				</button>
@@ -1111,8 +1111,8 @@ export function ReaderDocumentPicker({
 				onKeyDown={model.onTriggerKeyDown}
 				className={
 					variant === "header"
-						? "group flex h-6 max-w-full min-w-0 items-center gap-1 rounded-sm text-left text-base font-semibold text-text-1 outline-none transition-colors duration-100 hover:text-accent focus-visible:ring-2 focus-visible:ring-accent/30"
-						: "group flex h-9 w-full min-w-0 items-center gap-2.5 rounded-md border border-transparent bg-input/70 px-3 text-left text-sm font-semibold text-text-1 outline-none transition-[background-color,border-color,box-shadow] duration-150 hover:border-border hover:bg-input focus-visible:border-accent/40 focus-visible:ring-2 focus-visible:ring-accent/30"
+						? "group flex h-6 max-w-full min-w-0 items-center gap-1 rounded-sm text-left text-base font-semibold text-text-1 outline-hidden transition-colors duration-100 hover:text-accent focus-visible:ring-2 focus-visible:ring-accent/30"
+						: "group flex h-9 w-full min-w-0 items-center gap-2.5 rounded-md border border-transparent bg-input/70 px-3 text-left text-sm font-semibold text-text-1 outline-hidden transition-[background-color,border-color,box-shadow] duration-150 hover:border-border hover:bg-input focus-visible:border-accent/40 focus-visible:ring-2 focus-visible:ring-accent/30"
 				}
 			>
 				<span className="min-w-0 flex-1 truncate">{docName}</span>
@@ -1490,7 +1490,7 @@ function DocumentListCommand({
 			title={label}
 			disabled={disabled}
 			onClick={onClick}
-			className="flex h-6 w-6 items-center justify-center rounded-sm text-text-3 transition-colors hover:bg-black/[0.05] hover:text-text-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-text-3"
+			className="flex h-6 w-6 items-center justify-center rounded-sm text-text-3 transition-colors hover:bg-black/[0.05] hover:text-text-1 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent/30 disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-text-3"
 		>
 			{children}
 		</button>
@@ -1561,7 +1561,7 @@ function ReaderDocumentOption({
 					if (event.key === "Tab" && (pinAction || onCloseDocument)) return;
 					model.onOptionKeyDown(event, index);
 				}}
-				className={`relative flex min-h-12 w-full items-center gap-3 rounded-md px-2.5 py-1.5 text-left outline-none transition-colors ${pinAction && onCloseDocument ? "pr-18" : pinAction || onCloseDocument ? "pr-10" : ""} ${selected ? "bg-accent-soft text-text-1" : "text-text-2 hover:bg-input focus-visible:bg-input focus-visible:text-text-1"}`}
+				className={`relative flex min-h-12 w-full items-center gap-3 rounded-md px-2.5 py-1.5 text-left outline-hidden transition-colors ${pinAction && onCloseDocument ? "pr-18" : pinAction || onCloseDocument ? "pr-10" : ""} ${selected ? "bg-accent-soft text-text-1" : "text-text-2 hover:bg-input focus-visible:bg-input focus-visible:text-text-1"}`}
 			>
 				{selected && (
 					<span className="absolute inset-y-2 left-0 w-0.5 rounded-r bg-accent" />
@@ -1591,7 +1591,7 @@ function ReaderDocumentOption({
 					title={t(document.pinned ? "unpin_document" : "pin_document", {
 						name,
 					})}
-					className={`absolute ${onCloseDocument ? "right-9" : "right-1.5"} top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-sm transition-colors hover:bg-black/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 ${document.pinned ? "text-accent" : "text-text-3 hover:text-text-1"}`}
+					className={`absolute ${onCloseDocument ? "right-9" : "right-1.5"} top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-sm transition-colors hover:bg-black/[0.05] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent/30 ${document.pinned ? "text-accent" : "text-text-3 hover:text-text-1"}`}
 				>
 					<Pin
 						size={14}

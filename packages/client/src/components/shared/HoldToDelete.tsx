@@ -55,6 +55,18 @@ export function HoldToDelete({
 		rafRef.current = requestAnimationFrame(tick);
 	};
 
+	const beginKeyboard = (e: React.KeyboardEvent) => {
+		if (e.key !== "Enter" && e.key !== " ") return;
+		e.preventDefault();
+		if (firedRef.current || e.repeat || rafRef.current != null) return;
+		rafRef.current = requestAnimationFrame(tick);
+	};
+
+	const endKeyboard = (e: React.KeyboardEvent) => {
+		if (e.key !== "Enter" && e.key !== " ") return;
+		end();
+	};
+
 	const end = () => {
 		if (firedRef.current) return;
 		stop();
@@ -82,7 +94,10 @@ export function HoldToDelete({
 				onPointerUp={end}
 				onPointerLeave={end}
 				onPointerCancel={end}
-				className={`relative flex-1 min-w-0 flex items-center select-none text-left focus:outline-none ${compact ? "h-9 gap-2" : "gap-2.5 py-1"}`}
+				onKeyDown={beginKeyboard}
+				onKeyUp={endKeyboard}
+				onBlur={end}
+				className={`relative flex-1 min-w-0 flex items-center select-none text-left focus:outline-hidden focus-visible:ring-2 focus-visible:ring-danger rounded-sm ${compact ? "h-9 gap-2" : "gap-2.5 py-1"}`}
 			>
 				<div
 					className={`flex items-center justify-center flex-shrink-0 ${compact ? "" : "w-7 h-7 rounded-md bg-danger/15"}`}

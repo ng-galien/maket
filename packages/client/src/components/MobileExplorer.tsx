@@ -408,7 +408,7 @@ function ExplorerSearch({
 					placeholder={t("mobile_explorer_search")}
 					value={query}
 					onChange={(e) => onChange(e.target.value)}
-					className="min-w-0 flex-1 bg-transparent py-3 text-[16px] text-text-1 outline-none"
+					className="min-w-0 flex-1 bg-transparent py-3 text-[16px] text-text-1 outline-hidden"
 				/>
 				{query && (
 					<button

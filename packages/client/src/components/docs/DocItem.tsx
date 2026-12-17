@@ -444,7 +444,7 @@ export function DocPinButton({
 				event.stopPropagation();
 				actions.togglePin();
 			}}
-			className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-[opacity,color,background-color] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 ${
+			className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-[opacity,color,background-color] focus-visible:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent/30 ${
 				model.pinned
 					? "text-accent hover:bg-accent/10"
 					: "text-text-3 opacity-0 hover:bg-black/[0.05] hover:text-text-1 group-hover:opacity-100 group-hover/card:opacity-100"
@@ -480,7 +480,7 @@ function DocViewButton({
 				model.focused
 					? "bg-accent/10 text-accent"
 					: "text-accent/55 hover:bg-accent/10 hover:text-accent"
-			} focus-visible:bg-accent/10 focus-visible:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30`}
+			} focus-visible:bg-accent/10 focus-visible:text-accent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent/30`}
 		>
 			<Eye size={16} strokeWidth={2} aria-hidden />
 		</button>

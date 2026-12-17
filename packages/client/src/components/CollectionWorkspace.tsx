@@ -522,7 +522,7 @@ function SchemaToolbar({
 				onChange={(event) => updateDescription(event.target.value, setDraft)}
 				placeholder={t("collection_description_placeholder")}
 				title={draft.description ?? ""}
-				className="h-7 min-w-36 flex-1 rounded-sm border border-border bg-panel px-2 text-xs text-text-2 outline-none focus:ring-2 focus:ring-accent/25"
+				className="h-7 min-w-36 flex-1 rounded-sm border border-border bg-panel px-2 text-xs text-text-2 outline-hidden focus:ring-2 focus:ring-accent/25"
 			/>
 			<div className="flex items-center gap-1.5 min-w-0">
 				<Columns3
@@ -537,10 +537,16 @@ function SchemaToolbar({
 						setFieldError("");
 					}}
 					onKeyDown={(event) => {
-						if (event.key === "Enter") submitField();
+						if (
+							event.key === "Enter" &&
+							!event.nativeEvent.isComposing &&
+							event.keyCode !== 229
+						) {
+							submitField();
+						}
 					}}
 					placeholder={t("collection_new_field_placeholder")}
-					className="w-32 h-7 bg-panel rounded-md px-2 text-xs text-text-1 outline-none focus:ring-2 focus:ring-accent/25"
+					className="w-32 h-7 bg-panel rounded-md px-2 text-xs text-text-1 outline-hidden focus:ring-2 focus:ring-accent/25"
 				/>
 				<FieldTypeSelect value={fieldType} onChange={setFieldType} />
 				<button
@@ -579,7 +585,7 @@ function FieldTypeSelect({
 			title={t("collection_field_type")}
 			aria-label={t("collection_field_type")}
 			onChange={(event) => onChange(event.target.value as FieldType)}
-			className="h-7 bg-panel rounded-md px-1.5 text-xs text-text-2 outline-none focus:ring-2 focus:ring-accent/25"
+			className="h-7 bg-panel rounded-md px-1.5 text-xs text-text-2 outline-hidden focus:ring-2 focus:ring-accent/25"
 		>
 			{fieldTypes.map((type) => (
 				<option key={type} value={type}>
@@ -814,7 +820,7 @@ function CollectionGridEditor({
 					commit(event.target.value || undefined, true);
 					onClose(true);
 				}}
-				className="h-full w-full border-0 bg-panel px-2 text-xs text-text-1 outline-none"
+				className="h-full w-full border-0 bg-panel px-2 text-xs text-text-1 outline-hidden"
 			>
 				{(!field.required || raw === "") && <option value="">—</option>}
 				{raw !== "" && !options.includes(raw) && (
@@ -862,7 +868,7 @@ function CollectionGridEditor({
 				);
 			}}
 			onBlur={() => onClose(true)}
-			className="h-full w-full border-0 bg-panel px-2 text-xs text-text-1 outline-none"
+			className="h-full w-full border-0 bg-panel px-2 text-xs text-text-1 outline-hidden"
 		/>
 	);
 }

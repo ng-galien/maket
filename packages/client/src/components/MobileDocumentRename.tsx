@@ -67,13 +67,17 @@ export function MobileDocumentRename({
 						onChange={(event) => onChange(event.target.value)}
 						onFocus={(event) => event.target.select()}
 						onKeyDown={(event) => {
-							if (event.key === "Enter") {
+							if (
+								event.key === "Enter" &&
+								!event.nativeEvent.isComposing &&
+								event.keyCode !== 229
+							) {
 								event.preventDefault();
 								onSubmit();
 							}
 						}}
 						aria-invalid={error ? true : undefined}
-						className="min-h-12 rounded-xl border border-border bg-input px-3 text-base outline-none focus:ring-2 focus:ring-accent"
+						className="min-h-12 rounded-xl border border-border bg-input px-3 text-base outline-hidden focus:ring-2 focus:ring-accent"
 					/>
 				</label>
 				{error && (

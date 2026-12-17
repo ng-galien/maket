@@ -38,7 +38,7 @@ export function InspectorSelect({
 						setOpen(true);
 					}
 				}}
-				className="flex h-9 w-full min-w-0 items-center gap-2 rounded-md bg-input px-3 text-left text-sm text-text-1 transition-colors hover:bg-border/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40"
+				className="flex h-9 w-full min-w-0 items-center gap-2 rounded-md bg-input px-3 text-left text-sm text-text-1 transition-colors hover:bg-border/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40"
 			>
 				<span className="min-w-0 flex-1 truncate">
 					{selected?.label ?? value}
@@ -76,7 +76,7 @@ export function InspectorSelect({
 									setOpen(false);
 									onChange(option.value);
 								}}
-								className="flex h-8 w-full items-center gap-2 px-3 text-left text-sm text-text-1 outline-none hover:bg-input focus:bg-input disabled:opacity-40"
+								className="flex h-8 w-full items-center gap-2 px-3 text-left text-sm text-text-1 outline-hidden hover:bg-input focus:bg-input disabled:opacity-40"
 							>
 								<span className="min-w-0 flex-1 truncate">{option.label}</span>
 								{value === option.value && (

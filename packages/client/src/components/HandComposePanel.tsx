@@ -307,7 +307,7 @@ function PlacedGeometry({
 									),
 								);
 							}}
-							className="mt-1.5 h-9 w-full rounded-md bg-input px-3 text-sm text-text-1 outline-none focus-visible:ring-2 focus-visible:ring-accent"
+							className="mt-1.5 h-9 w-full rounded-md bg-input px-3 text-sm text-text-1 outline-hidden focus-visible:ring-2 focus-visible:ring-accent"
 						/>
 					</label>
 				))}

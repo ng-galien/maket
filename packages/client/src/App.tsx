@@ -153,7 +153,7 @@ export default function App() {
 	]);
 
 	return (
-		<div className="relative h-full w-full bg-[#111111]">
+		<div className="relative h-full w-full bg-app">
 			{configurationFailed ? (
 				<DesktopConfigurationError error={configuration.error} />
 			) : configurationRequired && !settingsOpen ? (
@@ -177,14 +177,14 @@ export default function App() {
 					data-desktop-workspace-loading
 					role={workspaceRevealed ? undefined : "status"}
 					aria-hidden={workspaceRevealed}
-					className={`absolute inset-0 z-[1000] flex items-center justify-center bg-[#111111] transition-opacity duration-150 ${
+					className={`absolute inset-0 z-[1000] flex items-center justify-center bg-app transition-opacity duration-150 ${
 						workspaceRevealed ? "pointer-events-none opacity-0" : "opacity-100"
 					}`}
 				>
 					<div className="flex items-center gap-2 font-sans text-xs text-zinc-500">
 						<span
 							aria-hidden="true"
-							className="h-1.5 w-1.5 animate-pulse rounded-full bg-zinc-500"
+							className="h-1.5 w-1.5 animate-pulse motion-reduce:animate-none rounded-full bg-zinc-500"
 						/>
 						<span>{t("loading")}</span>
 					</div>

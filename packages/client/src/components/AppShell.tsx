@@ -115,7 +115,7 @@ export function AppShell({ locked }: { locked: boolean }) {
 								tabIndex={-1}
 								data-canvas-workspace
 								data-document-preview={expandedDocumentPreview || undefined}
-								className={`relative min-h-0 flex-1 outline-none transition-[flex-basis,opacity] duration-200 ${
+								className={`relative min-h-0 flex-1 outline-hidden transition-[flex-basis,opacity] duration-200 ${
 									dataOnly
 										? "hidden"
 										: expandedDocumentPreview
@@ -134,7 +134,7 @@ export function AppShell({ locked }: { locked: boolean }) {
 									<button
 										type="button"
 										onClick={() => setDataDockMode("split")}
-										className="absolute inset-0 z-10 flex items-start justify-center bg-app/10 pt-3 text-xs font-semibold text-text-2 transition-colors hover:bg-app/25 hover:text-text-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+										className="absolute inset-0 z-10 flex items-start justify-center bg-app/10 pt-3 text-xs font-semibold text-text-2 transition-colors hover:bg-app/25 hover:text-text-1 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
 									>
 										<span className="rounded-full border border-border bg-panel/95 px-3 py-1 shadow-sm">
 											{t("collection_document_return_split")}

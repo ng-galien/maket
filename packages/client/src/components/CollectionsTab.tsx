@@ -360,11 +360,17 @@ function NewCollectionForm({
 				value={name}
 				onChange={(event) => setName(event.target.value)}
 				onKeyDown={(event) => {
-					if (event.key === "Enter") create();
+					if (
+						event.key === "Enter" &&
+						!event.nativeEvent.isComposing &&
+						event.keyCode !== 229
+					) {
+						create();
+					}
 					if (event.key === "Escape") onDone();
 				}}
 				placeholder={t("collection_name_placeholder")}
-				className="h-8 min-w-0 flex-1 rounded-md bg-input px-2 text-sm text-text-1 outline-none focus:ring-2 focus:ring-accent/25"
+				className="h-8 min-w-0 flex-1 rounded-md bg-input px-2 text-sm text-text-1 outline-hidden focus:ring-2 focus:ring-accent/25"
 			/>
 			<button
 				type="button"

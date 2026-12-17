@@ -125,8 +125,8 @@
   /* ---------- Accent (emerald) ---------- */
   --color-accent: #10b981;
   --color-accent-contrast: #000000;
-  --color-accent-soft: color-mix(in srgb, var(--color-accent) 10%, transparent);
-  --color-accent-border: color-mix(in srgb, var(--color-accent) 24%, transparent);
+  --color-accent-soft: color-mix(in oklab, var(--color-accent) 10%, transparent);
+  --color-accent-border: color-mix(in oklab, var(--color-accent) 24%, transparent);
 
   /* ---------- Danger ---------- */
   --color-danger: light-dark(#ef4444, #f87171);
@@ -163,8 +163,8 @@
   --shadow-md: 0 4px 16px light-dark(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.25));
   --shadow-lg: 0 8px 40px light-dark(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.3));
   --shadow-xl: 0 20px 60px light-dark(rgba(0, 0, 0, 0.15), rgba(0, 0, 0, 0.4));
-  --shadow-accent-soft: 0 8px 24px color-mix(in srgb, var(--color-accent) 12%, transparent);
-  --shadow-accent: 0 8px 24px color-mix(in srgb, var(--color-accent) 18%, transparent);
+  --shadow-accent-soft: 0 8px 24px color-mix(in oklab, var(--color-accent) 12%, transparent);
+  --shadow-accent: 0 8px 24px color-mix(in oklab, var(--color-accent) 18%, transparent);
   --shadow-canvas: 0 8px 40px light-dark(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.3)),
     0 2px 8px light-dark(rgba(0, 0, 0, 0.08), rgba(0, 0, 0, 0.2));
 
@@ -276,11 +276,11 @@ button[data-library-pin]:focus-visible {
 }
 
 .library-scroll-area[data-scrolling="true"] {
-  scrollbar-color: color-mix(in srgb, var(--color-accent) 42%, var(--color-border-hover)) transparent;
+  scrollbar-color: color-mix(in oklab, var(--color-accent) 42%, var(--color-border-hover)) transparent;
 }
 
 .library-scroll-area[data-scrolling="true"]::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--color-accent) 42%, var(--color-border-hover));
+  background: color-mix(in oklab, var(--color-accent) 42%, var(--color-border-hover));
   background-clip: padding-box;
 }
 
@@ -450,7 +450,7 @@ button[data-library-pin]:focus-visible {
 .annotation-marker-delete {
 	outline: 2px dashed var(--color-danger);
 	outline-offset: 2px;
-	background: color-mix(in srgb, var(--color-danger) 12%, transparent);
+	background: color-mix(in oklab, var(--color-danger) 12%, transparent);
 }
 .annotation-marker-badge {
 	content: "";
@@ -523,12 +523,12 @@ button[data-library-pin]:focus-visible {
 [data-doc][data-maket-message-target] {
 	outline: 5px solid var(--color-accent) !important;
 	outline-offset: 5px !important;
-	box-shadow: 0 0 0 12px color-mix(in srgb, var(--color-accent) 28%, transparent) !important;
+	box-shadow: 0 0 0 12px color-mix(in oklab, var(--color-accent) 28%, transparent) !important;
 	animation: maket-message-target-pulse 700ms ease-in-out infinite alternate;
 }
 @keyframes maket-message-target-pulse {
 	to {
-		box-shadow: 0 0 0 18px color-mix(in srgb, var(--color-accent) 10%, transparent);
+		box-shadow: 0 0 0 18px color-mix(in oklab, var(--color-accent) 10%, transparent);
 	}
 }
 @media (prefers-reduced-motion: reduce) {
@@ -579,7 +579,7 @@ button[data-library-pin]:focus-visible {
 [data-reader-appearance="app"] .page-canvas.reader-page {
 	border: 0;
 	box-shadow:
-		0 0 0 1px color-mix(in srgb, var(--color-border) 70%, transparent),
+		0 0 0 1px color-mix(in oklab, var(--color-border) 70%, transparent),
 		0 10px 32px rgb(15 23 42 / 0.12);
 }
 

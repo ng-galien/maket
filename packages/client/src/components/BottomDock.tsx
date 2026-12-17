@@ -118,7 +118,7 @@ export function BottomDockResizeHandle({
 				setHeight(nextHeight);
 				saveBottomDockHeight(storageKey, nextHeight);
 			}}
-			className="group/resize relative flex h-2 shrink-0 cursor-row-resize items-center justify-center bg-panel focus-visible:outline-none"
+			className="group/resize relative flex h-2 shrink-0 cursor-row-resize items-center justify-center bg-panel focus-visible:outline-hidden"
 		>
 			<ResizeHandleFeedback orientation="horizontal" active={resizing} />
 		</div>

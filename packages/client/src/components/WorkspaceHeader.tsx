@@ -306,7 +306,7 @@ function MaketBrandButton({
 			onClick={onClick}
 			title="Maket"
 			aria-label={ariaLabel}
-			className="shrink-0 rounded-sm opacity-90 transition-opacity duration-100 hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+			className="shrink-0 rounded-sm opacity-90 transition-opacity duration-100 hover:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent"
 		>
 			<img
 				src={browserPath("/favicon.svg?v=4")}

@@ -101,12 +101,12 @@ async function handlePrint(
 ): Promise<void> {
 	const name = req.query.name as string | undefined;
 	if (!name) {
-		res.status(400).send("Missing ?name= parameter");
+		res.status(400).type("text/plain").send("Missing ?name= parameter");
 		return;
 	}
 	const d = await documents.resolveOrLoad(name);
 	if (!d) {
-		res.status(400).send(`Document "${name}" not found`);
+		res.status(400).type("text/plain").send(`Document "${name}" not found`);
 		return;
 	}
 	try {
@@ -123,7 +123,7 @@ async function handlePrint(
 			.map((p) => p.html)
 			.filter(Boolean) as string[];
 		if (!rawHtmls.length) {
-			res.status(400).send("No pages with HTML content");
+			res.status(400).type("text/plain").send("No pages with HTML content");
 			return;
 		}
 		const charteCssStr = await documents.charteCss(rendered);
@@ -150,6 +150,7 @@ async function handlePrint(
 	} catch (error) {
 		res
 			.status(400)
+			.type("text/plain")
 			.send(error instanceof Error ? error.message : String(error));
 	}
 }

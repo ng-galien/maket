@@ -1254,7 +1254,7 @@ function PhotoTileThumbnail({
 		<button
 			type="button"
 			onClick={onClick}
-			className={`relative aspect-[4/3] w-full overflow-hidden rounded-md outline-none transition-shadow ${
+			className={`relative aspect-[4/3] w-full overflow-hidden rounded-md outline-hidden transition-shadow ${
 				checked
 					? "ring-2 ring-accent ring-offset-1 ring-offset-panel"
 					: "hover:ring-2 hover:ring-accent/30"

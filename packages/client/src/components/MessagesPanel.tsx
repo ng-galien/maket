@@ -312,13 +312,13 @@ function MessageEditor({
 					}
 				}}
 				rows={2}
-				className="w-full resize-none rounded-md bg-accent/5 px-2.5 py-2 text-[14px] leading-[20px] text-text-1 outline-none ring-2 ring-accent/30"
+				className="w-full resize-none rounded-md bg-accent/5 px-2.5 py-2 text-[14px] leading-[20px] text-text-1 outline-hidden ring-2 ring-accent/30"
 			/>
 			<div className="flex items-center justify-end gap-1.5">
 				<button
 					type="button"
 					onClick={onCancel}
-					className="h-7 rounded-md px-2.5 text-xs font-medium text-text-2 hover:bg-input hover:text-text-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+					className="h-7 rounded-md px-2.5 text-xs font-medium text-text-2 hover:bg-input hover:text-text-1 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent"
 				>
 					{t("cancel")}
 				</button>
@@ -327,12 +327,12 @@ function MessageEditor({
 					onClick={commit}
 					disabled={saving || !value.trim()}
 					aria-busy={saving}
-					className="flex h-7 items-center gap-1 rounded-md bg-accent px-2.5 text-xs font-semibold text-accent-contrast hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-35"
+					className="flex h-7 items-center gap-1 rounded-md bg-accent px-2.5 text-xs font-semibold text-accent-contrast hover:brightness-110 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-35"
 				>
 					{saving && (
 						<LoaderCircle
 							size={12}
-							className="animate-spin"
+							className="animate-spin motion-reduce:animate-none"
 							aria-hidden="true"
 						/>
 					)}
@@ -344,7 +344,7 @@ function MessageEditor({
 }
 
 const iconButton =
-	"inline-flex h-7 w-7 items-center justify-center rounded-sm text-text-3 transition-colors focus-visible:outline-none focus-visible:ring-2 disabled:opacity-50";
+	"inline-flex h-7 w-7 items-center justify-center rounded-sm text-text-3 transition-colors focus-visible:outline-hidden focus-visible:ring-2 disabled:opacity-50";
 
 function MessageCard({
 	msg,
@@ -451,7 +451,7 @@ function MessageCard({
 							{busy === "opening" ? (
 								<LoaderCircle
 									size={14}
-									className="animate-spin"
+									className="animate-spin motion-reduce:animate-none"
 									aria-hidden="true"
 								/>
 							) : (
@@ -493,7 +493,7 @@ function MessageCard({
 						{busy === "deleting" ? (
 							<LoaderCircle
 								size={14}
-								className="animate-spin"
+								className="animate-spin motion-reduce:animate-none"
 								aria-hidden="true"
 							/>
 						) : (
@@ -692,7 +692,7 @@ function MessageHeading({
 					onClick={onOpen}
 					disabled={busy}
 					title={t("pending_open_target")}
-					className="flex min-w-0 flex-1 rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+					className="flex min-w-0 flex-1 rounded-sm text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent"
 				>
 					<MessageScope msg={msg} />
 				</button>

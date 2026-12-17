@@ -32,10 +32,18 @@ async function handleGoogleOAuthCallback(
 	res: import("express").Response,
 ) {
 	const { config, gmailClient } = deps;
+	res.setHeader("Cache-Control", "no-store");
 	const code = typeof req.query.code === "string" ? req.query.code : "";
 	const state = typeof req.query.state === "string" ? req.query.state : "";
-	if (!code) return res.status(400).send("Missing authorization code");
-	if (!state) return res.status(400).send("Missing state parameter");
+	if (!code) {
+		return res
+			.status(400)
+			.type("text/plain")
+			.send("Missing authorization code");
+	}
+	if (!state) {
+		return res.status(400).type("text/plain").send("Missing state parameter");
+	}
 
 	try {
 		const redirectUri = `http://localhost:${config.PORT}/auth/google/callback`;
@@ -49,6 +57,7 @@ async function handleGoogleOAuthCallback(
 		);
 		res
 			.status(500)
+			.type("text/html; charset=utf-8")
 			.send(`<html><body style="font-family:system-ui;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;background:#f5f5f5">
       <div style="text-align:center"><h2 style="color:#c00">Connection failed</h2><p>${msg}</p></div>
     </body></html>`);

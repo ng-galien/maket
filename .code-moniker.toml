@@ -1,5 +1,9 @@
 default_rules = false
 
+[preset.modern-web]
+default_features = true
+enable = ["http-server", "pwa", "dark-mode"]
+
 [rules.taxonomy]
 patterns = ["dependency", "ownership", "call-flow", "hygiene"]
 components = [

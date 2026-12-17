@@ -296,7 +296,7 @@ function NewCategoryInput({ model }: { model: BulkCategoryPickerModel }) {
 			placeholder={t("bulk_new_category")}
 			onKeyDown={(event) => handleNewCategoryKey(event, model)}
 			onBlur={model.cancelCreating}
-			className="w-full px-3 py-1.5 text-sm bg-transparent outline-none placeholder:text-text-3 border-b border-accent/40"
+			className="w-full px-3 py-1.5 text-sm bg-transparent outline-hidden placeholder:text-text-3 border-b border-accent/40"
 		/>
 	);
 }

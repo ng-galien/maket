@@ -38,7 +38,7 @@ export const LibrarySearchField = forwardRef<
 				onChange={onChange}
 				placeholder={placeholder}
 				aria-label={inputProps?.["aria-label"] ?? placeholder}
-				className="h-8 w-full min-w-0 rounded-md bg-input pl-8 pr-8 text-sm text-text-1 outline-none placeholder:text-text-3 focus:ring-2 focus:ring-accent/20"
+				className="h-8 w-full min-w-0 rounded-md bg-input pl-8 pr-8 text-sm text-text-1 outline-hidden placeholder:text-text-3 focus:ring-2 focus:ring-accent/20"
 			/>
 			{value && (
 				<button

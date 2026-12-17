@@ -228,7 +228,10 @@ function OnboardingFooter({
 				className="inline-flex h-10 items-center gap-2 rounded-sm bg-accent px-4 text-sm font-semibold text-accent-contrast disabled:opacity-60"
 			>
 				{state.applying ? (
-					<LoaderCircle size={16} className="animate-spin" />
+					<LoaderCircle
+						size={16}
+						className="animate-spin motion-reduce:animate-none"
+					/>
 				) : state.awaitingClaude ? (
 					<Check size={16} />
 				) : null}

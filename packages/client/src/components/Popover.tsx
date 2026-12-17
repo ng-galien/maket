@@ -475,7 +475,7 @@ function PopoverView(model: NonNullable<ReturnType<typeof usePopoverModel>>) {
 						aria-pressed={flaggedDelete}
 						aria-label={flaggedDelete ? t("flagged_delete") : t("delete")}
 						title={flaggedDelete ? t("flagged_delete") : t("delete")}
-						className={`flex size-7 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger ${
+						className={`flex size-7 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-danger ${
 							flaggedDelete
 								? "bg-danger-soft text-danger"
 								: "text-text-3 hover:bg-danger-soft hover:text-danger"
@@ -517,7 +517,7 @@ function PopoverView(model: NonNullable<ReturnType<typeof usePopoverModel>>) {
 					}}
 					placeholder={t("message_placeholder")}
 					rows={3}
-					className="min-h-[68px] w-full resize-none rounded-md border border-border bg-input px-2.5 py-2 text-sm leading-snug text-text-1 outline-none placeholder:text-text-3 transition-[border-color,box-shadow] focus:border-accent/60 focus:ring-2 focus:ring-accent/15 read-only:opacity-70"
+					className="min-h-[68px] w-full resize-none rounded-md border border-border bg-input px-2.5 py-2 text-sm leading-snug text-text-1 outline-hidden placeholder:text-text-3 transition-[border-color,box-shadow] focus:border-accent/60 focus:ring-2 focus:ring-accent/15 read-only:opacity-70"
 				/>
 				<div className="flex items-center gap-2">
 					{sent ? (
@@ -543,7 +543,7 @@ function PopoverView(model: NonNullable<ReturnType<typeof usePopoverModel>>) {
 							aria-busy={saving}
 							aria-label={t("pending_send_note")}
 							title={t("pending_send_note")}
-							className="flex h-7 shrink-0 items-center gap-1 rounded-md bg-accent px-2.5 text-xs font-semibold text-accent-contrast transition-[filter,opacity] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:cursor-default disabled:opacity-35"
+							className="flex h-7 shrink-0 items-center gap-1 rounded-md bg-accent px-2.5 text-xs font-semibold text-accent-contrast transition-[filter,opacity] hover:brightness-110 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent/40 disabled:cursor-default disabled:opacity-35"
 						>
 							<SendGlyph />
 							<span>{saving ? t("pending_sending") : t("message_send")}</span>

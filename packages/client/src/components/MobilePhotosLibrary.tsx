@@ -363,7 +363,7 @@ export function MobilePhotosLibrary({ active }: { active: boolean }) {
 							placeholder={t("mobile_explorer_search")}
 							value={query}
 							onChange={(event) => setQuery(event.target.value)}
-							className="min-w-0 flex-1 bg-transparent py-3 text-[16px] outline-none"
+							className="min-w-0 flex-1 bg-transparent py-3 text-[16px] outline-hidden"
 						/>
 					</label>
 				</div>

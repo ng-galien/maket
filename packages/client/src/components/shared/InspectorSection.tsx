@@ -10,7 +10,7 @@ export function InspectorSection({
 }) {
 	return (
 		<details className="group/inspector">
-			<summary className="flex h-9 cursor-pointer list-none items-center justify-between gap-2 rounded-md text-sm font-medium text-text-2 hover:text-text-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent [&::-webkit-details-marker]:hidden">
+			<summary className="flex h-9 cursor-pointer list-none items-center justify-between gap-2 rounded-md text-sm font-medium text-text-2 hover:text-text-1 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent [&::-webkit-details-marker]:hidden">
 				<span>{label}</span>
 				<ChevronDown
 					size={14}

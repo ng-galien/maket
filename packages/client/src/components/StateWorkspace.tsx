@@ -267,7 +267,7 @@ function StateDataControls({
 							onChange={(event) => json.setQuery(event.target.value)}
 							placeholder={t("state_json_search")}
 							aria-label={t("state_json_search")}
-							className="h-7 w-full rounded-sm border border-border bg-panel pl-8 pr-8 font-mono text-xs text-text-1 outline-none transition-colors focus:border-accent"
+							className="h-7 w-full rounded-sm border border-border bg-panel pl-8 pr-8 font-mono text-xs text-text-1 outline-hidden transition-colors focus:border-accent"
 						/>
 						{json.query && (
 							<button
@@ -358,7 +358,7 @@ function StateFieldRow({
 						}
 					/>
 					{pending && (
-						<span className="h-3 w-3 animate-spin rounded-full border-2 border-accent border-r-transparent" />
+						<span className="h-3 w-3 animate-spin motion-reduce:animate-none rounded-full border-2 border-accent border-r-transparent" />
 					)}
 					{error && (
 						<span
@@ -398,7 +398,7 @@ function StateValueInput({
 					);
 					if (value !== undefined && value !== field.value) onCommit(value);
 				}}
-				className="h-8 min-w-48 rounded-sm border border-border bg-input px-2 text-xs text-text-1 outline-none focus:ring-2 focus:ring-accent/25 disabled:opacity-60"
+				className="h-8 min-w-48 rounded-sm border border-border bg-input px-2 text-xs text-text-1 outline-hidden focus:ring-2 focus:ring-accent/25 disabled:opacity-60"
 			>
 				{enumValues.map((value) => (
 					<option key={String(value)} value={String(value ?? "")}>
@@ -451,13 +451,19 @@ function StateTextInput({
 			onChange={(event) => setValue(event.target.value)}
 			onBlur={commit}
 			onKeyDown={(event) => {
-				if (event.key === "Enter") event.currentTarget.blur();
+				if (
+					event.key === "Enter" &&
+					!event.nativeEvent.isComposing &&
+					event.keyCode !== 229
+				) {
+					event.currentTarget.blur();
+				}
 				if (event.key === "Escape") {
 					setValue(String(field.value ?? ""));
 					event.currentTarget.blur();
 				}
 			}}
-			className="h-8 min-w-48 max-w-xl flex-1 rounded-sm border border-border bg-input px-2 text-xs text-text-1 outline-none focus:ring-2 focus:ring-accent/25 disabled:opacity-60"
+			className="h-8 min-w-48 max-w-xl flex-1 rounded-sm border border-border bg-input px-2 text-xs text-text-1 outline-hidden focus:ring-2 focus:ring-accent/25 disabled:opacity-60"
 		/>
 	);
 }

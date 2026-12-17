@@ -390,7 +390,13 @@ function CollectionWindowSearch({
 						if (event.target.value === "" && applied !== "") apply("");
 					}}
 					onKeyDown={(event) => {
-						if (event.key === "Enter") apply(text);
+						if (
+							event.key === "Enter" &&
+							!event.nativeEvent.isComposing &&
+							event.keyCode !== 229
+						) {
+							apply(text);
+						}
 						if (event.key === "Escape" && text !== "") {
 							setText("");
 							if (applied !== "") apply("");
@@ -398,7 +404,7 @@ function CollectionWindowSearch({
 					}}
 					placeholder={t("structured_index_search")}
 					aria-label={t("structured_index_search")}
-					className="h-8 w-full rounded-md border border-border bg-input pl-8 pr-8 text-sm text-text-1 outline-none transition focus:border-accent"
+					className="h-8 w-full rounded-md border border-border bg-input pl-8 pr-8 text-sm text-text-1 outline-hidden transition focus:border-accent"
 				/>
 				{text && (
 					<button
@@ -477,7 +483,7 @@ function CollectionSplitHandle({
 			aria-valuemin={20}
 			aria-valuemax={80}
 			aria-valuenow={Math.round(ratio)}
-			className="group/resize absolute inset-y-0 z-20 flex w-3 -translate-x-1/2 cursor-col-resize touch-none items-center justify-center outline-none focus-visible:bg-accent-soft"
+			className="group/resize absolute inset-y-0 z-20 flex w-3 -translate-x-1/2 cursor-col-resize touch-none items-center justify-center outline-hidden focus-visible:bg-accent-soft"
 			style={{ left: `${ratio}%` }}
 			onDoubleClick={() => resize(DEFAULT_INDEX_RATIO)}
 			onPointerDown={(event) => {

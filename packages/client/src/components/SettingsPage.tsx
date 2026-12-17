@@ -160,7 +160,12 @@ function PwaSettings() {
 									.finally(() => setChecking(false));
 							}}
 						>
-							<RefreshCw size={13} className={checking ? "animate-spin" : ""} />
+							<RefreshCw
+								size={13}
+								className={
+									checking ? "animate-spin motion-reduce:animate-none" : ""
+								}
+							/>
 							{t("settings_pwa_check")}
 						</UpdateActionButton>
 					</div>
@@ -285,7 +290,7 @@ function McpEndpointRow({ endpoint }: { endpoint: string }) {
 				}}
 				aria-label={copied ? t("settings_mcp_copied") : t("settings_mcp_copy")}
 				title={copied ? t("settings_mcp_copied") : t("settings_mcp_copy")}
-				className="flex h-8 max-w-full items-center gap-2 rounded-sm border border-border bg-input px-2.5 font-mono text-xs text-text-2 transition-colors hover:border-border-hover hover:text-text-1 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+				className="flex h-8 max-w-full items-center gap-2 rounded-sm border border-border bg-input px-2.5 font-mono text-xs text-text-2 transition-colors hover:border-border-hover hover:text-text-1 disabled:opacity-60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent"
 			>
 				<span className="truncate">
 					{endpoint || t("settings_mcp_loading")}
@@ -602,7 +607,7 @@ function AccentChoices({
 						aria-label={t(preset.key)}
 						aria-pressed={active}
 						title={t(preset.key)}
-						className={`grid h-8 w-8 place-items-center rounded-sm border transition-[border-color,transform] hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${active ? "border-text-1" : "border-border"}`}
+						className={`grid h-8 w-8 place-items-center rounded-sm border transition-[border-color,transform] hover:scale-105 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent ${active ? "border-text-1" : "border-border"}`}
 						style={{ backgroundColor: preset.value }}
 					>
 						{active && <Check size={14} className="text-accent-contrast" />}
@@ -797,7 +802,7 @@ function UpdateActionButton({
 			type="button"
 			disabled={disabled}
 			onClick={onClick}
-			className="flex h-8 items-center gap-1.5 rounded-sm border border-border bg-input px-2.5 text-xs font-semibold text-text-2 transition-colors hover:border-border-hover hover:text-text-1 disabled:cursor-default disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+			className="flex h-8 items-center gap-1.5 rounded-sm border border-border bg-input px-2.5 text-xs font-semibold text-text-2 transition-colors hover:border-border-hover hover:text-text-1 disabled:cursor-default disabled:opacity-60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent"
 		>
 			{children}
 		</button>
@@ -932,7 +937,7 @@ function ChoiceButton({
 			disabled={disabled}
 			onClick={onClick}
 			aria-pressed={active}
-			className={`flex h-7 items-center gap-1.5 rounded-sm px-2.5 text-xs font-semibold transition-colors disabled:cursor-default disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${active ? "bg-panel text-text-1 shadow-xs" : "text-text-2 hover:text-text-1"}`}
+			className={`flex h-7 items-center gap-1.5 rounded-sm px-2.5 text-xs font-semibold transition-colors disabled:cursor-default disabled:opacity-60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent ${active ? "bg-panel text-text-1 shadow-xs" : "text-text-2 hover:text-text-1"}`}
 		>
 			{icon}
 			{label}

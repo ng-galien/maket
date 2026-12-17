@@ -122,7 +122,7 @@ export function MobileMessageComposer(props: Props) {
 					aria-invalid={error ? true : undefined}
 					placeholder={t("mobile_message_placeholder")}
 					readOnly={saving || sent}
-					className="min-h-24 w-full flex-1 resize-none bg-transparent text-base leading-7 outline-none placeholder:text-text-3"
+					className="min-h-24 w-full flex-1 resize-none bg-transparent text-base leading-7 outline-hidden placeholder:text-text-3"
 				/>
 				{children}
 				{sent && (

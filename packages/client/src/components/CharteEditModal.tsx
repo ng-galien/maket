@@ -377,7 +377,7 @@ function DescriptionField({ model }: { model: CharteEditForm }) {
 				value={model.description}
 				onChange={(event) => model.setDescription(event.target.value)}
 				placeholder={t("charte_edit_description_placeholder")}
-				className="w-full px-3 py-2 bg-input rounded-lg text-sm outline-none focus:ring-2 focus:ring-accent/20"
+				className="w-full px-3 py-2 bg-input rounded-lg text-sm outline-hidden focus:ring-2 focus:ring-accent/20"
 			/>
 		</Field>
 	);
@@ -430,14 +430,14 @@ function VoiceFieldsSection({ voice }: { voice: VoiceFields }) {
 				<input
 					value={voice.personality}
 					onChange={(event) => voice.setPersonality(event.target.value)}
-					className="w-full px-3 py-2 bg-input rounded-lg text-sm outline-none focus:ring-2 focus:ring-accent/20"
+					className="w-full px-3 py-2 bg-input rounded-lg text-sm outline-hidden focus:ring-2 focus:ring-accent/20"
 				/>
 			</Field>
 			<Field label={t("charte_edit_voice_formality")}>
 				<input
 					value={voice.formality}
 					onChange={(event) => voice.setFormality(event.target.value)}
-					className="w-full px-3 py-2 bg-input rounded-lg text-sm outline-none focus:ring-2 focus:ring-accent/20"
+					className="w-full px-3 py-2 bg-input rounded-lg text-sm outline-hidden focus:ring-2 focus:ring-accent/20"
 				/>
 			</Field>
 			<div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -446,7 +446,7 @@ function VoiceFieldsSection({ voice }: { voice: VoiceFields }) {
 						value={voice.doText}
 						onChange={(event) => voice.setDoText(event.target.value)}
 						rows={4}
-						className="w-full px-3 py-2 bg-input rounded-lg text-sm outline-none focus:ring-2 focus:ring-accent/20 resize-y"
+						className="w-full px-3 py-2 bg-input rounded-lg text-sm outline-hidden focus:ring-2 focus:ring-accent/20 resize-y"
 					/>
 				</Field>
 				<Field label={t("charte_edit_voice_dont")}>
@@ -454,7 +454,7 @@ function VoiceFieldsSection({ voice }: { voice: VoiceFields }) {
 						value={voice.dontText}
 						onChange={(event) => voice.setDontText(event.target.value)}
 						rows={4}
-						className="w-full px-3 py-2 bg-input rounded-lg text-sm outline-none focus:ring-2 focus:ring-accent/20 resize-y"
+						className="w-full px-3 py-2 bg-input rounded-lg text-sm outline-hidden focus:ring-2 focus:ring-accent/20 resize-y"
 					/>
 				</Field>
 			</div>
@@ -472,7 +472,7 @@ function RulesFields({ rules }: { rules: RuleFields }) {
 					value={rules.titles}
 					onChange={(event) => rules.setTitles(event.target.value)}
 					rows={2}
-					className="w-full px-3 py-2 bg-input rounded-lg text-sm outline-none focus:ring-2 focus:ring-accent/20 resize-y"
+					className="w-full px-3 py-2 bg-input rounded-lg text-sm outline-hidden focus:ring-2 focus:ring-accent/20 resize-y"
 				/>
 			</Field>
 			<Field label={t("charte_edit_rules_photos")}>
@@ -480,7 +480,7 @@ function RulesFields({ rules }: { rules: RuleFields }) {
 					value={rules.photos}
 					onChange={(event) => rules.setPhotos(event.target.value)}
 					rows={2}
-					className="w-full px-3 py-2 bg-input rounded-lg text-sm outline-none focus:ring-2 focus:ring-accent/20 resize-y"
+					className="w-full px-3 py-2 bg-input rounded-lg text-sm outline-hidden focus:ring-2 focus:ring-accent/20 resize-y"
 				/>
 			</Field>
 			<Field label={t("charte_edit_rules_layout")}>
@@ -488,7 +488,7 @@ function RulesFields({ rules }: { rules: RuleFields }) {
 					value={rules.layout}
 					onChange={(event) => rules.setLayout(event.target.value)}
 					rows={2}
-					className="w-full px-3 py-2 bg-input rounded-lg text-sm outline-none focus:ring-2 focus:ring-accent/20 resize-y"
+					className="w-full px-3 py-2 bg-input rounded-lg text-sm outline-hidden focus:ring-2 focus:ring-accent/20 resize-y"
 				/>
 			</Field>
 		</section>
@@ -593,7 +593,7 @@ function TokenGroup({ model, actions, labels }: TokenGroupProps) {
 								value={row.key}
 								onChange={(e) => actions.change(idx, 0, e.target.value)}
 								placeholder={labels.key}
-								className="flex-1 px-2.5 py-1.5 bg-input rounded-md text-sm outline-none focus:ring-2 focus:ring-accent/20"
+								className="flex-1 px-2.5 py-1.5 bg-input rounded-md text-sm outline-hidden focus:ring-2 focus:ring-accent/20"
 							/>
 							<TokenValueInput
 								group={model.group}
@@ -657,7 +657,7 @@ function TokenValueInput({
 			value={value}
 			onChange={(e) => onChange(e.target.value)}
 			placeholder={placeholder}
-			className="flex-[2] px-2.5 py-1.5 bg-input rounded-md text-sm outline-none focus:ring-2 focus:ring-accent/20 font-mono"
+			className="flex-[2] px-2.5 py-1.5 bg-input rounded-md text-sm outline-hidden focus:ring-2 focus:ring-accent/20 font-mono"
 		/>
 	);
 }
@@ -693,7 +693,7 @@ function ColorValueInput({
 				value={value}
 				onChange={(e) => onChange(e.target.value)}
 				placeholder={placeholder}
-				className="flex-1 min-w-0 px-2.5 py-1.5 bg-input rounded-md text-sm outline-none focus:ring-2 focus:ring-accent/20 font-mono"
+				className="flex-1 min-w-0 px-2.5 py-1.5 bg-input rounded-md text-sm outline-hidden focus:ring-2 focus:ring-accent/20 font-mono"
 			/>
 		</div>
 	);
@@ -762,7 +762,7 @@ function LengthValueInput({
 				value={value}
 				onChange={(e) => onChange(e.target.value)}
 				placeholder={placeholder}
-				className="flex-[2] px-2.5 py-1.5 bg-input rounded-md text-sm outline-none focus:ring-2 focus:ring-accent/20 font-mono"
+				className="flex-[2] px-2.5 py-1.5 bg-input rounded-md text-sm outline-hidden focus:ring-2 focus:ring-accent/20 font-mono"
 			/>
 		);
 	}
@@ -774,12 +774,12 @@ function LengthValueInput({
 				value={parsed.num}
 				onChange={(e) => onChange(`${e.target.value}${parsed.unit}`)}
 				placeholder={placeholder}
-				className="flex-1 min-w-0 px-2.5 py-1.5 bg-input rounded-md text-sm outline-none focus:ring-2 focus:ring-accent/20 font-mono"
+				className="flex-1 min-w-0 px-2.5 py-1.5 bg-input rounded-md text-sm outline-hidden focus:ring-2 focus:ring-accent/20 font-mono"
 			/>
 			<select
 				value={parsed.unit}
 				onChange={(e) => onChange(`${parsed.num}${e.target.value}`)}
-				className="px-1.5 py-1.5 bg-input rounded-md text-sm outline-none focus:ring-2 focus:ring-accent/20 font-mono cursor-pointer"
+				className="px-1.5 py-1.5 bg-input rounded-md text-sm outline-hidden focus:ring-2 focus:ring-accent/20 font-mono cursor-pointer"
 			>
 				{LENGTH_UNITS.map((u) => (
 					<option key={u} value={u}>

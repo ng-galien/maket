@@ -215,7 +215,7 @@ export function InlineNameEditor({
 				}}
 				onBlur={() => onCancel()}
 				placeholder={placeholder}
-				className="flex-1 min-w-0 bg-transparent outline-none text-base font-medium text-text-1 placeholder:text-text-3"
+				className="flex-1 min-w-0 bg-transparent outline-hidden text-base font-medium text-text-1 placeholder:text-text-3"
 			/>
 		</div>
 	);

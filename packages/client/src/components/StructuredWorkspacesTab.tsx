@@ -248,7 +248,7 @@ function WorkspaceSearch({
 						onChange={(event) => setQuery(event.target.value)}
 						placeholder={t("structured_workspace_search")}
 						aria-label={t("structured_workspace_search")}
-						className="h-8 w-full rounded-md border border-border bg-input pl-8 pr-8 text-sm text-text-1 outline-none transition focus:border-accent"
+						className="h-8 w-full rounded-md border border-border bg-input pl-8 pr-8 text-sm text-text-1 outline-hidden transition focus:border-accent"
 					/>
 					{query && (
 						<button

@@ -91,7 +91,7 @@ export function PanelResizeHandle({
 				setWidth(next);
 				savePanelWidth(panel, next);
 			}}
-			className={`group/resize absolute inset-y-3 ${edge === "left" ? "-left-1.5" : "-right-1.5"} z-10 flex w-3 touch-none cursor-col-resize items-center justify-center focus-visible:outline-none`}
+			className={`group/resize absolute inset-y-3 ${edge === "left" ? "-left-1.5" : "-right-1.5"} z-10 flex w-3 touch-none cursor-col-resize items-center justify-center focus-visible:outline-hidden`}
 		>
 			<ResizeHandleFeedback orientation="vertical" active={resizing} />
 		</div>

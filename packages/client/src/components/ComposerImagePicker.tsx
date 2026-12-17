@@ -149,7 +149,7 @@ export function ComposerImagePicker({
 									.filter(Boolean)
 									.join(" · ")}
 								onClick={() => onPick(asset.file)}
-								className="group min-w-0 rounded-lg p-1 text-left outline-none hover:bg-input focus-visible:ring-2 focus-visible:ring-accent"
+								className="group min-w-0 rounded-lg p-1 text-left outline-hidden hover:bg-input focus-visible:ring-2 focus-visible:ring-accent"
 							>
 								<span className="flex aspect-[4/3] items-center justify-center overflow-hidden rounded-md bg-input">
 									<img
