@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "volatile": [
+    {
+      "name": "uuid",
+      "description": "Identifiants UUID v4 générés pour les documents, annotations et sessions.",
+      "pattern": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+      "measures": ["aria", "text", "network", "url", "body"]
+    },
+    {
+      "name": "iso-timestamp",
+      "description": "Horodatages ISO 8601 retournés par le serveur ou affichés dans l'interface.",
+      "pattern": "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z?",
+      "measures": ["aria", "text", "network", "url", "body"]
+    },
+    {
+      "name": "thumb-timestamp",
+      "description": "Paramètre t de cache-busting (updatedAt) sur les miniatures /api/thumb.",
+      "pattern": "(?<=[?&]t=)\\d{10,13}",
+      "measures": ["network", "url"]
+    },
+    {
+      "name": "asset-hash",
+      "description": "Empreinte Vite dans les chemins de scripts et feuilles de style compilés.",
+      "pattern": "(?<=/assets/)[A-Za-z0-9._-]+-[A-Za-z0-9_-]{8}(?=\\.(?:js|css|mjs))",
+      "measures": ["network", "url", "body"]
+    },
+    {
+      "name": "document-id",
+      "description": "Identifiant généré dans les liens de lecture /documents/<id>/read.",
+      "pattern": "(?<=/documents/)[A-Za-z0-9_-]{12,36}(?=/read\\b)",
+      "measures": ["network", "url", "body"]
+    },
+    {
+      "name": "google-font-url",
+      "description": "Chemins variables retournés par Google Fonts (/s/<famille>/..., /l/font?kit=...).",
+      "pattern": "(?:/s/(?:raleway|jetbrainsmono|dmmono|manrope|fraunces)/\\S+|/l/font\\?kit=\\S+)",
+      "measures": ["network"]
+    }
+  ],
+  "budgets": {
+    "requests": { "ratio": 0.5, "absolute": 5 },
+    "latencyMs": { "ratio": 3, "absolute": 3000 },
+    "pageHeight": { "ratio": 0.25, "absolute": 40 }
+  }
+}

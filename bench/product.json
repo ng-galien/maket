@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "name": "maket",
+  "label": "Maket",
+  "projects": ["maket"],
+  "units": [
+    { "name": "shell-and-docs", "label": "Shell et documents", "ci": true },
+    { "name": "chartes-and-assets", "label": "Chartes et images", "ci": true },
+    { "name": "collections-and-state", "label": "Collections et état", "ci": true },
+    { "name": "messages-and-collab", "label": "Messages et collaboration", "ci": true },
+    { "name": "viewer-and-export", "label": "Visionneuse et export", "ci": true },
+    { "name": "http-and-mcp-api", "label": "API HTTP et MCP", "ci": true }
+  ],
+  "projection": "bench/projected"
+}

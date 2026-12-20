@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "name": "maket",
+  "baseUrl": "http://127.0.0.1:4465",
+  "health": "/api/chartes",
+  "start": {
+    "cwd": ".",
+    "command": [
+      "node",
+      "--require",
+      "./bench/otel.cjs",
+      "--import",
+      "tsx",
+      "--inspect=127.0.0.1:9345",
+      "packages/server/index.ts"
+    ],
+    "env": {
+      "MAKET_PORT": "4465",
+      "MAKET_BIND_HOST": "127.0.0.1",
+      "MAKET_DATA_DIR": ".ctb-maket",
+      "MAKET_SETTINGS_FILE": ".ctb-maket/settings.json",
+      "OTEL_SERVICE_NAME": "maket",
+      "OTEL_METRICS_EXPORTER": "none",
+      "OTEL_LOGS_EXPORTER": "none",
+      "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT": "${OTLP_TRACES_ENDPOINT}"
+    }
+  },
+  "traces": {
+    "protocol": "otlp-http-json",
+    "propagation": "w3c-traceparent"
+  },
+  "coverage": {
+    "server": {
+      "adapter": "v8-inspector",
+      "address": "127.0.0.1:9345"
+    },
+    "browser": {
+      "adapter": "chromium-v8"
+    }
+  },
+  "sources": [
+    {
+      "dir": "packages/server/src",
+      "side": "server",
+      "extensions": [".ts"]
+    },
+    {
+      "dir": "packages/shared/src",
+      "side": "server",
+      "extensions": [".ts"]
+    },
+    {
+      "dir": "packages/runtime/src",
+      "side": "server",
+      "extensions": [".ts"]
+    },
+    {
+      "dir": "packages/store/src",
+      "side": "server",
+      "extensions": [".ts"]
+    },
+    {
+      "dir": "packages/store-sqlite/src",
+      "side": "server",
+      "extensions": [".ts"]
+    },
+    {
+      "dir": "packages/store-postgres/src",
+      "side": "server",
+      "extensions": [".ts"]
+    },
+    {
+      "dir": "packages/client/src",
+      "side": "browser",
+      "extensions": [".ts", ".tsx", ".css"]
+    }
+  ],
+  "rules": "bench/rules.json",
+  "invariants": "bench/invariants.json"
+}

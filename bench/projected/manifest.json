@@ -1,0 +1,2906 @@
+{
+  "version": 4,
+  "baseline": 10,
+  "product": "maket",
+  "states": [
+    {
+      "project": "maket",
+      "state": "f9b9fb7108971294733ed311316b3844fd498c14",
+      "algorithm": "sha1",
+      "prefix": "",
+      "files": [
+        {
+          "path": "packages/client/src/App.focus.test.tsx",
+          "mode": "100644",
+          "blob": "ba6800dd52f44a304da89fe7a049d15c9f7eed2f"
+        },
+        {
+          "path": "packages/client/src/App.tsx",
+          "mode": "100644",
+          "blob": "22ab5396acbc5ebea6680bdbc3dd5d570d838fbd"
+        },
+        {
+          "path": "packages/client/src/components/AnnotationToggle.test.tsx",
+          "mode": "100644",
+          "blob": "5787212cddc775a849c78a9bad39e469d86f98ac"
+        },
+        {
+          "path": "packages/client/src/components/AnnotationToggle.tsx",
+          "mode": "100644",
+          "blob": "41eade7651b3c93086a003b4c926d9e3f0fca417"
+        },
+        {
+          "path": "packages/client/src/components/AppShell.test.tsx",
+          "mode": "100644",
+          "blob": "c223a368ea0aba701d8c28861896b05bd3b19747"
+        },
+        {
+          "path": "packages/client/src/components/AppShell.tsx",
+          "mode": "100644",
+          "blob": "9ab5dfb1fdf7265f5dfd293af024dbeae69bde9c"
+        },
+        {
+          "path": "packages/client/src/components/Board.focus.test.tsx",
+          "mode": "100644",
+          "blob": "d125c92ae5cee5fe696fcd439c08cf270a86c8fc"
+        },
+        {
+          "path": "packages/client/src/components/Board.test.ts",
+          "mode": "100644",
+          "blob": "c4f2b59f37f54ea8487b5bfea5b8db2f94624f16"
+        },
+        {
+          "path": "packages/client/src/components/Board.tsx",
+          "mode": "100644",
+          "blob": "9285173d79572aa9c2f07b846fc7352767a3c68d"
+        },
+        {
+          "path": "packages/client/src/components/BottomDock.test.tsx",
+          "mode": "100644",
+          "blob": "df24f79c9f6997b91a0fcb4272233e447b435f21"
+        },
+        {
+          "path": "packages/client/src/components/BottomDock.tsx",
+          "mode": "100644",
+          "blob": "8cf78730503701915dc6c898242abf3ac807f884"
+        },
+        {
+          "path": "packages/client/src/components/CharteEditModal.test.tsx",
+          "mode": "100644",
+          "blob": "418affc777b0ef82844c2d86177a0f68bd0bb1cc"
+        },
+        {
+          "path": "packages/client/src/components/CharteEditModal.tsx",
+          "mode": "100644",
+          "blob": "66bc0407ce90ebba078fe5ab78f6a27f596dd48a"
+        },
+        {
+          "path": "packages/client/src/components/ChartesTab.test.tsx",
+          "mode": "100644",
+          "blob": "4681bc975b295b4bbbfd40208d299edb0d76ab98"
+        },
+        {
+          "path": "packages/client/src/components/ChartesTab.tsx",
+          "mode": "100644",
+          "blob": "8c247b9027ba0e85b254fd54cfc400cf0422b413"
+        },
+        {
+          "path": "packages/client/src/components/CollectionDataControls.tsx",
+          "mode": "100644",
+          "blob": "60cceb3c8df480491cb10656ce5888e9092c8ed3"
+        },
+        {
+          "path": "packages/client/src/components/CollectionWorkspace.shell.test.tsx",
+          "mode": "100644",
+          "blob": "d82b8efe69f75f3d19a20b455ce0d84d80edbc0b"
+        },
+        {
+          "path": "packages/client/src/components/CollectionWorkspace.tsx",
+          "mode": "100644",
+          "blob": "62b2b9d1c1e12ff7b207e7c71796437aba77d4c9"
+        },
+        {
+          "path": "packages/client/src/components/CollectionsTab.test.tsx",
+          "mode": "100644",
+          "blob": "1bf8558b91e489548b0194f77a9558d72b6eb54e"
+        },
+        {
+          "path": "packages/client/src/components/CollectionsTab.tsx",
+          "mode": "100644",
+          "blob": "36d2b79c3ce96598b17898ee7efa59bd19cad51a"
+        },
+        {
+          "path": "packages/client/src/components/ComposerImagePicker.tsx",
+          "mode": "100644",
+          "blob": "e23c7f39185b1f3f4abcb82306878da16ee4db39"
+        },
+        {
+          "path": "packages/client/src/components/ComposerPanelHost.tsx",
+          "mode": "100644",
+          "blob": "1e67cbf749435584096d988685963453e54e1712"
+        },
+        {
+          "path": "packages/client/src/components/ComposerSelection.tsx",
+          "mode": "100644",
+          "blob": "5b2e1987f933edad1c52c63dd5b2043901c8879b"
+        },
+        {
+          "path": "packages/client/src/components/DesktopOnboarding.test.tsx",
+          "mode": "100644",
+          "blob": "4adfd8eea75d203dc19bf45b3135515fb49b988c"
+        },
+        {
+          "path": "packages/client/src/components/DesktopOnboarding.tsx",
+          "mode": "100644",
+          "blob": "cfdedd73293d582ab1ea0912cae2c3ff078e0b31"
+        },
+        {
+          "path": "packages/client/src/components/DocsTab.test.tsx",
+          "mode": "100644",
+          "blob": "fdf5bbd61a2aea83dde3a873efd1e85a5fd0bfc9"
+        },
+        {
+          "path": "packages/client/src/components/DocsTab.tsx",
+          "mode": "100644",
+          "blob": "49159b6eb0b65391f1520b60e4a7db4205fe1d4b"
+        },
+        {
+          "path": "packages/client/src/components/DocumentOutputControls.tsx",
+          "mode": "100644",
+          "blob": "2bf935b2406afd625e7be544acb95a8d85c6f238"
+        },
+        {
+          "path": "packages/client/src/components/GeneralMessageComposer.tsx",
+          "mode": "100644",
+          "blob": "dc98a082858ad218440f31f6a1041808840023db"
+        },
+        {
+          "path": "packages/client/src/components/HandComposePanel.tsx",
+          "mode": "100644",
+          "blob": "5590e8ad85d76bb99df422106af067237e65db9f"
+        },
+        {
+          "path": "packages/client/src/components/LibraryPanel.interaction.test.tsx",
+          "mode": "100644",
+          "blob": "e8fde82299be9f5902de5022724f2f2062d94f3b"
+        },
+        {
+          "path": "packages/client/src/components/LibraryPanel.test.ts",
+          "mode": "100644",
+          "blob": "7add69af1733652edcbee40051da8fa3cbe37d04"
+        },
+        {
+          "path": "packages/client/src/components/LibraryPanel.tsx",
+          "mode": "100644",
+          "blob": "a7fb51ef8ef6ca762b7df6889890f8830f007ef4"
+        },
+        {
+          "path": "packages/client/src/components/LinkedDocumentView.link.test.tsx",
+          "mode": "100644",
+          "blob": "a89ff7bc6deb4d9fbbe67160b36a1ac91dfb374d"
+        },
+        {
+          "path": "packages/client/src/components/LinkedDocumentView.test.tsx",
+          "mode": "100644",
+          "blob": "1bec60e0030125ec0cc97a604b4a221bf0fe7550"
+        },
+        {
+          "path": "packages/client/src/components/LinkedDocumentView.tsx",
+          "mode": "100644",
+          "blob": "435859b9e019065b48f0e408df8370538c42d322"
+        },
+        {
+          "path": "packages/client/src/components/MessagesPanel.test.tsx",
+          "mode": "100644",
+          "blob": "769d3cb0523e39ad26251248659978568ecf4ba8"
+        },
+        {
+          "path": "packages/client/src/components/MessagesPanel.tsx",
+          "mode": "100644",
+          "blob": "7d4edd313de7ee165328206bb697df17dcc7c138"
+        },
+        {
+          "path": "packages/client/src/components/MobileDocumentActions.tsx",
+          "mode": "100644",
+          "blob": "131240527a69c0010297cb3949295fe44516e895"
+        },
+        {
+          "path": "packages/client/src/components/MobileDocumentRename.tsx",
+          "mode": "100644",
+          "blob": "4b839ae8beb27753b7684848db7ddb453e293faa"
+        },
+        {
+          "path": "packages/client/src/components/MobileExplorer.tsx",
+          "mode": "100644",
+          "blob": "8d9b2a65418641a5890ed087a2c6bbba90518350"
+        },
+        {
+          "path": "packages/client/src/components/MobileMessageComposer.tsx",
+          "mode": "100644",
+          "blob": "436b2c309f00276759ab1ad72863c7ee06f13a05"
+        },
+        {
+          "path": "packages/client/src/components/MobilePdfShare.tsx",
+          "mode": "100644",
+          "blob": "a28494214dc6e6aba1b89b365023703d0181ce7b"
+        },
+        {
+          "path": "packages/client/src/components/MobilePhotosLibrary.tsx",
+          "mode": "100644",
+          "blob": "750fbabbc3bdf12b640441b3c747f1a89551b700"
+        },
+        {
+          "path": "packages/client/src/components/MobileReadingNavigation.tsx",
+          "mode": "100644",
+          "blob": "67163b9fdcc4e994b0343d07b84e3d7079692bf7"
+        },
+        {
+          "path": "packages/client/src/components/PageCanvas.test.tsx",
+          "mode": "100644",
+          "blob": "1ac8fa579bcfe9f6fb9f891f549f7096a11d4cce"
+        },
+        {
+          "path": "packages/client/src/components/PageCanvas.tsx",
+          "mode": "100644",
+          "blob": "142daa9352389e28aa2e40542c2d234ce737ef80"
+        },
+        {
+          "path": "packages/client/src/components/PhotosTab.test.tsx",
+          "mode": "100644",
+          "blob": "768ac5948ab652554406e83c7115e897bc7f7c62"
+        },
+        {
+          "path": "packages/client/src/components/PhotosTab.tsx",
+          "mode": "100644",
+          "blob": "c7de3257382077d472ddf393c531bab2c9feb6fb"
+        },
+        {
+          "path": "packages/client/src/components/Popover.test.tsx",
+          "mode": "100644",
+          "blob": "32a955f7ad2f4a795d68cc6d3343b1f03ee13cf4"
+        },
+        {
+          "path": "packages/client/src/components/Popover.tsx",
+          "mode": "100644",
+          "blob": "e62e42f2098767f51cd1561ec6dbfbbb05566ae3"
+        },
+        {
+          "path": "packages/client/src/components/ReadingWorkspace.test.tsx",
+          "mode": "100644",
+          "blob": "6209d440d672e778c6cf554c091de290b677f3e7"
+        },
+        {
+          "path": "packages/client/src/components/ReadingWorkspace.tsx",
+          "mode": "100644",
+          "blob": "5cb726d67b049d87772a59c4e5eff1152009be1f"
+        },
+        {
+          "path": "packages/client/src/components/SettingsPage.test.tsx",
+          "mode": "100644",
+          "blob": "8791f21e70d14b8140f52c478fc844a5ebfed2dc"
+        },
+        {
+          "path": "packages/client/src/components/SettingsPage.tsx",
+          "mode": "100644",
+          "blob": "8252a3e0df268a8e217421a95d7f63f53279415b"
+        },
+        {
+          "path": "packages/client/src/components/StateDataControls.tsx",
+          "mode": "100644",
+          "blob": "bef927ea1e0c515c7002537f14809ebe3828dd06"
+        },
+        {
+          "path": "packages/client/src/components/StateEnumSelect.test.ts",
+          "mode": "100644",
+          "blob": "641908c5444bd3ef6094f65d5279f1ad18dca5e1"
+        },
+        {
+          "path": "packages/client/src/components/StateEnumSelect.tsx",
+          "mode": "100644",
+          "blob": "9ee13043dca14d7811ee10847e3a8159c077c122"
+        },
+        {
+          "path": "packages/client/src/components/StateJsonTree.tsx",
+          "mode": "100644",
+          "blob": "06d74f8038fdc5d9dc4a3fba15cb20ab3c1be82f"
+        },
+        {
+          "path": "packages/client/src/components/StateWorkspace.test.tsx",
+          "mode": "100644",
+          "blob": "bd6854b137556a550fc16f1f7461a6272c5fd59a"
+        },
+        {
+          "path": "packages/client/src/components/StateWorkspace.tsx",
+          "mode": "100644",
+          "blob": "737e4f18dc64952a4c9021fc0ef5366df3345165"
+        },
+        {
+          "path": "packages/client/src/components/StructuredCollectionWorkspace.test.tsx",
+          "mode": "100644",
+          "blob": "e25202ae28a29eba5117b2b740131d37b96d6e8e"
+        },
+        {
+          "path": "packages/client/src/components/StructuredCollectionWorkspace.tsx",
+          "mode": "100644",
+          "blob": "c1febc18190aa4e686deab9478a81628395b3db9"
+        },
+        {
+          "path": "packages/client/src/components/StructuredWorkspacesTab.test.tsx",
+          "mode": "100644",
+          "blob": "db5b139f292acdd11bb45187fd3f484406b6a3f1"
+        },
+        {
+          "path": "packages/client/src/components/StructuredWorkspacesTab.tsx",
+          "mode": "100644",
+          "blob": "ff1a53c5b986e507cb6e08598e44bb2a5d5a5e09"
+        },
+        {
+          "path": "packages/client/src/components/WorkspaceDoc.test.tsx",
+          "mode": "100644",
+          "blob": "d30019147d9afde1295872403deb9a2eac346e4a"
+        },
+        {
+          "path": "packages/client/src/components/WorkspaceDoc.tsx",
+          "mode": "100644",
+          "blob": "793c5009d4792a7af4ca487992b05f0324eee2a5"
+        },
+        {
+          "path": "packages/client/src/components/WorkspaceDoc.zoom.test.tsx",
+          "mode": "100644",
+          "blob": "9a73a69254890eaf75490c6bed2f70086f371600"
+        },
+        {
+          "path": "packages/client/src/components/WorkspaceHeader.test.tsx",
+          "mode": "100644",
+          "blob": "1e624dec44c9bca7e6b8f2b416a9789c2a45386c"
+        },
+        {
+          "path": "packages/client/src/components/WorkspaceHeader.tsx",
+          "mode": "100644",
+          "blob": "116a937d3bf93d7cb5cdabbef7a15465d69de4c0"
+        },
+        {
+          "path": "packages/client/src/components/boardGeometry.ts",
+          "mode": "100644",
+          "blob": "a5ce00cc0cacff6cee6ba296793ee838d6b7da8e"
+        },
+        {
+          "path": "packages/client/src/components/docs/BulkActionBar.test.tsx",
+          "mode": "100644",
+          "blob": "949b373a0833cddc94ccffa670dd1457e403b059"
+        },
+        {
+          "path": "packages/client/src/components/docs/BulkActionBar.tsx",
+          "mode": "100644",
+          "blob": "f22a865a46d50f19f43bcfed4a56ce05a83ad413"
+        },
+        {
+          "path": "packages/client/src/components/docs/CategoryMenu.tsx",
+          "mode": "100644",
+          "blob": "e64b7cae2e731262211463951a9a1b2c30e64ecd"
+        },
+        {
+          "path": "packages/client/src/components/docs/CategoryPicker.test.tsx",
+          "mode": "100644",
+          "blob": "9fbde43984eb9b95bcd75d92d4a07c95e6a40edd"
+        },
+        {
+          "path": "packages/client/src/components/docs/CategoryPicker.tsx",
+          "mode": "100644",
+          "blob": "51b26c1dd76983e0f56c3f416ae758ef6340e4da"
+        },
+        {
+          "path": "packages/client/src/components/docs/DocItem.test.tsx",
+          "mode": "100644",
+          "blob": "2985e3c5b1a0a06b456cf82c09e995a1e33ac255"
+        },
+        {
+          "path": "packages/client/src/components/docs/DocItem.tsx",
+          "mode": "100644",
+          "blob": "b7564824b1e53c71e7179054391a769faab15477"
+        },
+        {
+          "path": "packages/client/src/components/docs/DocMenu.tsx",
+          "mode": "100644",
+          "blob": "d3beb322dad5ef54f355f4d8cf1ef26640c29b96"
+        },
+        {
+          "path": "packages/client/src/components/docs/DocsCategory.test.tsx",
+          "mode": "100644",
+          "blob": "5157af162a9670eb8976ca512871fb9e1ac3517d"
+        },
+        {
+          "path": "packages/client/src/components/docs/DocsCategory.tsx",
+          "mode": "100644",
+          "blob": "53fba345193fbf0e49b5790656ac57ea8bbbfdfd"
+        },
+        {
+          "path": "packages/client/src/components/docs/DocsToolbar.test.tsx",
+          "mode": "100644",
+          "blob": "9eb2c04903ed3c2876bf61ec7ccad37f155ed6f1"
+        },
+        {
+          "path": "packages/client/src/components/docs/DocsToolbar.tsx",
+          "mode": "100644",
+          "blob": "ebf7e7675a42eb0a5d08a113f041ee8fea57d737"
+        },
+        {
+          "path": "packages/client/src/components/docs/PinnedDocs.tsx",
+          "mode": "100644",
+          "blob": "d0539b2275dfb3fa26eef699d8cb1853c4576e09"
+        },
+        {
+          "path": "packages/client/src/components/docs/categoryMove.ts",
+          "mode": "100644",
+          "blob": "fe9f59ff93bb2d13c11f1c7f9307f82dc50d4f41"
+        },
+        {
+          "path": "packages/client/src/components/docs/categoryTree.test.ts",
+          "mode": "100644",
+          "blob": "1881799d941af5eaaf981b085f1cae965af274dc"
+        },
+        {
+          "path": "packages/client/src/components/docs/categoryTree.ts",
+          "mode": "100644",
+          "blob": "e1c3ac2c550fdcfe9aad0fe767897ea76ad069c2"
+        },
+        {
+          "path": "packages/client/src/components/docs/docsImportExport.ts",
+          "mode": "100644",
+          "blob": "1a105e1186b736846430ebf6c4be8a2172f37ec9"
+        },
+        {
+          "path": "packages/client/src/components/docs/docsQuery.test.ts",
+          "mode": "100644",
+          "blob": "a7731937579692c6af4fc91e8bae1bc5bae90f7f"
+        },
+        {
+          "path": "packages/client/src/components/docs/docsQuery.ts",
+          "mode": "100644",
+          "blob": "47aa190f27958c0b8ae517797059b2d1f4b45a80"
+        },
+        {
+          "path": "packages/client/src/components/docs/docsSelection.ts",
+          "mode": "100644",
+          "blob": "249bf8230de0aa6189b79bdc7437ad310608e457"
+        },
+        {
+          "path": "packages/client/src/components/docs/types.ts",
+          "mode": "100644",
+          "blob": "e5af2c14e08f3af7b6cefc42abba8f9625124186"
+        },
+        {
+          "path": "packages/client/src/components/handEditing.test.ts",
+          "mode": "100644",
+          "blob": "497bf7adab3ef9688b204e776ab64522a1ec45de"
+        },
+        {
+          "path": "packages/client/src/components/handEditing.ts",
+          "mode": "100644",
+          "blob": "21dad934473ace089a99ce6536cd675d108cbab1"
+        },
+        {
+          "path": "packages/client/src/components/page-link-navigation.ts",
+          "mode": "100644",
+          "blob": "54b2f810dc93ce715caf0b52643d2f81d66a73ff"
+        },
+        {
+          "path": "packages/client/src/components/presentation-policy.test.ts",
+          "mode": "100644",
+          "blob": "8121d47a7c8b124d0c4eeb833048286bdeab9b61"
+        },
+        {
+          "path": "packages/client/src/components/presentation-policy.ts",
+          "mode": "100644",
+          "blob": "eaa105c2f0e16f3a84a25e77e8a9df9f969e99a2"
+        },
+        {
+          "path": "packages/client/src/components/shared/AnchoredMenu.test.tsx",
+          "mode": "100644",
+          "blob": "e71ec536ee665c30da2e907d75015658bd9b04b9"
+        },
+        {
+          "path": "packages/client/src/components/shared/AnchoredMenu.tsx",
+          "mode": "100644",
+          "blob": "54aa7a72737368eda79112c2989848fec50e0090"
+        },
+        {
+          "path": "packages/client/src/components/shared/DraftPill.test.tsx",
+          "mode": "100644",
+          "blob": "6cbed0716900e0c3fa45915db3424c97c5a4eb8a"
+        },
+        {
+          "path": "packages/client/src/components/shared/DraftPill.tsx",
+          "mode": "100644",
+          "blob": "57195bdd2bdcc7b2908cd17223ef1512e8bc269f"
+        },
+        {
+          "path": "packages/client/src/components/shared/HoldToDelete.test.tsx",
+          "mode": "100644",
+          "blob": "b31e83578b62068f3d20948dbfb071ff19070b44"
+        },
+        {
+          "path": "packages/client/src/components/shared/HoldToDelete.tsx",
+          "mode": "100644",
+          "blob": "91ef739d56fd1815f36e8fc8e3770a9fc16857ae"
+        },
+        {
+          "path": "packages/client/src/components/shared/InspectorSection.tsx",
+          "mode": "100644",
+          "blob": "c10f0cb3a143375850bb278976fd9121cca8a013"
+        },
+        {
+          "path": "packages/client/src/components/shared/InspectorSelect.tsx",
+          "mode": "100644",
+          "blob": "28381e6077db35419ddae344349dd085fd80177d"
+        },
+        {
+          "path": "packages/client/src/components/shared/LibraryCategoryHeader.tsx",
+          "mode": "100644",
+          "blob": "5d3b78daf9fa754ca93197843573b538c44c8245"
+        },
+        {
+          "path": "packages/client/src/components/shared/LibraryListDivider.tsx",
+          "mode": "100644",
+          "blob": "67f8ae2f170d02aea0ebea810cfdb2a433924f77"
+        },
+        {
+          "path": "packages/client/src/components/shared/LibrarySearchField.test.tsx",
+          "mode": "100644",
+          "blob": "f815fd34f1fdfd5846ab496ce2e3e3c8d0e07c83"
+        },
+        {
+          "path": "packages/client/src/components/shared/LibrarySearchField.tsx",
+          "mode": "100644",
+          "blob": "a7aa163e6bf0f3302bce619373d331ccb079e996"
+        },
+        {
+          "path": "packages/client/src/components/shared/LibraryToolbar.tsx",
+          "mode": "100644",
+          "blob": "fb9fde625fb37dce3006b0498b6569d025035eee"
+        },
+        {
+          "path": "packages/client/src/components/shared/LibraryViewToggle.tsx",
+          "mode": "100644",
+          "blob": "9092196cc39fea57e98defb2ba7a74e83c945f97"
+        },
+        {
+          "path": "packages/client/src/components/shared/PanelResizeHandle.tsx",
+          "mode": "100644",
+          "blob": "e682f29a8fb18f5831344c74fef15814d7b29633"
+        },
+        {
+          "path": "packages/client/src/components/shared/PdfIcon.tsx",
+          "mode": "100644",
+          "blob": "4058af2ca3d04acebc3d06307e54f3523df2501a"
+        },
+        {
+          "path": "packages/client/src/components/shared/ResizeHandleFeedback.tsx",
+          "mode": "100644",
+          "blob": "9679e8140a7bee44e26ac17be72b2e51a74a7ad1"
+        },
+        {
+          "path": "packages/client/src/components/shared/SegmentedControl.tsx",
+          "mode": "100644",
+          "blob": "c8426b967ef5af99ffb5f812bec8defc724ebeda"
+        },
+        {
+          "path": "packages/client/src/components/shared/Tooltip.tsx",
+          "mode": "100644",
+          "blob": "fb75ea428ca3ff911855ee9740ffb5d3f34b3391"
+        },
+        {
+          "path": "packages/client/src/components/shared/libraryScroll.ts",
+          "mode": "100644",
+          "blob": "c0d2c5fb1c368a65b34a86d96a9a8aeb05152321"
+        },
+        {
+          "path": "packages/client/src/components/shared/toolbarButtonStyles.ts",
+          "mode": "100644",
+          "blob": "20001634ac8442c180587500a72cffbaac66baa1"
+        },
+        {
+          "path": "packages/client/src/components/shared/useModalFocusTrap.ts",
+          "mode": "100644",
+          "blob": "3f4925db326415b9a2c5bef36031e15e8343ab75"
+        },
+        {
+          "path": "packages/client/src/components/sidePanelResize.test.ts",
+          "mode": "100644",
+          "blob": "f1669f4d6b1a90efe122a87ae267fa8e0196de23"
+        },
+        {
+          "path": "packages/client/src/components/sidePanelResize.ts",
+          "mode": "100644",
+          "blob": "7498a0b40cfe77325eb9def8af20df938c751fca"
+        },
+        {
+          "path": "packages/client/src/components/useHandPlacement.ts",
+          "mode": "100644",
+          "blob": "d5e5435b22da9dec7df960aff6d409e1692fb2f3"
+        },
+        {
+          "path": "packages/client/src/demo/DemoApp.tsx",
+          "mode": "100644",
+          "blob": "9f39b86ca3d4e7de4d12016c091fe1e7b89e1c36"
+        },
+        {
+          "path": "packages/client/src/demo/export.ts",
+          "mode": "100644",
+          "blob": "b10b7b8f1b1cd2fd93b8e170e7755730a548fc8d"
+        },
+        {
+          "path": "packages/client/src/demo/illustrations.ts",
+          "mode": "100644",
+          "blob": "49da5a4f813768b015503f4f5c1cbff6b147a19c"
+        },
+        {
+          "path": "packages/client/src/demo/main.tsx",
+          "mode": "100644",
+          "blob": "7a0b3f88a0f567c024bcd9e1aa6b5a12cbab8c18"
+        },
+        {
+          "path": "packages/client/src/demo/scenario-menu.ts",
+          "mode": "100644",
+          "blob": "539aa94f745cd2d858b3b3c4b002ec6f3afd9eca"
+        },
+        {
+          "path": "packages/client/src/demo/scenario-poster.ts",
+          "mode": "100644",
+          "blob": "85ed6d21691ec4d597e14619d7b7b89a1db37d20"
+        },
+        {
+          "path": "packages/client/src/demo/scenario-social.ts",
+          "mode": "100644",
+          "blob": "15624c9a8d67f40fee87e987a1b82025b7605def"
+        },
+        {
+          "path": "packages/client/src/demo/scenario-state.ts",
+          "mode": "100644",
+          "blob": "4c1c5da2689335d8a5c58759f5b51120297bf46e"
+        },
+        {
+          "path": "packages/client/src/demo/scenario-wireframe.ts",
+          "mode": "100644",
+          "blob": "37ae7f61d53535875019b5bd66ba4a12fbf6237e"
+        },
+        {
+          "path": "packages/client/src/demo/scenario.ts",
+          "mode": "100644",
+          "blob": "9bafb64dc2a6a2f6cef395eb6d83e69a9441b61a"
+        },
+        {
+          "path": "packages/client/src/desktopCommands.test.ts",
+          "mode": "100644",
+          "blob": "3d521deb420726385134892bde821c2bb4c151ad"
+        },
+        {
+          "path": "packages/client/src/desktopCommands.ts",
+          "mode": "100644",
+          "blob": "e74460e6da959f262c0301c4d222266f17eebb02"
+        },
+        {
+          "path": "packages/client/src/desktopConfiguration.test.ts",
+          "mode": "100644",
+          "blob": "fcf106ed458495c47f690037057fe94b023359f4"
+        },
+        {
+          "path": "packages/client/src/desktopConfiguration.ts",
+          "mode": "100644",
+          "blob": "fee330324ca25c8cc986e4181290b3b6006ff47f"
+        },
+        {
+          "path": "packages/client/src/desktopUpdates.test.ts",
+          "mode": "100644",
+          "blob": "0d9ebdfa8b475a5516d4335ca5c96b91aeadcf20"
+        },
+        {
+          "path": "packages/client/src/desktopUpdates.ts",
+          "mode": "100644",
+          "blob": "2ade0917280442dbb54b791a74b203f85d0f482f"
+        },
+        {
+          "path": "packages/client/src/document-state-css.test.ts",
+          "mode": "100644",
+          "blob": "26a53358ca42fae44a5b7a0e5ff951d80582998e"
+        },
+        {
+          "path": "packages/client/src/documentOutput.ts",
+          "mode": "100644",
+          "blob": "f687bab7aa4c6477ab3bf940fc7adb68609ab1c3"
+        },
+        {
+          "path": "packages/client/src/i18n/useT.ts",
+          "mode": "100644",
+          "blob": "f1df0382127137ad51d2d2b4c87592b537895682"
+        },
+        {
+          "path": "packages/client/src/index.css",
+          "mode": "100644",
+          "blob": "8715bd9d7d592eb671ebc89bdd94c54a91976c69"
+        },
+        {
+          "path": "packages/client/src/lib/annotationMarkers.test.ts",
+          "mode": "100644",
+          "blob": "a342990f6e4eefb8f1d1ab04fa43f1bc5bfffacb"
+        },
+        {
+          "path": "packages/client/src/lib/annotationMarkers.ts",
+          "mode": "100644",
+          "blob": "cf6e4d1ed2811af4536960d6be13f29700dbeeac"
+        },
+        {
+          "path": "packages/client/src/lib/browserBasePath.test.ts",
+          "mode": "100644",
+          "blob": "1ef41dddc45ed311f64b6ec029187c554cc0a75d"
+        },
+        {
+          "path": "packages/client/src/lib/browserBasePath.ts",
+          "mode": "100644",
+          "blob": "8a3d04cc82f92e7513cec8dc590833e1ffa10802"
+        },
+        {
+          "path": "packages/client/src/lib/collectionValidator.ts",
+          "mode": "100644",
+          "blob": "b4511b55a8002dd421794772037aed09bd0da646"
+        },
+        {
+          "path": "packages/client/src/lib/colorScheme.test.ts",
+          "mode": "100644",
+          "blob": "d4c8112a3777def5451612b2fb6129a629e67717"
+        },
+        {
+          "path": "packages/client/src/lib/colorScheme.ts",
+          "mode": "100644",
+          "blob": "a6fae73e27d5c348d94642a7e4618bc4747fe36d"
+        },
+        {
+          "path": "packages/client/src/lib/mobileHistory.ts",
+          "mode": "100644",
+          "blob": "3e8d551614a1f4c2df0c4709098955c40d73edf8"
+        },
+        {
+          "path": "packages/client/src/lib/mobileReader.ts",
+          "mode": "100644",
+          "blob": "ee9d6d8110706d5a0e3f69f4afebab147bee1267"
+        },
+        {
+          "path": "packages/client/src/lib/morph-html.test.ts",
+          "mode": "100644",
+          "blob": "871c94c75236159b9ec5161d54c7a714c9fefb42"
+        },
+        {
+          "path": "packages/client/src/lib/morph-html.ts",
+          "mode": "100644",
+          "blob": "baa47e84a9f22d51cede07c66ad6d4ab45488356"
+        },
+        {
+          "path": "packages/client/src/lib/photoQuery.ts",
+          "mode": "100644",
+          "blob": "044afdc195ec4ff4609857654adfde6fee0d48bb"
+        },
+        {
+          "path": "packages/client/src/lib/pinnedDocuments.ts",
+          "mode": "100644",
+          "blob": "da211865becf2491aafaa790a617d9ce4dc69dff"
+        },
+        {
+          "path": "packages/client/src/lib/structuredWorkspaceTemplateSchema.test.ts",
+          "mode": "100644",
+          "blob": "22efa3c5d56c1e7a994e7e8ec0ef9d3beb08b811"
+        },
+        {
+          "path": "packages/client/src/lib/structuredWorkspaceTemplateSchema.ts",
+          "mode": "100644",
+          "blob": "92d9f9360192ee864e2b1cf4773dba7f68bfbf90"
+        },
+        {
+          "path": "packages/client/src/lib/tabular-clipboard.test.ts",
+          "mode": "100644",
+          "blob": "c0abab26b019aabfb6a142d7676eca3747130f87"
+        },
+        {
+          "path": "packages/client/src/lib/tabular-clipboard.ts",
+          "mode": "100644",
+          "blob": "1e6be4fb4425dbcf0554e9cae13b8e1d0e120f0f"
+        },
+        {
+          "path": "packages/client/src/lib/useMobileNavigation.ts",
+          "mode": "100644",
+          "blob": "84010b9b0d9762639ba0a369bc1c63c6d90eb99d"
+        },
+        {
+          "path": "packages/client/src/lib/workspaceCategoryDisplay.ts",
+          "mode": "100644",
+          "blob": "58d4fdb649bbb3b21205ed59118314256a146ad0"
+        },
+        {
+          "path": "packages/client/src/main.tsx",
+          "mode": "100644",
+          "blob": "8affc4dc207bb917f520bf2f1c3d1f786c205c72"
+        },
+        {
+          "path": "packages/client/src/pwa.test.ts",
+          "mode": "100644",
+          "blob": "cde98fec4baa85b0e97813f0acf70acc55be32bd"
+        },
+        {
+          "path": "packages/client/src/pwa.ts",
+          "mode": "100644",
+          "blob": "3247a2d5bbb7a431ac1f230515ec02824eaaad60"
+        },
+        {
+          "path": "packages/client/src/settingsNotices.test.ts",
+          "mode": "100644",
+          "blob": "dd54cc472e983414a83c338571c5c0fc658a75bd"
+        },
+        {
+          "path": "packages/client/src/settingsNotices.ts",
+          "mode": "100644",
+          "blob": "090f168505759ef1c3a94e221d53ce20d2881e2d"
+        },
+        {
+          "path": "packages/client/src/site-theme.css",
+          "mode": "100644",
+          "blob": "0b6d8cce7c0c86b6c5e5fe0372555114c1141546"
+        },
+        {
+          "path": "packages/client/src/store/collectionDraft.ts",
+          "mode": "100644",
+          "blob": "e6121fabf4e28b7a4d0736e25775181e5368d96a"
+        },
+        {
+          "path": "packages/client/src/store/deferredFit.test.ts",
+          "mode": "100644",
+          "blob": "0c48b42fa32435f080901319a1d38edc0d02fdc7"
+        },
+        {
+          "path": "packages/client/src/store/deferredFit.ts",
+          "mode": "100644",
+          "blob": "3ce8100debfaaec6208af77b7138048907eec68f"
+        },
+        {
+          "path": "packages/client/src/store/readingSession.ts",
+          "mode": "100644",
+          "blob": "87b4b808da308541a094eae5d5f8f82236133bab"
+        },
+        {
+          "path": "packages/client/src/store/types.ts",
+          "mode": "100644",
+          "blob": "7cd64da822e90e027e090c2f970bb752227e63d6"
+        },
+        {
+          "path": "packages/client/src/store/useStore.test.ts",
+          "mode": "100644",
+          "blob": "415e9b800d9995f06a8f5bf96945e2c388c63807"
+        },
+        {
+          "path": "packages/client/src/store/useStore.ts",
+          "mode": "100644",
+          "blob": "46ebc36a6b502d1465d1bd8ab5a01da30036dc1e"
+        },
+        {
+          "path": "packages/client/src/store/ws.integration.test.ts",
+          "mode": "100644",
+          "blob": "c8c6e1c4ac6207356f24e6431f54f9226cfb0f25"
+        },
+        {
+          "path": "packages/client/src/store/ws.reconnect.test.ts",
+          "mode": "100644",
+          "blob": "2b002fdf69d8735088e9e35f25a0f1fa074f6fdd"
+        },
+        {
+          "path": "packages/client/src/store/ws.test.ts",
+          "mode": "100644",
+          "blob": "d20ac83624876c6f394e2b278c958e0b4863efbd"
+        },
+        {
+          "path": "packages/client/src/store/ws.ts",
+          "mode": "100644",
+          "blob": "665663a81e64be1f04dff58ba42b427b27fa1f1a"
+        },
+        {
+          "path": "packages/client/src/store/zoomBridge.test.ts",
+          "mode": "100644",
+          "blob": "3bd1f20f8507bf7d5f1f53b1f899d46edc9e5804"
+        },
+        {
+          "path": "packages/client/src/store/zoomBridge.ts",
+          "mode": "100644",
+          "blob": "a1e4682ffc17eb7c9a531a77a2f520c1b22186a4"
+        },
+        {
+          "path": "packages/client/src/test-setup.ts",
+          "mode": "100644",
+          "blob": "094ff76938d5092820b1f55d47073934fec9178d"
+        },
+        {
+          "path": "packages/client/src/utils.ts",
+          "mode": "100644",
+          "blob": "509311eb4b9ac23a0e50e4e7ee89fcd67feee381"
+        },
+        {
+          "path": "packages/client/src/viewer/ViewerApp.test.tsx",
+          "mode": "100644",
+          "blob": "f2bc7594224f652fd7d98f601d87d71be8737540"
+        },
+        {
+          "path": "packages/client/src/viewer/ViewerApp.tsx",
+          "mode": "100644",
+          "blob": "d3c6c546d2bfcb6103e834d7b1b9f62ef103c857"
+        },
+        {
+          "path": "packages/client/src/viewer/bundle.test.ts",
+          "mode": "100644",
+          "blob": "9e0d3ddebf777286f61ae7a7865964b2c4e91ea4"
+        },
+        {
+          "path": "packages/client/src/viewer/bundle.ts",
+          "mode": "100644",
+          "blob": "e5e9b3303201e680172e5f57f17699aeba694b41"
+        },
+        {
+          "path": "packages/client/src/viewer/hydrate.ts",
+          "mode": "100644",
+          "blob": "b2038630f8065073b5bb903603dfd5fcf79b3481"
+        },
+        {
+          "path": "packages/client/src/viewer/main.tsx",
+          "mode": "100644",
+          "blob": "891f17fa2c187fcda3a6f64cd691468fc2cb9342"
+        },
+        {
+          "path": "packages/client/src/viewer/mcp/McpReaderApp.tsx",
+          "mode": "100644",
+          "blob": "54224a450f0bc810cfb60e5e9758f3d8f22a75a8"
+        },
+        {
+          "path": "packages/client/src/viewer/mcp/bridge.ts",
+          "mode": "100644",
+          "blob": "dd6886dcfd6c06ef1a23c74f4ab5a0eac9c4bb39"
+        },
+        {
+          "path": "packages/client/src/viewer/mcp/document-mode.tsx",
+          "mode": "100644",
+          "blob": "7e8a2a33e12057e55b5d8a8afe9097db92109b38"
+        },
+        {
+          "path": "packages/client/src/viewer/mcp/host-guards.ts",
+          "mode": "100644",
+          "blob": "a314b9dd769b74eb35c9aaba8c095df65a2b0c91"
+        },
+        {
+          "path": "packages/client/src/viewer/mcp/main.tsx",
+          "mode": "100644",
+          "blob": "41c69694afc7276da81e247e909c25b30c83ad78"
+        },
+        {
+          "path": "packages/client/src/viewer/scope-page-styles.ts",
+          "mode": "100644",
+          "blob": "8d86ded9d8ef89e5a4ac10fd9e3b4332d488a5c5"
+        },
+        {
+          "path": "packages/client/src/viewer/strip-active-html.test.ts",
+          "mode": "100644",
+          "blob": "459e2d8ea697f8397eda896d33df96b51bab63b7"
+        },
+        {
+          "path": "packages/client/src/viewer/strip-active-html.ts",
+          "mode": "100644",
+          "blob": "ea6db597e06dddf916cf765cca77736b8924c09e"
+        },
+        {
+          "path": "packages/runtime/src/descriptor.test.ts",
+          "mode": "100644",
+          "blob": "8e3a4e4afdc357c8e67ba6cddd2cffa4f0b7ff7d"
+        },
+        {
+          "path": "packages/runtime/src/descriptor.ts",
+          "mode": "100644",
+          "blob": "0011ec5573cc315fc773fbebf9e670a3cb12e4ba"
+        },
+        {
+          "path": "packages/runtime/src/index.ts",
+          "mode": "100644",
+          "blob": "98d5920cc5d61312b3b5829f6e8f6f584796fda8"
+        },
+        {
+          "path": "packages/runtime/src/process.ts",
+          "mode": "100644",
+          "blob": "e84f1952018e79ce02f0284b9cfc8f67e0f3bc12"
+        },
+        {
+          "path": "packages/server/src/bootstrap.test.ts",
+          "mode": "100644",
+          "blob": "fd33b5642f9a01327465941593ecc7fc3f4a6fa2"
+        },
+        {
+          "path": "packages/server/src/bootstrap.ts",
+          "mode": "100644",
+          "blob": "beffb3f6e8b4ce11856e4c021e2df01ece7af6e7"
+        },
+        {
+          "path": "packages/server/src/core/activity-contract.test.ts",
+          "mode": "100644",
+          "blob": "83b93f738a9c33d6f3c2addc7faea43b3d11f3dd"
+        },
+        {
+          "path": "packages/server/src/core/activity-contract.ts",
+          "mode": "100644",
+          "blob": "ee256474da7506ba1d46dc0742c68b06c4649868"
+        },
+        {
+          "path": "packages/server/src/core/container.test.ts",
+          "mode": "100644",
+          "blob": "1da605634f5d3807a08fa1ff9bcefdd61e66722c"
+        },
+        {
+          "path": "packages/server/src/core/container.ts",
+          "mode": "100644",
+          "blob": "3c9e6e944f4ea6b7a86d805ced4e4a1a0d3a41ae"
+        },
+        {
+          "path": "packages/server/src/core/tool-pack-registry.test.ts",
+          "mode": "100644",
+          "blob": "a3f666394dfd4e9b5f0aceac59834e580e575e54"
+        },
+        {
+          "path": "packages/server/src/core/tool-pack-registry.ts",
+          "mode": "100644",
+          "blob": "8cfa82f5dc9266f1c69886431061d94c826c36be"
+        },
+        {
+          "path": "packages/server/src/core/tool-pack.ts",
+          "mode": "100644",
+          "blob": "7894e07afd8b48cede13869b1cea827d13ade8bb"
+        },
+        {
+          "path": "packages/server/src/lib/agent-journal-surfaces.test.ts",
+          "mode": "100644",
+          "blob": "c9d208b7d8c20af34d1ac955a29cf3149b95bd23"
+        },
+        {
+          "path": "packages/server/src/lib/asset-collector.test.ts",
+          "mode": "100644",
+          "blob": "917cb39ed0e337317d9a62bb32bf44d13859230a"
+        },
+        {
+          "path": "packages/server/src/lib/asset-collector.ts",
+          "mode": "100644",
+          "blob": "328e112bdc8cdc9cdb0776d995080bb6e90e0a11"
+        },
+        {
+          "path": "packages/server/src/lib/asset-writer.test.ts",
+          "mode": "100644",
+          "blob": "79f4546098dc763a405ccd284fc0690412f8fc63"
+        },
+        {
+          "path": "packages/server/src/lib/asset-writer.ts",
+          "mode": "100644",
+          "blob": "d0092f1717f7660d2f2d077476b87a03c986ba48"
+        },
+        {
+          "path": "packages/server/src/lib/auto-page-height.ts",
+          "mode": "100644",
+          "blob": "101321c19db6c89b0b723b57618ac0ae1b834d4a"
+        },
+        {
+          "path": "packages/server/src/lib/bounded-body.ts",
+          "mode": "100644",
+          "blob": "4ff35ae397389a6b0ccb2868f4cda9685b61809d"
+        },
+        {
+          "path": "packages/server/src/lib/bounded-image.ts",
+          "mode": "100644",
+          "blob": "cd5ef48de9ce4efb2875e17d2310a67340af77e2"
+        },
+        {
+          "path": "packages/server/src/lib/charte-check.test.ts",
+          "mode": "100644",
+          "blob": "f86f83cab2398674e3b1a97364fb7fe35590b05d"
+        },
+        {
+          "path": "packages/server/src/lib/charte-check.ts",
+          "mode": "100644",
+          "blob": "d4e6254a039aa019964c6df12d78ef9a159b3e22"
+        },
+        {
+          "path": "packages/server/src/lib/charte-css.test.ts",
+          "mode": "100644",
+          "blob": "68e79a8013977e492caf8eac5c553bff7c0ac5cf"
+        },
+        {
+          "path": "packages/server/src/lib/charte-css.ts",
+          "mode": "100644",
+          "blob": "1be0745ab31f558996f27c4659d99aad077ebedf"
+        },
+        {
+          "path": "packages/server/src/lib/chromium-sandbox.test.ts",
+          "mode": "100644",
+          "blob": "70bb4bdc4182190962dc872297c8c9550e7bf616"
+        },
+        {
+          "path": "packages/server/src/lib/chromium-sandbox.ts",
+          "mode": "100644",
+          "blob": "019b9b8037a57d2e7b68c3fb86b8ebe69cee765d"
+        },
+        {
+          "path": "packages/server/src/lib/collection-render.test.ts",
+          "mode": "100644",
+          "blob": "e8ffbc5ad2729309861cd920a4cbd9ef323babdc"
+        },
+        {
+          "path": "packages/server/src/lib/collection-render.ts",
+          "mode": "100644",
+          "blob": "400e8c158a49084b17bd6967da1bcfba38dd3f61"
+        },
+        {
+          "path": "packages/server/src/lib/css-escape.test.ts",
+          "mode": "100644",
+          "blob": "ca0ac21a1a3c105051204fa30c18bd9b34568920"
+        },
+        {
+          "path": "packages/server/src/lib/css-escape.ts",
+          "mode": "100644",
+          "blob": "7a21c21c51a97a973ab255c91554580dc19f3f54"
+        },
+        {
+          "path": "packages/server/src/lib/image-inline.test.ts",
+          "mode": "100644",
+          "blob": "13309aa21ad816fd3f1c1699109b8bc86173b0a2"
+        },
+        {
+          "path": "packages/server/src/lib/image-inline.ts",
+          "mode": "100644",
+          "blob": "157b484e8f89b3a2f9e7c9a1fe3b8658caf3fb12"
+        },
+        {
+          "path": "packages/server/src/lib/inline-capture.ts",
+          "mode": "100644",
+          "blob": "e90dcdb5e03282af35a3e9f0d6710263d12bb117"
+        },
+        {
+          "path": "packages/server/src/lib/learn-content.ts",
+          "mode": "100644",
+          "blob": "71674ee9fe3a217bb5e8820edbe7cf5b28d5a20c"
+        },
+        {
+          "path": "packages/server/src/lib/library-paths.ts",
+          "mode": "100644",
+          "blob": "34d65295dd86063fd919906986ef7714736707e9"
+        },
+        {
+          "path": "packages/server/src/lib/local-origin.test.ts",
+          "mode": "100644",
+          "blob": "bb2e4597930b0572a9b18d89dded2483a4105f82"
+        },
+        {
+          "path": "packages/server/src/lib/local-origin.ts",
+          "mode": "100644",
+          "blob": "43cd30c92b64fb40a0704646a18997e53636c08b"
+        },
+        {
+          "path": "packages/server/src/lib/maket-format.test.ts",
+          "mode": "100644",
+          "blob": "c8cd0cf87ecc9f76e5b9e94ab1cbae0cb7e4a248"
+        },
+        {
+          "path": "packages/server/src/lib/maket-format.ts",
+          "mode": "100644",
+          "blob": "6c1d89a470ec9856053a740cc13698858ee3ae8f"
+        },
+        {
+          "path": "packages/server/src/lib/maket-reader.ts",
+          "mode": "100644",
+          "blob": "140b4d15a34328c22d041ef4b5de177015e6717c"
+        },
+        {
+          "path": "packages/server/src/lib/mermaid-document.test.ts",
+          "mode": "100644",
+          "blob": "9a1bf4660255ed9f2c9074f2fe5caab9f61677bf"
+        },
+        {
+          "path": "packages/server/src/lib/mermaid-document.ts",
+          "mode": "100644",
+          "blob": "99162a701d8ce97d3d738808d61938c6663416fb"
+        },
+        {
+          "path": "packages/server/src/lib/mermaid-rendering.test.ts",
+          "mode": "100644",
+          "blob": "0146f2fb40517acc1af6ad0fd1bc182405fc107f"
+        },
+        {
+          "path": "packages/server/src/lib/mermaid-rendering.ts",
+          "mode": "100644",
+          "blob": "95f5a7c58c7880dc5b4df03e9f88371deeeeb26a"
+        },
+        {
+          "path": "packages/server/src/lib/onboarding-document.ts",
+          "mode": "100644",
+          "blob": "c22e337dd8ac7d7758535635837c6f3cad166a42"
+        },
+        {
+          "path": "packages/server/src/lib/page-links.ts",
+          "mode": "100644",
+          "blob": "cbb51078f33719e5e27325b14dd5d69ff0aa8d3a"
+        },
+        {
+          "path": "packages/server/src/lib/page-network-guard.test.ts",
+          "mode": "100644",
+          "blob": "907e8bab4edc69dee6cb15b9bc5493ccabbd82fa"
+        },
+        {
+          "path": "packages/server/src/lib/page-network-guard.ts",
+          "mode": "100644",
+          "blob": "c644ff663a6cbd06c9b0b2163c5b9c18faa92796"
+        },
+        {
+          "path": "packages/server/src/lib/page-render-fingerprint.ts",
+          "mode": "100644",
+          "blob": "bd81d28035709bd1429ef0b8cc48a3942b6bf708"
+        },
+        {
+          "path": "packages/server/src/lib/page-stable-wait.test.ts",
+          "mode": "100644",
+          "blob": "66218435e544a0a501c4e76821561b43d812de4a"
+        },
+        {
+          "path": "packages/server/src/lib/page-stable-wait.ts",
+          "mode": "100644",
+          "blob": "f36a778aef7f9b09d5aed9b90cec6f38327f18fa"
+        },
+        {
+          "path": "packages/server/src/lib/reading-link.ts",
+          "mode": "100644",
+          "blob": "a8ba9dbaa30c32655df133813aee1163790b7cca"
+        },
+        {
+          "path": "packages/server/src/lib/render-deadline.ts",
+          "mode": "100644",
+          "blob": "a595a52ad8c3cbf71b2b374a0e41c7824cd3c40c"
+        },
+        {
+          "path": "packages/server/src/lib/render-surface-html.test.ts",
+          "mode": "100644",
+          "blob": "9cac4d7698fd30a3ef40d026c9ea24ce073a3933"
+        },
+        {
+          "path": "packages/server/src/lib/render-surface-html.ts",
+          "mode": "100644",
+          "blob": "f0f268f1a5c9b417de3e5c5bb966ea9e08f0d981"
+        },
+        {
+          "path": "packages/server/src/lib/safe-fetch.test.ts",
+          "mode": "100644",
+          "blob": "042d32a1839882b044e412b41ab82ebe074827b9"
+        },
+        {
+          "path": "packages/server/src/lib/safe-fetch.ts",
+          "mode": "100644",
+          "blob": "4b05d5342f9aa7d311d4e41282ba7055d73a5eff"
+        },
+        {
+          "path": "packages/server/src/lib/safe-output-path.ts",
+          "mode": "100644",
+          "blob": "0d7f3a92265ac78dae8dae3c7d5023cff2a9b7a3"
+        },
+        {
+          "path": "packages/server/src/lib/scoped-css.test.ts",
+          "mode": "100644",
+          "blob": "2fd3bb7a48e84caa7ecf0c2337570621ac8dee4c"
+        },
+        {
+          "path": "packages/server/src/lib/scoped-css.ts",
+          "mode": "100644",
+          "blob": "a81838d843fa346cc4e860952fd4ca4753ca09e3"
+        },
+        {
+          "path": "packages/server/src/lib/state-mermaid.ts",
+          "mode": "100644",
+          "blob": "952979dc66134672a3a075cd6b6b80e89a57bfb9"
+        },
+        {
+          "path": "packages/server/src/lib/strip-active-html.test.ts",
+          "mode": "100644",
+          "blob": "92a5b96052a4819c81f04c45b8af934425d9e98d"
+        },
+        {
+          "path": "packages/server/src/lib/strip-active-html.ts",
+          "mode": "100644",
+          "blob": "21e4df069319ecbd5140ecd46399c01867e15087"
+        },
+        {
+          "path": "packages/server/src/lib/svg-rasterize.ts",
+          "mode": "100644",
+          "blob": "fbe26a358743772fcbed00ef280d59af5e5b6bb2"
+        },
+        {
+          "path": "packages/server/src/module-state.test.ts",
+          "mode": "100644",
+          "blob": "ce3d841082cd84085858cdd848eb72cdd03ca410"
+        },
+        {
+          "path": "packages/server/src/postgres-composition.postgres.test.ts",
+          "mode": "100644",
+          "blob": "e59b53c7872c3885abfec8de8ae7f7157dc547f8"
+        },
+        {
+          "path": "packages/server/src/routes/app.routes.test.ts",
+          "mode": "100644",
+          "blob": "8269940f3a1ba2a2a23c92f609f01f9caa9cb7c0"
+        },
+        {
+          "path": "packages/server/src/routes/app.routes.ts",
+          "mode": "100644",
+          "blob": "b463b1cd30119d65be0ee3afd35bd3b616e3c40d"
+        },
+        {
+          "path": "packages/server/src/routes/assets.routes.test.ts",
+          "mode": "100644",
+          "blob": "5cc1599fccf283c040d8e5663c74db60857da27b"
+        },
+        {
+          "path": "packages/server/src/routes/assets.routes.ts",
+          "mode": "100644",
+          "blob": "c8460d21a6df0f2362ed691890f1e0fe0201b45d"
+        },
+        {
+          "path": "packages/server/src/routes/chartes.routes.test.ts",
+          "mode": "100644",
+          "blob": "536674323ae821417ba1d16230886a95fb6fbe76"
+        },
+        {
+          "path": "packages/server/src/routes/chartes.routes.ts",
+          "mode": "100644",
+          "blob": "5d97ef9a5a8c950d98b6d802c3c9982f2f7e3c2c"
+        },
+        {
+          "path": "packages/server/src/routes/export.routes.test.ts",
+          "mode": "100644",
+          "blob": "9452cfd35d623e4a1cf638f189bf8b2ff5196123"
+        },
+        {
+          "path": "packages/server/src/routes/export.routes.ts",
+          "mode": "100644",
+          "blob": "3f85c489e1eabb70284a24f05b206e8a77bcf47e"
+        },
+        {
+          "path": "packages/server/src/routes/gmail.routes.test.ts",
+          "mode": "100644",
+          "blob": "aab6aaaa1b132298057e2389e00c6b3f9beded50"
+        },
+        {
+          "path": "packages/server/src/routes/gmail.routes.ts",
+          "mode": "100644",
+          "blob": "f47e3ec4ff929630e7898b134f0b8418acd488d6"
+        },
+        {
+          "path": "packages/server/src/routes/index.ts",
+          "mode": "100644",
+          "blob": "27147ea0250259a55e8b840e4b2057be3371830a"
+        },
+        {
+          "path": "packages/server/src/routes/mcp-bundle.integration.test.ts",
+          "mode": "100644",
+          "blob": "88a40823f208763221ee9e000e5551e3c25aca26"
+        },
+        {
+          "path": "packages/server/src/routes/mcp-handler.ts",
+          "mode": "100644",
+          "blob": "f132a4fd7c0f36048f54dbbdb5c2e722ecb72ff9"
+        },
+        {
+          "path": "packages/server/src/routes/mcp.routes.test.ts",
+          "mode": "100644",
+          "blob": "f5184632f35e4051480f8af01611339ffee6dc46"
+        },
+        {
+          "path": "packages/server/src/routes/mcp.routes.ts",
+          "mode": "100644",
+          "blob": "c4a33e87757fbf3fd4aea8bb392a7ce7b0faa820"
+        },
+        {
+          "path": "packages/server/src/routes/oauth.routes.test.ts",
+          "mode": "100644",
+          "blob": "7b57561e9b053e64307c8965d4b52f0310945ee5"
+        },
+        {
+          "path": "packages/server/src/routes/oauth.routes.ts",
+          "mode": "100644",
+          "blob": "ea5ad66b0a790262080e69cb8e19a364f80f63be"
+        },
+        {
+          "path": "packages/server/src/routes/thumbnail.routes.test.ts",
+          "mode": "100644",
+          "blob": "f9a5bbd1c122c6e1d9fb4e7fa910b88fb9b7b338"
+        },
+        {
+          "path": "packages/server/src/routes/thumbnail.routes.ts",
+          "mode": "100644",
+          "blob": "d53020485b78cff3fd3cc6eacb0209398084ea17"
+        },
+        {
+          "path": "packages/server/src/runtime-ownership.test.ts",
+          "mode": "100644",
+          "blob": "4215fb6fb3c4af4a6b15c000a808c04b6bcff930"
+        },
+        {
+          "path": "packages/server/src/runtime-ownership.ts",
+          "mode": "100644",
+          "blob": "e7852bd4f17d6eb5c59924902030422f5b5dc2f7"
+        },
+        {
+          "path": "packages/server/src/server-events.test.ts",
+          "mode": "100644",
+          "blob": "8aab6206ca9732a4e48e21632f499321f0274ca1"
+        },
+        {
+          "path": "packages/server/src/server-events.ts",
+          "mode": "100644",
+          "blob": "c397fac32817f1e8cf263954b47b3c0eb8359503"
+        },
+        {
+          "path": "packages/server/src/server.test.ts",
+          "mode": "100644",
+          "blob": "97f49009ae2e6f122aed9fccc4d116da45c6eb9f"
+        },
+        {
+          "path": "packages/server/src/server.ts",
+          "mode": "100644",
+          "blob": "7595affcffc21a3f598df2daa3b2eb4020c9879f"
+        },
+        {
+          "path": "packages/server/src/services/activity.ts",
+          "mode": "100644",
+          "blob": "d4324f7972fdcba615eb14e30405b582e9626947"
+        },
+        {
+          "path": "packages/server/src/services/annotations.test.ts",
+          "mode": "100644",
+          "blob": "509a3fdbe3e3c852fdc54edac09b46ad034d1893"
+        },
+        {
+          "path": "packages/server/src/services/annotations.ts",
+          "mode": "100644",
+          "blob": "7f0a6d7af97be3c456a9b3e4a055193afdb184ef"
+        },
+        {
+          "path": "packages/server/src/services/assets.test.ts",
+          "mode": "100644",
+          "blob": "1ea8b301f2d5f35f84c42d88858cc4df43f8de14"
+        },
+        {
+          "path": "packages/server/src/services/assets.ts",
+          "mode": "100644",
+          "blob": "1470a788eb7ee42d0dd483cd95239a2f68a06669"
+        },
+        {
+          "path": "packages/server/src/services/browser-pool.test.ts",
+          "mode": "100644",
+          "blob": "e19193037ec16698a23784f55f2ca0c48db5f857"
+        },
+        {
+          "path": "packages/server/src/services/browser-pool.ts",
+          "mode": "100644",
+          "blob": "bfa5bdf305e71802ba58672984ee2105e61bcf13"
+        },
+        {
+          "path": "packages/server/src/services/bundle-export.test.ts",
+          "mode": "100644",
+          "blob": "7019ba924dabaf3b281551c2e8275af221ad8bd1"
+        },
+        {
+          "path": "packages/server/src/services/bundle-export.ts",
+          "mode": "100644",
+          "blob": "2f346637fadd65895b7a6f2a30c43fa7618947d7"
+        },
+        {
+          "path": "packages/server/src/services/bundle-import.test.ts",
+          "mode": "100644",
+          "blob": "46147c3355e24df14205154cb5535d6e56d7840d"
+        },
+        {
+          "path": "packages/server/src/services/bundle-import.ts",
+          "mode": "100644",
+          "blob": "543999ceb1d8c50d87a4adde18d86cd2a18395e0"
+        },
+        {
+          "path": "packages/server/src/services/bus.test.ts",
+          "mode": "100644",
+          "blob": "142a53e4039fad54768116931d433a207c9046dd"
+        },
+        {
+          "path": "packages/server/src/services/bus.ts",
+          "mode": "100644",
+          "blob": "15f67a8868dcc31a18da6512b5a3a06c0691fefc"
+        },
+        {
+          "path": "packages/server/src/services/collection-cursor.test.ts",
+          "mode": "100644",
+          "blob": "2af806a4d555d99aa7e0bced672016a588d4b19e"
+        },
+        {
+          "path": "packages/server/src/services/collection-cursor.ts",
+          "mode": "100644",
+          "blob": "fb22c27e32332cef3339f6ccfcab0a4295e58991"
+        },
+        {
+          "path": "packages/server/src/services/collection-renderer.test.ts",
+          "mode": "100644",
+          "blob": "7c1407578a2fe393c920997fbd0ecba9feadffc5"
+        },
+        {
+          "path": "packages/server/src/services/collection-renderer.ts",
+          "mode": "100644",
+          "blob": "d6739d01e1712b1ef0deef5cc2da6f068603277f"
+        },
+        {
+          "path": "packages/server/src/services/collections.test.ts",
+          "mode": "100644",
+          "blob": "5b02997a10ee4acc25b519410ffaaa6c54b06440"
+        },
+        {
+          "path": "packages/server/src/services/collections.ts",
+          "mode": "100644",
+          "blob": "b1de5fc4e140931073cdd2b249ed0f5c13999b7e"
+        },
+        {
+          "path": "packages/server/src/services/config.test.ts",
+          "mode": "100644",
+          "blob": "fd7241cba8f8e3f8b514543f621fa22eb2f31fa7"
+        },
+        {
+          "path": "packages/server/src/services/config.ts",
+          "mode": "100644",
+          "blob": "9d203154ebd419f8b0e839b88507971367d8948c"
+        },
+        {
+          "path": "packages/server/src/services/displayed-documents.ts",
+          "mode": "100644",
+          "blob": "81fbc1a5f7c9d638a4d6f768af3d8dc2a84eb252"
+        },
+        {
+          "path": "packages/server/src/services/document-queue.test.ts",
+          "mode": "100644",
+          "blob": "16a87a2981354a998ea324d7398e0250d046bc9a"
+        },
+        {
+          "path": "packages/server/src/services/document-renderer.test.ts",
+          "mode": "100644",
+          "blob": "21af5b483ec88f3ee6ec3a0ddffb2c304b4cec33"
+        },
+        {
+          "path": "packages/server/src/services/document-renderer.ts",
+          "mode": "100644",
+          "blob": "3d687831e7ff36dc809e705728ead65cec755eb5"
+        },
+        {
+          "path": "packages/server/src/services/document-searches.test.ts",
+          "mode": "100644",
+          "blob": "ee7f12953a3a6b6e0d880fd9668e51b871e0fbc0"
+        },
+        {
+          "path": "packages/server/src/services/document-state-mutations.ts",
+          "mode": "100644",
+          "blob": "443dda82e82bea9405db5c2d35fd42c4a1e365a5"
+        },
+        {
+          "path": "packages/server/src/services/document-states.test.ts",
+          "mode": "100644",
+          "blob": "13aecbcc7bb6778d0918258d972ac40d0c5d263e"
+        },
+        {
+          "path": "packages/server/src/services/document-states.ts",
+          "mode": "100644",
+          "blob": "9c75e8d663b4e79088017ff9ddd1ec6f35d3368f"
+        },
+        {
+          "path": "packages/server/src/services/documents.release.test.ts",
+          "mode": "100644",
+          "blob": "d8191ce6c87d6cb12c94921bd1471cc655a77d1a"
+        },
+        {
+          "path": "packages/server/src/services/documents.test.ts",
+          "mode": "100644",
+          "blob": "78eae4bfddb8ca692faa0aea086c400010c4bd89"
+        },
+        {
+          "path": "packages/server/src/services/documents.ts",
+          "mode": "100644",
+          "blob": "b0d1e58ebe093897d86077d9d54a71f829d92d25"
+        },
+        {
+          "path": "packages/server/src/services/gmail-client.test.ts",
+          "mode": "100644",
+          "blob": "c404e9a143fac5066989f32c90ab01468b054755"
+        },
+        {
+          "path": "packages/server/src/services/gmail-client.ts",
+          "mode": "100644",
+          "blob": "f15e7ee475c8eb12fee3008faf8b9da3f7a1d602"
+        },
+        {
+          "path": "packages/server/src/services/item-sources/http-item-protocol.ts",
+          "mode": "100644",
+          "blob": "be5b93b1c6daba30cf4896375a43f072e02641dd"
+        },
+        {
+          "path": "packages/server/src/services/item-sources/http-item-source.ts",
+          "mode": "100644",
+          "blob": "6b9dbd98e3dcb1c3dbb23ae6d28ba6ce4c678a6c"
+        },
+        {
+          "path": "packages/server/src/services/item-sources/http-source-definition.ts",
+          "mode": "100644",
+          "blob": "4e4a3b8dd318c3c977b1f969de676c018b74eee7"
+        },
+        {
+          "path": "packages/server/src/services/item-sources/item-order.ts",
+          "mode": "100644",
+          "blob": "11d8ab24457eea9199b37bf51a9064d8ecb7caf6"
+        },
+        {
+          "path": "packages/server/src/services/item-sources/item-source-error.ts",
+          "mode": "100644",
+          "blob": "e56cf6e59f17e09fc7d6ea23a85e924709f556a5"
+        },
+        {
+          "path": "packages/server/src/services/item-sources/item-source.ts",
+          "mode": "100644",
+          "blob": "2277cb9e942ebacf49c6e28c498767236551e0aa"
+        },
+        {
+          "path": "packages/server/src/services/item-sources/item-sources.ts",
+          "mode": "100644",
+          "blob": "e501062172a533db0f6d3dea7e3a18dbd65f31b5"
+        },
+        {
+          "path": "packages/server/src/services/item-sources/local-item-source.test.ts",
+          "mode": "100644",
+          "blob": "1e7d50822d96218f2db9a471a0b1bb17eeee0405"
+        },
+        {
+          "path": "packages/server/src/services/item-sources/local-item-source.ts",
+          "mode": "100644",
+          "blob": "47afd332196da63bb56ed0f24cf4932273161367"
+        },
+        {
+          "path": "packages/server/src/services/item-sources/summary-fields.ts",
+          "mode": "100644",
+          "blob": "53bc9881f3bd01ddd5cc453039c7c24e4f1501f7"
+        },
+        {
+          "path": "packages/server/src/services/item-windows.test.ts",
+          "mode": "100644",
+          "blob": "d19373373a98eb23b7aea47a216c126a0a9a0076"
+        },
+        {
+          "path": "packages/server/src/services/item-windows.ts",
+          "mode": "100644",
+          "blob": "36df2ec8cc7b5a126067886531bcd123b434be15"
+        },
+        {
+          "path": "packages/server/src/services/layout.browser.test.ts",
+          "mode": "100644",
+          "blob": "a206cee93b9dcb86ad3d55f69762a4ada60c8167"
+        },
+        {
+          "path": "packages/server/src/services/layout.test.ts",
+          "mode": "100644",
+          "blob": "fc8b8be07b65816e43d97be6be7537c56907b7f4"
+        },
+        {
+          "path": "packages/server/src/services/layout.ts",
+          "mode": "100644",
+          "blob": "7a62b414794019bbcb2000aa5a7ee36ebfe9b831"
+        },
+        {
+          "path": "packages/server/src/services/mcp-app-views.ts",
+          "mode": "100644",
+          "blob": "d64ec9de3457594e6ba603602c3974dd6224582c"
+        },
+        {
+          "path": "packages/server/src/services/mermaid-diagrams.test.ts",
+          "mode": "100644",
+          "blob": "fb42fb7a0d5986aef69bbe6e340caa9e4e4a74fd"
+        },
+        {
+          "path": "packages/server/src/services/mermaid-diagrams.ts",
+          "mode": "100644",
+          "blob": "5b4d5ff21f63fc3908dd1f4a485e7466bacff503"
+        },
+        {
+          "path": "packages/server/src/services/page-composition.ts",
+          "mode": "100644",
+          "blob": "20530e65b7c5024fda4830ed61600cff0475d987"
+        },
+        {
+          "path": "packages/server/src/services/page-flow.browser.test.ts",
+          "mode": "100644",
+          "blob": "4a9d35da117fddd44290c1220862ab9d63d6d72a"
+        },
+        {
+          "path": "packages/server/src/services/page-flow.test.ts",
+          "mode": "100644",
+          "blob": "1c38203b14d01dfe631bfd225f3fbd7ed91c5299"
+        },
+        {
+          "path": "packages/server/src/services/page-flow.ts",
+          "mode": "100644",
+          "blob": "e0a6741ec27a28560799186e31881368b5149da2"
+        },
+        {
+          "path": "packages/server/src/services/pdf.test.ts",
+          "mode": "100644",
+          "blob": "d3ace5a2f7b030cc161ff6d5d9de1a5d4160e2b3"
+        },
+        {
+          "path": "packages/server/src/services/pdf.ts",
+          "mode": "100644",
+          "blob": "d13a0174a1a14620e470894b136da798b8d989b0"
+        },
+        {
+          "path": "packages/server/src/services/settings.ts",
+          "mode": "100644",
+          "blob": "ed2e5bae41c841d9ba27f2eeaf222f9f4ea15812"
+        },
+        {
+          "path": "packages/server/src/services/state-render-slots.test.ts",
+          "mode": "100644",
+          "blob": "f6621aea7de1849c9616fe89982cbbcf00f776d7"
+        },
+        {
+          "path": "packages/server/src/services/state-render-slots.ts",
+          "mode": "100644",
+          "blob": "213eda9bd606b6c596d9951fe40562e49c427b9f"
+        },
+        {
+          "path": "packages/server/src/services/state-renderer.ts",
+          "mode": "100644",
+          "blob": "9f5730605aa352cbebc59a04a282d502032d3d47"
+        },
+        {
+          "path": "packages/server/src/services/structured-workspace-migration.test.ts",
+          "mode": "100644",
+          "blob": "d021437ad6e2f3232b76e62d3765341d35b6f075"
+        },
+        {
+          "path": "packages/server/src/services/structured-workspace-policy.ts",
+          "mode": "100644",
+          "blob": "d7fc193719e560be0e96468d9b032b60cd5eb8b2"
+        },
+        {
+          "path": "packages/server/src/services/structured-workspaces.bundle.test.ts",
+          "mode": "100644",
+          "blob": "9e51d39f3d3cbf45d76c780802c610beb365422d"
+        },
+        {
+          "path": "packages/server/src/services/structured-workspaces.identity.test.ts",
+          "mode": "100644",
+          "blob": "35c4963f4f086fe2f89f6943cfd9bf642f9b109e"
+        },
+        {
+          "path": "packages/server/src/services/structured-workspaces.no-change.test.ts",
+          "mode": "100644",
+          "blob": "23a23f179bdd2f5cd2ad22f5f27378d5c0d0afe0"
+        },
+        {
+          "path": "packages/server/src/services/structured-workspaces.review-cases.test.ts",
+          "mode": "100644",
+          "blob": "3cd2ecd14504987d535d84942d64c2af54705c84"
+        },
+        {
+          "path": "packages/server/src/services/structured-workspaces.scale.test.ts",
+          "mode": "100644",
+          "blob": "96c3d328e43ed2b79c45f6f88a1d1dbafda9b8c4"
+        },
+        {
+          "path": "packages/server/src/services/structured-workspaces.test.ts",
+          "mode": "100644",
+          "blob": "377f9b6486630709f683ffd936e8ea47e5596f3f"
+        },
+        {
+          "path": "packages/server/src/services/structured-workspaces.ts",
+          "mode": "100644",
+          "blob": "f4d904826110a3039f8af47778a01198ff5d6d96"
+        },
+        {
+          "path": "packages/server/src/services/thumbnail.test.ts",
+          "mode": "100644",
+          "blob": "fada3b7f85eeb74251c42d68d6226a5ca3993dba"
+        },
+        {
+          "path": "packages/server/src/services/thumbnail.ts",
+          "mode": "100644",
+          "blob": "b3c1b4fb769acb1c841de85f4bb0a2100c62dfff"
+        },
+        {
+          "path": "packages/server/src/services/ws-handler.test.ts",
+          "mode": "100644",
+          "blob": "563d0082eb463e99e7f257a38d0d80307dc71f96"
+        },
+        {
+          "path": "packages/server/src/services/ws-handler/asset-commands.ts",
+          "mode": "100644",
+          "blob": "9107d23706f1f0deefff2b15216f5463943ae486"
+        },
+        {
+          "path": "packages/server/src/services/ws-handler/charte-commands.ts",
+          "mode": "100644",
+          "blob": "49e747aff8d818452f6e6012c6627a33d4eabd53"
+        },
+        {
+          "path": "packages/server/src/services/ws-handler/collection-commands.ts",
+          "mode": "100644",
+          "blob": "39148d464e40f080e952409076c46c9c54415124"
+        },
+        {
+          "path": "packages/server/src/services/ws-handler/composition-commands.ts",
+          "mode": "100644",
+          "blob": "a7b9dbbbb109b5e77ff0d471df105c978cc329df"
+        },
+        {
+          "path": "packages/server/src/services/ws-handler/context.ts",
+          "mode": "100644",
+          "blob": "c12936f57c35433815128fe945d61653289dde0a"
+        },
+        {
+          "path": "packages/server/src/services/ws-handler/document-commands.ts",
+          "mode": "100644",
+          "blob": "a3b659ccc12d742faa9e684efd9eafce907ffdc6"
+        },
+        {
+          "path": "packages/server/src/services/ws-handler/index.ts",
+          "mode": "100644",
+          "blob": "0c95d72561a403bfd3afb3219ab89e0217bdb69b"
+        },
+        {
+          "path": "packages/server/src/services/ws-handler/state-commands.ts",
+          "mode": "100644",
+          "blob": "770448c85575ec1078ef6c9219c7445e0966b3f1"
+        },
+        {
+          "path": "packages/server/src/services/ws-handler/structured-workspace-commands.ts",
+          "mode": "100644",
+          "blob": "67f03c8f663b7ac8b930abce31e87cf86301b2d3"
+        },
+        {
+          "path": "packages/server/src/services/ws-handler/text-commands.ts",
+          "mode": "100644",
+          "blob": "a8d0c8136b36180c9d73716f6c0d572e4bc07c0b"
+        },
+        {
+          "path": "packages/server/src/services/ws-registry.test.ts",
+          "mode": "100644",
+          "blob": "9769ac858fb3995c91e2ed6fbd51e015f907f4b6"
+        },
+        {
+          "path": "packages/server/src/services/ws-registry.ts",
+          "mode": "100644",
+          "blob": "91d4de6cfe5ed3340f26ea2739e64f967e1d0838"
+        },
+        {
+          "path": "packages/server/src/stdio-bridge.postgres.test.ts",
+          "mode": "100644",
+          "blob": "7a4d8aae0c410be6d92fc019731f80178957bb77"
+        },
+        {
+          "path": "packages/server/src/tenant-citations.postgres.test.ts",
+          "mode": "100644",
+          "blob": "a8330626d76b8abfd1ab30dcef381ca87f6fcabb"
+        },
+        {
+          "path": "packages/server/src/tenant-collections.postgres.test.ts",
+          "mode": "100644",
+          "blob": "a9f9a813a6f588d3c0addd34f1d78c138083d0e0"
+        },
+        {
+          "path": "packages/server/src/tenant-release.postgres.test.ts",
+          "mode": "100644",
+          "blob": "a6babb4208832aa148e2de504eb2f58fbea16124"
+        },
+        {
+          "path": "packages/server/src/tenant-rendering.postgres.test.ts",
+          "mode": "100644",
+          "blob": "6a871163ff0de77178892c6df9b21ad6da21a816"
+        },
+        {
+          "path": "packages/server/src/tenants.postgres.test.ts",
+          "mode": "100644",
+          "blob": "49f81dfe453fa7ca51ec1617acfea24af154a392"
+        },
+        {
+          "path": "packages/server/src/tenants.test.ts",
+          "mode": "100644",
+          "blob": "346859ad05fc063829f1aee0cb1837b0e6d17374"
+        },
+        {
+          "path": "packages/server/src/tenants.ts",
+          "mode": "100644",
+          "blob": "1f4294dbc7baa9067e57ea75cdd58ef89ca284c3"
+        },
+        {
+          "path": "packages/server/src/tools/_helpers.ts",
+          "mode": "100644",
+          "blob": "bf5b739df48551e742268ddc100ca4ccb3c0c933"
+        },
+        {
+          "path": "packages/server/src/tools/assets.test.ts",
+          "mode": "100644",
+          "blob": "7cb967ef1d1d345899c00f2658c0382de8c86f65"
+        },
+        {
+          "path": "packages/server/src/tools/assets.ts",
+          "mode": "100644",
+          "blob": "ee8ebc2221f90a9611638fb31a397d5a9ee47a56"
+        },
+        {
+          "path": "packages/server/src/tools/canvas.test.ts",
+          "mode": "100644",
+          "blob": "79c46c39f4d4d24bf3ddff9a5e53f6c229c2a1b5"
+        },
+        {
+          "path": "packages/server/src/tools/canvas.ts",
+          "mode": "100644",
+          "blob": "224d4b4f39189eaf13d1e8ba4a6f18e1ab83d4ad"
+        },
+        {
+          "path": "packages/server/src/tools/chartes.test.ts",
+          "mode": "100644",
+          "blob": "c680bbeac385c67d1c533dc18851f1291eaaba4d"
+        },
+        {
+          "path": "packages/server/src/tools/chartes.ts",
+          "mode": "100644",
+          "blob": "e180920abfe7dbae1c0a555e0c717ca4d5357f39"
+        },
+        {
+          "path": "packages/server/src/tools/collections.test.ts",
+          "mode": "100644",
+          "blob": "4f7811e0efec80dd95b2d18259bb1d807b4d92c9"
+        },
+        {
+          "path": "packages/server/src/tools/collections.ts",
+          "mode": "100644",
+          "blob": "ba0d0ee00f757bb8b5115c5898c023f3283ebb4a"
+        },
+        {
+          "path": "packages/server/src/tools/documents.test.ts",
+          "mode": "100644",
+          "blob": "ee6b0efbe0bb16f10df3aab9faade38f54e5cc7c"
+        },
+        {
+          "path": "packages/server/src/tools/documents.ts",
+          "mode": "100644",
+          "blob": "22eb3247e6396530bc626224c2d39a98ad1f765b"
+        },
+        {
+          "path": "packages/server/src/tools/gmail.test.ts",
+          "mode": "100644",
+          "blob": "d13ac5f6e46b0c30b6722e199f760c5c932fecea"
+        },
+        {
+          "path": "packages/server/src/tools/gmail.ts",
+          "mode": "100644",
+          "blob": "00151d47d989015d3078a429533ac2903587966b"
+        },
+        {
+          "path": "packages/server/src/tools/html.browser.test.ts",
+          "mode": "100644",
+          "blob": "33776c45e8510f2cd94bd21cb914cbec363c8b2c"
+        },
+        {
+          "path": "packages/server/src/tools/html.test.ts",
+          "mode": "100644",
+          "blob": "650e9d367a0a272a319893bded929c433ed09421"
+        },
+        {
+          "path": "packages/server/src/tools/html.ts",
+          "mode": "100644",
+          "blob": "929be20dd745118304d84b8313443a6bca3704bf"
+        },
+        {
+          "path": "packages/server/src/tools/learn.test.ts",
+          "mode": "100644",
+          "blob": "727e8eee7483f7c40d42ba154836a8e63dacafbe"
+        },
+        {
+          "path": "packages/server/src/tools/learn.ts",
+          "mode": "100644",
+          "blob": "d1acf26f421cea8aa4881812a1c7f34b93cc28b7"
+        },
+        {
+          "path": "packages/server/src/tools/mermaid.browser.test.ts",
+          "mode": "100644",
+          "blob": "58fd64e19bafce7c589e0a61a74b3bd7313aa519"
+        },
+        {
+          "path": "packages/server/src/tools/mermaid.test.ts",
+          "mode": "100644",
+          "blob": "3af24ee96b7e8e0c5b8d90735067063f80c1ac35"
+        },
+        {
+          "path": "packages/server/src/tools/mermaid.ts",
+          "mode": "100644",
+          "blob": "4ed41f8e41cc6e0f8567971f750da706a6146cfb"
+        },
+        {
+          "path": "packages/server/src/tools/pages.test.ts",
+          "mode": "100644",
+          "blob": "2c3754809ea153c775cca792a4c6c73c94e5d651"
+        },
+        {
+          "path": "packages/server/src/tools/pages.ts",
+          "mode": "100644",
+          "blob": "605b930150a2a26dd1374a69460c404af973fa1b"
+        },
+        {
+          "path": "packages/server/src/tools/pdf-page-fidelity.acceptance.test.ts",
+          "mode": "100644",
+          "blob": "874c8356fb54d1308a510b9c8fa5e8f5c3286c49"
+        },
+        {
+          "path": "packages/server/src/tools/pdf.test.ts",
+          "mode": "100644",
+          "blob": "852578f25560a2a767c770978cf28d9af353931f"
+        },
+        {
+          "path": "packages/server/src/tools/pdf.ts",
+          "mode": "100644",
+          "blob": "34417101e6105eec174eb2259246b56b878c275e"
+        },
+        {
+          "path": "packages/server/src/tools/preview.app.browser.test.ts",
+          "mode": "100644",
+          "blob": "c88405dcf58d3233b69ee349f8e5830c45ab81de"
+        },
+        {
+          "path": "packages/server/src/tools/preview.test.ts",
+          "mode": "100644",
+          "blob": "ce6d745b5f651ee39b8ad267345b89aae3d91596"
+        },
+        {
+          "path": "packages/server/src/tools/preview.ts",
+          "mode": "100644",
+          "blob": "85b485e3ea340991e3cf65c67170e62ffa0dd67f"
+        },
+        {
+          "path": "packages/server/src/tools/reader.ts",
+          "mode": "100644",
+          "blob": "a49caea65bc112e77bc98401c39462ce9f85e11b"
+        },
+        {
+          "path": "packages/server/src/tools/state.test.ts",
+          "mode": "100644",
+          "blob": "f39812e9b9e8fe2fe049317bd988c8d6a36820f0"
+        },
+        {
+          "path": "packages/server/src/tools/state.ts",
+          "mode": "100644",
+          "blob": "d858f8d72d70fa53a803b9b424ac6ae2aadad762"
+        },
+        {
+          "path": "packages/server/src/tools/structured-workspaces.http.test.ts",
+          "mode": "100644",
+          "blob": "e3f7af800b898b5fa53be9f183df0b6d8ccd7478"
+        },
+        {
+          "path": "packages/server/src/tools/structured-workspaces.test.ts",
+          "mode": "100644",
+          "blob": "0b17c8eff94e29f529128ea534be9cc32ce24490"
+        },
+        {
+          "path": "packages/server/src/tools/structured-workspaces.ts",
+          "mode": "100644",
+          "blob": "92d3985c267ed9fed169a27a98e754da8e3cdbe1"
+        },
+        {
+          "path": "packages/server/src/tools/workspace.test.ts",
+          "mode": "100644",
+          "blob": "d568f669c2341e07fadeaa482557f9a4da373f65"
+        },
+        {
+          "path": "packages/server/src/tools/workspace.ts",
+          "mode": "100644",
+          "blob": "19b306cdc9aac992357022608bbb0431d43ee494"
+        },
+        {
+          "path": "packages/server/src/types.ts",
+          "mode": "100644",
+          "blob": "864f08b18c3239d85f477621ed0a1d9178dc8f3f"
+        },
+        {
+          "path": "packages/shared/src/activity.ts",
+          "mode": "100644",
+          "blob": "0b3784e06b7a4d498f8ed7a786f967cc8157dfcf"
+        },
+        {
+          "path": "packages/shared/src/category-path.test.ts",
+          "mode": "100644",
+          "blob": "bf74897c988a68909a0a9b361e115209a0a5b7ee"
+        },
+        {
+          "path": "packages/shared/src/category-path.ts",
+          "mode": "100644",
+          "blob": "2459852babe09eb79ded57f51934e4d682e5b36f"
+        },
+        {
+          "path": "packages/shared/src/charte.test.ts",
+          "mode": "100644",
+          "blob": "85a00a42d24f398c9ba72a522e2cb7e5c3a32e99"
+        },
+        {
+          "path": "packages/shared/src/charte.ts",
+          "mode": "100644",
+          "blob": "41e9ca2947590328fa19d67a77fbc261ae7cf6ac"
+        },
+        {
+          "path": "packages/shared/src/collection-cursor.test.ts",
+          "mode": "100644",
+          "blob": "67b624bd8a7a863964db68e8da23f17c80819649"
+        },
+        {
+          "path": "packages/shared/src/collection-cursor.ts",
+          "mode": "100644",
+          "blob": "890d746a0fb4aa39b4a0f5cfe6626f5a05a7bd5d"
+        },
+        {
+          "path": "packages/shared/src/collections.test.ts",
+          "mode": "100644",
+          "blob": "760afc6ccb5542a8a3aa6e236fb70f9759661528"
+        },
+        {
+          "path": "packages/shared/src/collections.ts",
+          "mode": "100644",
+          "blob": "7a706b1183fc3aff17fcc87709c388a0eb7e0ce2"
+        },
+        {
+          "path": "packages/shared/src/desktop.ts",
+          "mode": "100644",
+          "blob": "2cffff29c59cc3612a53bbd83ebb8765bbbe2431"
+        },
+        {
+          "path": "packages/shared/src/document-state-attributes.ts",
+          "mode": "100644",
+          "blob": "e5d4d1a9c1099ba035440801ed84bc74d956e441"
+        },
+        {
+          "path": "packages/shared/src/document-state-page.ts",
+          "mode": "100644",
+          "blob": "0f1a56fa6309fc0a3b0c667ed8bc8cfd0c2effea"
+        },
+        {
+          "path": "packages/shared/src/document-state.test.ts",
+          "mode": "100644",
+          "blob": "f0a4e99f3136ff38705d37762c6d234159a4c549"
+        },
+        {
+          "path": "packages/shared/src/document-state.ts",
+          "mode": "100644",
+          "blob": "fd28458d4ce2a70e43b3b0a0b91d5df095ce5e26"
+        },
+        {
+          "path": "packages/shared/src/formats.ts",
+          "mode": "100644",
+          "blob": "e88977a0417e7e940e97f821154c6d3cf61ed757"
+        },
+        {
+          "path": "packages/shared/src/http.ts",
+          "mode": "100644",
+          "blob": "7d7e3a72a8628e9140a9db45c65b1db54f1cffe2"
+        },
+        {
+          "path": "packages/shared/src/index.ts",
+          "mode": "100644",
+          "blob": "099f8ab9dbdbe0a694c2f84b87f750101f193f77"
+        },
+        {
+          "path": "packages/shared/src/json-forms.test.ts",
+          "mode": "100644",
+          "blob": "1e1b3f4983a4d31499e2cac8e25c0a24e920d678"
+        },
+        {
+          "path": "packages/shared/src/json-forms.ts",
+          "mode": "100644",
+          "blob": "32548d8f679ef8717c68cf6ab7854f9004edb28d"
+        },
+        {
+          "path": "packages/shared/src/json-patch.test.ts",
+          "mode": "100644",
+          "blob": "4b9727fe1ea530a1403c8f066716ae3dcdd0a30b"
+        },
+        {
+          "path": "packages/shared/src/json-patch.ts",
+          "mode": "100644",
+          "blob": "e576d73518b619a583ab5967087851ea8767edec"
+        },
+        {
+          "path": "packages/shared/src/json-schema-validators.ts",
+          "mode": "100644",
+          "blob": "13b8040d00514c2cc306c7589dc1eb018e4e5be7"
+        },
+        {
+          "path": "packages/shared/src/maket-bundle.test.ts",
+          "mode": "100644",
+          "blob": "bd970b93d05a40e6b29a717cb537611a93c520f3"
+        },
+        {
+          "path": "packages/shared/src/maket-bundle.ts",
+          "mode": "100644",
+          "blob": "a686e21c1c31c230c9ad10b6513a888385d5d8b3"
+        },
+        {
+          "path": "packages/shared/src/message-error.ts",
+          "mode": "100644",
+          "blob": "4bd6d9c808c9ced157c8980e790eba76aa4a6b27"
+        },
+        {
+          "path": "packages/shared/src/messages.ts",
+          "mode": "100644",
+          "blob": "47c42d9d5a033d747db9b32302bb62213a06eac2"
+        },
+        {
+          "path": "packages/shared/src/page-links.ts",
+          "mode": "100644",
+          "blob": "aa9fe5eae1fcf3ad06244615cdd319d0dc65de28"
+        },
+        {
+          "path": "packages/shared/src/placed-element.test.ts",
+          "mode": "100644",
+          "blob": "ca6e201e5f8d3bc8e3b09b465d4d9c976585b8da"
+        },
+        {
+          "path": "packages/shared/src/placed-element.ts",
+          "mode": "100644",
+          "blob": "b229c1affd29d16633cc9c8e9cd2c4482f131781"
+        },
+        {
+          "path": "packages/shared/src/settings.test.ts",
+          "mode": "100644",
+          "blob": "55929ab770d57c8f36404558be2fb681bd9098f2"
+        },
+        {
+          "path": "packages/shared/src/settings.ts",
+          "mode": "100644",
+          "blob": "6c0b0494e1d84148cf78ca336e7e7cea99f95538"
+        },
+        {
+          "path": "packages/shared/src/state-control-layout.ts",
+          "mode": "100644",
+          "blob": "b556679dde9bcce25acc5f6aed430488aa01be22"
+        },
+        {
+          "path": "packages/shared/src/strip-active-policy.test.ts",
+          "mode": "100644",
+          "blob": "e49aaab29718f03a44833e1c30a5a0f88295062c"
+        },
+        {
+          "path": "packages/shared/src/strip-active-policy.ts",
+          "mode": "100644",
+          "blob": "264fe3af27e57bc3f3fe42e69a0231132f34c434"
+        },
+        {
+          "path": "packages/shared/src/structured-workspace-identity.ts",
+          "mode": "100644",
+          "blob": "a11393d2add54104e9d7dcd50c79031998a05374"
+        },
+        {
+          "path": "packages/shared/src/structured-workspace.test.ts",
+          "mode": "100644",
+          "blob": "421ea438e2bfe2ff80f407a1b1aa0f5702522bb0"
+        },
+        {
+          "path": "packages/shared/src/structured-workspace.ts",
+          "mode": "100644",
+          "blob": "06f8ad9d0d314eeafa8910e75e0c38ddc5292fc5"
+        },
+        {
+          "path": "packages/shared/src/toast.ts",
+          "mode": "100644",
+          "blob": "b84600423a7b3637770047f20047afca7e3d9a81"
+        },
+        {
+          "path": "packages/shared/src/ws.ts",
+          "mode": "100644",
+          "blob": "f1fe782226aa7de6eeb796b57e629ffba4650958"
+        },
+        {
+          "path": "packages/store-postgres/src/annotation-repository.ts",
+          "mode": "100644",
+          "blob": "3e7e4a383da5c4ce70257a5bb9fc3d706eeaed04"
+        },
+        {
+          "path": "packages/store-postgres/src/asset-repository.ts",
+          "mode": "100644",
+          "blob": "fa1c9688b911b862b5937c10b6edeb63c91e8878"
+        },
+        {
+          "path": "packages/store-postgres/src/charte-repository.ts",
+          "mode": "100644",
+          "blob": "c762fc8b208675b6bea17bf04195ff1f865037ac"
+        },
+        {
+          "path": "packages/store-postgres/src/collection-cursor-repository.ts",
+          "mode": "100644",
+          "blob": "6293a82742b2f94713d3bdd58b2e1f433a545694"
+        },
+        {
+          "path": "packages/store-postgres/src/collection-repository.ts",
+          "mode": "100644",
+          "blob": "dff4e9cd94376b46e9ed07d71667ad266743015f"
+        },
+        {
+          "path": "packages/store-postgres/src/document-reference-reader.ts",
+          "mode": "100644",
+          "blob": "bf4a76b6b910328e23312f50e24c193eaf5eacf6"
+        },
+        {
+          "path": "packages/store-postgres/src/document-repository.ts",
+          "mode": "100644",
+          "blob": "cc22923ae97670cc58dd2f489dbcf930213c5c5d"
+        },
+        {
+          "path": "packages/store-postgres/src/document-state-repository.ts",
+          "mode": "100644",
+          "blob": "d17004a04218f74fd261342ba100c2f9cd40f9fb"
+        },
+        {
+          "path": "packages/store-postgres/src/implementation.ts",
+          "mode": "100644",
+          "blob": "0d52f83605098ed4392df4300076d270eb3500ac"
+        },
+        {
+          "path": "packages/store-postgres/src/index.ts",
+          "mode": "100644",
+          "blob": "799a9af4169e9b5fc2bba4da09f487ecab2d287a"
+        },
+        {
+          "path": "packages/store-postgres/src/open-store.ts",
+          "mode": "100644",
+          "blob": "e53f979469a5666a50a64f9da09466c25f512473"
+        },
+        {
+          "path": "packages/store-postgres/src/postgres-contract-factory.ts",
+          "mode": "100644",
+          "blob": "41957d31d9ba3b0890d44eb68c8e5b0c430090eb"
+        },
+        {
+          "path": "packages/store-postgres/src/postgres-store.test.ts",
+          "mode": "100644",
+          "blob": "9b6de6e085401de3fd1b7c3425ed5f793282e48c"
+        },
+        {
+          "path": "packages/store-postgres/src/postgres-store.ts",
+          "mode": "100644",
+          "blob": "6c00c4972ea00d30ccb774dd30d1caf8dde99f3e"
+        },
+        {
+          "path": "packages/store-postgres/src/query-index.ts",
+          "mode": "100644",
+          "blob": "e9cfb27179c68d42da836de1516f557fbbc654aa"
+        },
+        {
+          "path": "packages/store-postgres/src/role-check.ts",
+          "mode": "100644",
+          "blob": "7c8fb9042621760b403355f1603dd69ad4664540"
+        },
+        {
+          "path": "packages/store-postgres/src/schema.ts",
+          "mode": "100644",
+          "blob": "a630718f56e7201e6a40a0eccd8f665bf4a482aa"
+        },
+        {
+          "path": "packages/store-postgres/src/session.ts",
+          "mode": "100644",
+          "blob": "7979d82242ab0c85eab54e55eb3c849e7285e1eb"
+        },
+        {
+          "path": "packages/store-postgres/src/store-contract.test.ts",
+          "mode": "100644",
+          "blob": "324e652e7bf15ecc5e818c259638bf9f273827d2"
+        },
+        {
+          "path": "packages/store-postgres/src/structured-workspace-item-query.ts",
+          "mode": "100644",
+          "blob": "e87b8472e439b4edc62777745b7fa24fc2db1962"
+        },
+        {
+          "path": "packages/store-postgres/src/structured-workspace-repository.ts",
+          "mode": "100644",
+          "blob": "3cb8a3d0fb06eb664be44520b346734fc0a382a1"
+        },
+        {
+          "path": "packages/store-postgres/src/structured-workspace-statements.ts",
+          "mode": "100644",
+          "blob": "fb916215ff020acafac3fc0b26d5c07a50e15bd9"
+        },
+        {
+          "path": "packages/store-postgres/src/tenant-isolation.test.ts",
+          "mode": "100644",
+          "blob": "808a86dbf730842ab8531380f5abfd9f4e9db70f"
+        },
+        {
+          "path": "packages/store-postgres/src/test-database.ts",
+          "mode": "100644",
+          "blob": "ff2fa9c9ac021de582a04662d577d4ccb75efcbb"
+        },
+        {
+          "path": "packages/store-postgres/src/test-instance-setup.ts",
+          "mode": "100644",
+          "blob": "9f409c9a510fc1a09340ea1dd4ec1f9fdf7ecfb1"
+        },
+        {
+          "path": "packages/store-sqlite/src/annotation-repository.ts",
+          "mode": "100644",
+          "blob": "6247945d0ea93b7696808850b9078baceebe52f3"
+        },
+        {
+          "path": "packages/store-sqlite/src/asset-repository.ts",
+          "mode": "100644",
+          "blob": "697ef850248dd641f20bf1a5f9d780ab16e4ba16"
+        },
+        {
+          "path": "packages/store-sqlite/src/charte-repository.ts",
+          "mode": "100644",
+          "blob": "59775c2d9eb4a2f10ea85324f3bdee81e42b5e0c"
+        },
+        {
+          "path": "packages/store-sqlite/src/collection-cursor-repository.ts",
+          "mode": "100644",
+          "blob": "c19c9359382f851db285097cc31c04f32c23e9bc"
+        },
+        {
+          "path": "packages/store-sqlite/src/collection-repository.test.ts",
+          "mode": "100644",
+          "blob": "7a1a844a32f625f37cbdc516dc3588dd770c5fd6"
+        },
+        {
+          "path": "packages/store-sqlite/src/collection-repository.ts",
+          "mode": "100644",
+          "blob": "bf52e20728e7b43ef685ce6d9970660d14928296"
+        },
+        {
+          "path": "packages/store-sqlite/src/document-reference-reader.ts",
+          "mode": "100644",
+          "blob": "d566cc5266668ed9875a5c5928c61b062714e3f0"
+        },
+        {
+          "path": "packages/store-sqlite/src/document-repository.test.ts",
+          "mode": "100644",
+          "blob": "af89e1b07c862d5ca1a191aeb73d8df281c1d3eb"
+        },
+        {
+          "path": "packages/store-sqlite/src/document-repository.ts",
+          "mode": "100644",
+          "blob": "a9acecf4c7a66734fd162e616671cc6a03ebad1c"
+        },
+        {
+          "path": "packages/store-sqlite/src/document-state-repository.ts",
+          "mode": "100644",
+          "blob": "7394b35015011f72ad2d23f886fffdc0db77faf8"
+        },
+        {
+          "path": "packages/store-sqlite/src/document-timestamp.test.ts",
+          "mode": "100644",
+          "blob": "6ecf06b4458dc4d67d8516587649613cec7e2515"
+        },
+        {
+          "path": "packages/store-sqlite/src/document-timestamp.ts",
+          "mode": "100644",
+          "blob": "4afc4e09ec6fad3b0742d0e42237de95fe6d7c23"
+        },
+        {
+          "path": "packages/store-sqlite/src/index.ts",
+          "mode": "100644",
+          "blob": "52671fe534082bf087ae5339a4ab8a2a2bf09c89"
+        },
+        {
+          "path": "packages/store-sqlite/src/schema.test.ts",
+          "mode": "100644",
+          "blob": "a94d17e9cfbe6b12f689911c2d734686cbccf030"
+        },
+        {
+          "path": "packages/store-sqlite/src/schema.ts",
+          "mode": "100644",
+          "blob": "c938324c98ced1594ecb0a29e269f19d16c30f98"
+        },
+        {
+          "path": "packages/store-sqlite/src/sqlite-store.test.ts",
+          "mode": "100644",
+          "blob": "5817b5a813281bd7953322ba19b4e853734d6315"
+        },
+        {
+          "path": "packages/store-sqlite/src/sqlite-store.ts",
+          "mode": "100644",
+          "blob": "cdfa0aaad459c4ee0b25492078e0f1ba34763b89"
+        },
+        {
+          "path": "packages/store-sqlite/src/store-contract.test.ts",
+          "mode": "100644",
+          "blob": "73e3f45cb236c9469fe2f038ead4bb2750c0288f"
+        },
+        {
+          "path": "packages/store-sqlite/src/structured-workspace-item-query.ts",
+          "mode": "100644",
+          "blob": "314c56309094d0d839609dbe620ada309d72d8bb"
+        },
+        {
+          "path": "packages/store-sqlite/src/structured-workspace-migration.ts",
+          "mode": "100644",
+          "blob": "85e6909979859b16d20064d08c9cf644c636df0d"
+        },
+        {
+          "path": "packages/store-sqlite/src/structured-workspace-repository.ts",
+          "mode": "100644",
+          "blob": "86b9896738c6edde391f21f63b1a2b9de2c0ce1e"
+        },
+        {
+          "path": "packages/store-sqlite/src/synchronous.ts",
+          "mode": "100644",
+          "blob": "b0d8ca2435d4f510a94ee99353a56f470412621b"
+        },
+        {
+          "path": "packages/store/src/annotation-repository.ts",
+          "mode": "100644",
+          "blob": "f1da6e25303ebc2d96eec3a9807bf1c26ae06337"
+        },
+        {
+          "path": "packages/store/src/asset-repository.ts",
+          "mode": "100644",
+          "blob": "fd8ca19937ca6784848daff85335c31d2d6ec24a"
+        },
+        {
+          "path": "packages/store/src/charte-repository.ts",
+          "mode": "100644",
+          "blob": "00cf5ddad39fc3c805e2572522bb40e8aafe1085"
+        },
+        {
+          "path": "packages/store/src/charte.ts",
+          "mode": "100644",
+          "blob": "fb390b71ce01f45225687b39d869d6225dc6b419"
+        },
+        {
+          "path": "packages/store/src/collection-cursor-repository.ts",
+          "mode": "100644",
+          "blob": "08aea732da9770779a93fe0c29e3db8585889a39"
+        },
+        {
+          "path": "packages/store/src/collection-repository.ts",
+          "mode": "100644",
+          "blob": "5e2f9e858e69b8204e3ce90df2fa543602fd9eb5"
+        },
+        {
+          "path": "packages/store/src/document-reference.ts",
+          "mode": "100644",
+          "blob": "bee18d92d6ea0589f05e562e5fe5b9dbcc65001b"
+        },
+        {
+          "path": "packages/store/src/document-repository.ts",
+          "mode": "100644",
+          "blob": "4a68d26eee761ee05c7a5700f586822a1e3180f4"
+        },
+        {
+          "path": "packages/store/src/document-state-repository.ts",
+          "mode": "100644",
+          "blob": "1d0c8f365a5c8196cdd597c20bef6e563a9abd3c"
+        },
+        {
+          "path": "packages/store/src/document-summary.ts",
+          "mode": "100644",
+          "blob": "90b29d501fb297e9f1bb0944f2064cc6a7835fb4"
+        },
+        {
+          "path": "packages/store/src/document.ts",
+          "mode": "100644",
+          "blob": "e9fd1ba10783115fac231a3af8af34014f288b1d"
+        },
+        {
+          "path": "packages/store/src/index.ts",
+          "mode": "100644",
+          "blob": "3cc34027255a9e1b644f4d95ee21e58badc1baf6"
+        },
+        {
+          "path": "packages/store/src/store.ts",
+          "mode": "100644",
+          "blob": "c54f064ed97e3951dd2031d9121c8f7ffbc17aab"
+        },
+        {
+          "path": "packages/store/src/structured-workspace-item-query.ts",
+          "mode": "100644",
+          "blob": "2c300dd55b66369db8aed4fdbb61d3aa6e9c9e58"
+        },
+        {
+          "path": "packages/store/src/structured-workspace-repository.ts",
+          "mode": "100644",
+          "blob": "b82741596a4bf8ae5256363c32a74802608ab581"
+        }
+      ],
+      "untracked": []
+    }
+  ],
+  "units": [
+    {
+      "name": "shell-and-docs",
+      "label": "Shell et documents",
+      "ci": true,
+      "journeys": [
+        {
+          "journey": "ctb-shell-app-boot",
+          "project": "maket",
+          "file": "shell-and-docs/ctb-shell-app-boot.spec.ts",
+          "sha256": "b98b2bf0d8ae8239c60c0627b1a0ae4f435db30bc2f6b6b03c7afd5323548ba0",
+          "secrets": [],
+          "variables": {}
+        },
+        {
+          "journey": "ctb-shell-docs-toolbar",
+          "project": "maket",
+          "file": "shell-and-docs/ctb-shell-docs-toolbar.spec.ts",
+          "sha256": "0289440cc36d4349d6b6ebe704e8980eba4eb7c889bc35d2c9e2d0ed935e770a",
+          "secrets": [],
+          "variables": {
+            "query": {
+              "kind": "unique",
+              "prefix": "ctb-shell-q"
+            }
+          }
+        },
+        {
+          "journey": "ctb-shell-language-toggle",
+          "project": "maket",
+          "file": "shell-and-docs/ctb-shell-language-toggle.spec.ts",
+          "sha256": "f8ee573f0a70a7fb5e05356d6a3ca2fadf057418887b08752aa3e47f439f0749",
+          "secrets": [],
+          "variables": {}
+        },
+        {
+          "journey": "ctb-shell-library-nav",
+          "project": "maket",
+          "file": "shell-and-docs/ctb-shell-library-nav.spec.ts",
+          "sha256": "732afa70b1417bb361d3dcbf4aab16607aea4ccb38ac8f27a7931d370ecbf6dd",
+          "secrets": [],
+          "variables": {}
+        },
+        {
+          "journey": "ctb-shell-library-prefs",
+          "project": "maket",
+          "file": "shell-and-docs/ctb-shell-library-prefs.spec.ts",
+          "sha256": "f3c40893a53a7f6396840e9a947c03e2f6aae11000f8f18eda9878cfa60ba022",
+          "secrets": [],
+          "variables": {}
+        },
+        {
+          "journey": "ctb-shell-theme-prefs",
+          "project": "maket",
+          "file": "shell-and-docs/ctb-shell-theme-prefs.spec.ts",
+          "sha256": "c82a1d33b801fdd6af39ffe27d300a8c54057ec8e8f895a1963c67d927d06244",
+          "secrets": [],
+          "variables": {}
+        },
+        {
+          "journey": "ctb-shell-workspace-settings",
+          "project": "maket",
+          "file": "shell-and-docs/ctb-shell-workspace-settings.spec.ts",
+          "sha256": "f24d236e308f63d1c45de63c623c36de37c238a08cca4b449877a5181e87f4d2",
+          "secrets": [],
+          "variables": {}
+        }
+      ]
+    },
+    {
+      "name": "chartes-and-assets",
+      "label": "Chartes et images",
+      "ci": true,
+      "journeys": [
+        {
+          "journey": "ctb-data-brand-library",
+          "project": "maket",
+          "file": "chartes-and-assets/ctb-data-brand-library.spec.ts",
+          "sha256": "4fa4f5df38885f6718896c7cad2fce806bef01f1aec3d19ee8b650eab8574faf",
+          "secrets": [],
+          "variables": {}
+        },
+        {
+          "journey": "ctb-data-photos-library",
+          "project": "maket",
+          "file": "chartes-and-assets/ctb-data-photos-library.spec.ts",
+          "sha256": "a64f44f897d14f73a72bf3d6ad4fd4482f44e3aabb8fe583b084eb56f624a2bf",
+          "secrets": [],
+          "variables": {}
+        }
+      ]
+    },
+    {
+      "name": "collections-and-state",
+      "label": "Collections et état",
+      "ci": true,
+      "journeys": [
+        {
+          "journey": "ctb-data-collections-new-cancel",
+          "project": "maket",
+          "file": "collections-and-state/ctb-data-collections-new-cancel.spec.ts",
+          "sha256": "c5b8804dbbb6c560f95adf82d3303e0d770e887fd66d488c016c5f25009d4a88",
+          "secrets": [],
+          "variables": {}
+        },
+        {
+          "journey": "ctb-data-workspaces-library",
+          "project": "maket",
+          "file": "collections-and-state/ctb-data-workspaces-library.spec.ts",
+          "sha256": "b9a748b9fe75e9fd907cb4b88ed6e6ce7650bcc4740af97b291d5e57755a3ec4",
+          "secrets": [],
+          "variables": {}
+        }
+      ]
+    },
+    {
+      "name": "messages-and-collab",
+      "label": "Messages et collaboration",
+      "ci": true,
+      "journeys": [
+        {
+          "journey": "ctb-collab-exchanges-composer",
+          "project": "maket",
+          "file": "messages-and-collab/ctb-collab-exchanges-composer.spec.ts",
+          "sha256": "b9c60ffd60c9a36d63eb85afa0ef66a840824247c2b22b589784b17693c24fad",
+          "secrets": [],
+          "variables": {
+            "draft": {
+              "kind": "unique",
+              "prefix": "ctb-collab-draft"
+            },
+            "query": {
+              "kind": "unique",
+              "prefix": "ctb-collab-search"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "viewer-and-export",
+      "label": "Visionneuse et export",
+      "ci": true,
+      "journeys": [
+        {
+          "journey": "ctb-viewer-cross-origin",
+          "project": "maket",
+          "file": "viewer-and-export/ctb-viewer-cross-origin.spec.ts",
+          "sha256": "5ba1dc1e71758e356d48f533208bb81cac9479ded3e49ca9a4232a496ff78562",
+          "secrets": [],
+          "variables": {}
+        },
+        {
+          "journey": "ctb-viewer-demo-catalog",
+          "project": "maket",
+          "file": "viewer-and-export/ctb-viewer-demo-catalog.spec.ts",
+          "sha256": "531c4d9e509b244d570b668a18a1dd1645becfa2d3df266f1223624ef51b8bfc",
+          "secrets": [],
+          "variables": {}
+        },
+        {
+          "journey": "ctb-viewer-demo-checklist",
+          "project": "maket",
+          "file": "viewer-and-export/ctb-viewer-demo-checklist.spec.ts",
+          "sha256": "af35684fce1df539acc37059241f403da2e1dbbb9ae3b26c17b130b3ae8f566e",
+          "secrets": [],
+          "variables": {}
+        },
+        {
+          "journey": "ctb-viewer-demo-menu",
+          "project": "maket",
+          "file": "viewer-and-export/ctb-viewer-demo-menu.spec.ts",
+          "sha256": "3fc46cb37b04204631d7713fba4a29087356c95e8356b5e217e6f82ecd1b7d9d",
+          "secrets": [],
+          "variables": {}
+        },
+        {
+          "journey": "ctb-viewer-demo-poster",
+          "project": "maket",
+          "file": "viewer-and-export/ctb-viewer-demo-poster.spec.ts",
+          "sha256": "a08e013ea8a896708fd4609333d2d37488057cecf391e93a3ac3accbe2816973",
+          "secrets": [],
+          "variables": {}
+        },
+        {
+          "journey": "ctb-viewer-demo-social",
+          "project": "maket",
+          "file": "viewer-and-export/ctb-viewer-demo-social.spec.ts",
+          "sha256": "add7651a15109ba405f38b33db7052d04c1bd9d90ff8c841c576733790510274",
+          "secrets": [],
+          "variables": {}
+        },
+        {
+          "journey": "ctb-viewer-demo-wireframe",
+          "project": "maket",
+          "file": "viewer-and-export/ctb-viewer-demo-wireframe.spec.ts",
+          "sha256": "09c050fa2f6016f7cf4328011fe93cc20e6b474ed4145c50464908779f8c94d6",
+          "secrets": [],
+          "variables": {}
+        },
+        {
+          "journey": "ctb-viewer-dropzone",
+          "project": "maket",
+          "file": "viewer-and-export/ctb-viewer-dropzone.spec.ts",
+          "sha256": "6a3031db670617daf53786ed87817678a91a39f400b1f5357a3c6794e17e8e60",
+          "secrets": [],
+          "variables": {}
+        }
+      ]
+    },
+    {
+      "name": "http-and-mcp-api",
+      "label": "API HTTP et MCP",
+      "ci": true,
+      "journeys": [
+        {
+          "journey": "ctb-api-assets-upload-security",
+          "project": "maket",
+          "file": "http-and-mcp-api/ctb-api-assets-upload-security.hurl",
+          "sha256": "2964af064ba47a0d031817e45885f2ce3587be18bd7c535b62ca55d1b8822260",
+          "secrets": [],
+          "variables": {
+            "asset": {
+              "kind": "unique",
+              "prefix": "ctb-api-asset"
+            }
+          }
+        },
+        {
+          "journey": "ctb-api-chartes-read",
+          "project": "maket",
+          "file": "http-and-mcp-api/ctb-api-chartes-read.hurl",
+          "sha256": "886dc260673a80b9fba88d5b6e8c1294c783552ac48179eaa29ab273cbe7c509",
+          "secrets": [],
+          "variables": {
+            "charte": {
+              "kind": "unique",
+              "prefix": "ctb-api-charte"
+            }
+          }
+        },
+        {
+          "journey": "ctb-api-linked-doc-not-found",
+          "project": "maket",
+          "file": "http-and-mcp-api/ctb-api-linked-doc-not-found.spec.ts",
+          "sha256": "10f7446be7ae84f43f663a2904175d6fd7f84a8b0362d6b31d72fcb98ba29590",
+          "secrets": [],
+          "variables": {}
+        },
+        {
+          "journey": "ctb-api-mcp-protocol",
+          "project": "maket",
+          "file": "http-and-mcp-api/ctb-api-mcp-protocol.hurl",
+          "sha256": "60d55fbeef4ae3558abeaff9328c396aa8b7a8f078d675fe110ede3f8998f515",
+          "secrets": [],
+          "variables": {}
+        },
+        {
+          "journey": "ctb-api-oauth-gmail-security",
+          "project": "maket",
+          "file": "http-and-mcp-api/ctb-api-oauth-gmail-security.hurl",
+          "sha256": "786ad95b9994e242d690fa08588137b72fee1eb11e363e28a2294917b6a3e1ad",
+          "secrets": [],
+          "variables": {}
+        },
+        {
+          "journey": "ctb-api-print-export-errors",
+          "project": "maket",
+          "file": "http-and-mcp-api/ctb-api-print-export-errors.hurl",
+          "sha256": "44821d5c74ab67362d9dabd30a6d822beb0bbda38b4007265334ed14c83685f8",
+          "secrets": [],
+          "variables": {}
+        },
+        {
+          "journey": "ctb-api-shell-pwa-headers",
+          "project": "maket",
+          "file": "http-and-mcp-api/ctb-api-shell-pwa-headers.hurl",
+          "sha256": "874baabfda9cdd25b145533866f5f655a02787f570a692fabced8874d4e1e08a",
+          "secrets": [],
+          "variables": {}
+        }
+      ]
+    }
+  ],
+  "browserRuntime": "46f4e09479312c997e1e9662d7edeb18fc7263ab8aeb02f6316ce5eec5d97633"
+}
