@@ -554,12 +554,31 @@ function storedReaderZoom(documentId: string): number | null {
 	}
 }
 
-function storeReaderZoom(documentId: string, scale: number | null): void {
-	try {
-		const key = `${READER_ZOOM_STORAGE_PREFIX}${documentId}`;
-		if (scale === null) localStorage.removeItem(key);
-		else localStorage.setItem(key, String(Math.round(scale * 1000) / 1000));
-	} catch {}
+const pendingZoomWrites = new Map<string, ReturnType<typeof setTimeout>>();
+
+function storeReaderZoom(
+	documentId: string,
+	scale: number | null,
+	immediate = true,
+): void {
+	const existing = pendingZoomWrites.get(documentId);
+	if (existing) {
+		clearTimeout(existing);
+		pendingZoomWrites.delete(documentId);
+	}
+	const persist = () => {
+		pendingZoomWrites.delete(documentId);
+		try {
+			const key = `${READER_ZOOM_STORAGE_PREFIX}${documentId}`;
+			if (scale === null) localStorage.removeItem(key);
+			else localStorage.setItem(key, String(Math.round(scale * 1000) / 1000));
+		} catch {}
+	};
+	if (immediate || scale === null) {
+		persist();
+		return;
+	}
+	pendingZoomWrites.set(documentId, setTimeout(persist, 150));
 }
 
 /**
@@ -626,7 +645,11 @@ function useReaderBoard({
 	}, [measure, rootRef]);
 
 	const zoomTo = useCallback(
-		(next: number, anchor?: { clientX: number; clientY: number }) => {
+		(
+			next: number,
+			anchor?: { clientX: number; clientY: number },
+			immediatePersist = true,
+		) => {
 			const root = rootRef.current;
 			const current = scaleRef.current;
 			const bounded = Math.max(minimum, Math.min(maximum, next));
@@ -651,7 +674,7 @@ function useReaderBoard({
 			}
 			scaleRef.current = bounded;
 			setManualScale(bounded);
-			if (rememberZoom) storeReaderZoom(documentId, bounded);
+			if (rememberZoom) storeReaderZoom(documentId, bounded, immediatePersist);
 		},
 		[documentId, maximum, minimum, rememberZoom, rootRef],
 	);
@@ -734,7 +757,11 @@ function useReaderPinch({
 }: {
 	rootRef: RefObject<HTMLDivElement | null>;
 	scaleRef: RefObject<number>;
-	zoomTo: (next: number, anchor?: { clientX: number; clientY: number }) => void;
+	zoomTo: (
+		next: number,
+		anchor?: { clientX: number; clientY: number },
+		immediatePersist?: boolean,
+	) => void;
 	canvasNavigation: boolean;
 }) {
 	useEffect(() => {
@@ -765,6 +792,7 @@ function useReaderPinch({
 				scaleRef.current *
 					Math.exp(-delta * (modified ? READER_WHEEL_ZOOM_RATE : 0.002)),
 				event,
+				false,
 			);
 		};
 		const onGestureStart = (event: Event) => {
@@ -774,7 +802,7 @@ function useReaderPinch({
 		const onGestureChange = (event: Event) => {
 			event.preventDefault();
 			const gesture = event as WebKitGestureEvent;
-			zoomTo(gestureStart * gesture.scale, gesture);
+			zoomTo(gestureStart * gesture.scale, gesture, false);
 		};
 
 		let pinch: { distance: number; scale: number } | null = null;
@@ -799,6 +827,7 @@ function useReaderPinch({
 			zoomTo(
 				(pinch.scale * geometry.distance) / Math.max(1, pinch.distance),
 				geometry,
+				false,
 			);
 		};
 		const onTouchEnd = () => {
@@ -966,7 +995,7 @@ function ReaderZoomControls({
 				onClick={zoom.zoomOut}
 				className={`flex ${buttonSize}`}
 			>
-				<Minus size={variant === "minimal" ? 14 : 16} />
+				<Minus size={variant === "minimal" ? 14 : 16} aria-hidden="true" />
 			</ReaderButton>
 			<Tooltip>
 				<button
@@ -985,7 +1014,7 @@ function ReaderZoomControls({
 				onClick={zoom.zoomIn}
 				className={`flex ${buttonSize}`}
 			>
-				<Plus size={variant === "minimal" ? 14 : 16} />
+				<Plus size={variant === "minimal" ? 14 : 16} aria-hidden="true" />
 			</ReaderButton>
 		</div>
 	);
@@ -1012,7 +1041,7 @@ function ReaderBar({ model }: { model: ReaderBarModel }) {
 					)
 				}
 			>
-				<ChevronLeft size={17} />
+				<ChevronLeft size={17} aria-hidden="true" />
 			</ReaderButton>
 			<ReaderDocumentPicker
 				documents={model.documents}
@@ -1033,7 +1062,7 @@ function ReaderBar({ model }: { model: ReaderBarModel }) {
 				}
 				className="hidden sm:flex"
 			>
-				<ChevronRight size={17} />
+				<ChevronRight size={17} aria-hidden="true" />
 			</ReaderButton>
 			<div className="mx-0.5 h-6 w-px shrink-0 bg-border" />
 			<ReaderPageControls
@@ -1050,7 +1079,7 @@ function ReaderBar({ model }: { model: ReaderBarModel }) {
 				onClick={model.onExit}
 				className="reader-bar-exit flex"
 			>
-				<X size={17} strokeWidth={1.8} />
+				<X size={17} strokeWidth={1.8} aria-hidden="true" />
 			</ReaderButton>
 		</nav>
 	);
@@ -1119,6 +1148,7 @@ export function ReaderDocumentPicker({
 				<ChevronDown
 					size={variant === "header" ? 14 : 16}
 					strokeWidth={2}
+					aria-hidden="true"
 					className={`shrink-0 text-text-3 transition-transform duration-150 group-hover:text-text-2 ${model.open ? "rotate-180" : ""}`}
 				/>
 			</button>
@@ -1354,9 +1384,9 @@ function ReaderDocumentList(props: ReaderDocumentListProps) {
 			});
 		};
 		place();
-		window.addEventListener("resize", place);
-		viewport?.addEventListener("resize", place);
-		viewport?.addEventListener("scroll", place);
+		window.addEventListener("resize", place, { passive: true });
+		viewport?.addEventListener("resize", place, { passive: true });
+		viewport?.addEventListener("scroll", place, { passive: true });
 		return () => {
 			window.removeEventListener("resize", place);
 			viewport?.removeEventListener("resize", place);
@@ -1367,7 +1397,7 @@ function ReaderDocumentList(props: ReaderDocumentListProps) {
 		<div
 			data-reader-menu
 			data-mobile-ui={mobileFrame !== null || undefined}
-			className={`absolute left-0 z-[var(--z-popover)] min-w-full w-[min(22rem,calc(100vw-1rem))] overflow-hidden border border-border bg-panel shadow-[0_18px_56px_rgba(0,0,0,0.2)] ${
+			className={`absolute left-0 z-[var(--z-popover)] min-w-full w-[min(22rem,calc(100%-1rem))] overflow-hidden border border-border bg-panel shadow-[0_18px_56px_rgba(0,0,0,0.2)] ${
 				variant === "header" ? "rounded-lg p-1" : "rounded-xl p-1.5"
 			} ${
 				position === "top"
@@ -1412,7 +1442,7 @@ function ReaderDocumentList(props: ReaderDocumentListProps) {
 									)}
 									onClick={onCloseOthers}
 								>
-									<CopyX size={14} strokeWidth={1.75} />
+									<CopyX size={14} strokeWidth={1.75} aria-hidden="true" />
 								</DocumentListCommand>
 							)}
 							{onCloseAll && (
@@ -1420,7 +1450,7 @@ function ReaderDocumentList(props: ReaderDocumentListProps) {
 									label={t("close_all_documents")}
 									onClick={onCloseAll}
 								>
-									<ListX size={14} strokeWidth={1.75} />
+									<ListX size={14} strokeWidth={1.75} aria-hidden="true" />
 								</DocumentListCommand>
 							)}
 						</div>
@@ -1578,7 +1608,11 @@ function ReaderDocumentOption({
 					</span>
 				</span>
 				{selected && !onCloseDocument && !pinAction && (
-					<Check size={16} className="shrink-0 text-accent" />
+					<Check
+						size={16}
+						className="shrink-0 text-accent"
+						aria-hidden="true"
+					/>
 				)}
 			</button>
 			{pinAction && (
@@ -1610,7 +1644,7 @@ function ReaderDocumentOption({
 					title={t("close_document", { name })}
 					className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-sm text-text-3 opacity-70 transition-colors hover:bg-black/[0.05] hover:text-text-1 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-accent/30 group-hover/document:opacity-100"
 				>
-					<X size={14} strokeWidth={1.75} />
+					<X size={14} strokeWidth={1.75} aria-hidden="true" />
 				</button>
 			)}
 		</div>
@@ -1641,7 +1675,7 @@ export function ReaderPageControls({
 				disabled={pageIndex <= 0 || pageTotal === 0}
 				onClick={() => onPageChange(pageIndex - 1)}
 			>
-				<ChevronLeft size={16} />
+				<ChevronLeft size={16} aria-hidden="true" />
 			</ReaderButton>
 			<span
 				role="status"
@@ -1656,7 +1690,7 @@ export function ReaderPageControls({
 				disabled={pageTotal === 0 || pageIndex >= pageTotal - 1}
 				onClick={() => onPageChange(pageIndex + 1)}
 			>
-				<ChevronRight size={16} />
+				<ChevronRight size={16} aria-hidden="true" />
 			</ReaderButton>
 		</div>
 	);
@@ -1728,7 +1762,9 @@ function useVisiblePage({
 						entry.isIntersecting ? entry.intersectionRatio : 0,
 					);
 				}
-				const visible = [...ratios.entries()].sort((a, b) => b[1] - a[1])[0];
+				const visible = [...ratios.entries()].toSorted(
+					(a, b) => b[1] - a[1],
+				)[0];
 				if (!visible || visible[1] <= 0) return;
 				const element = visible[0] as HTMLElement;
 				const logicalIndex = Number(element.dataset.readerPageIndex);

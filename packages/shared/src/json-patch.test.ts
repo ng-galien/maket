@@ -48,6 +48,21 @@ describe("JSON Pointer and Patch", () => {
 			]),
 		).toThrow(/does not exist/);
 		expect(() => parseJsonPointer("/__proto__/polluted")).toThrow(/Unsafe/);
+		expect(() =>
+			applyJsonPatch({ title: "x" }, [
+				{ op: "replace", path: "/title", value: undefined },
+			]),
+		).toThrow(/valid JSON/);
+		expect(() =>
+			applyJsonPatch({ title: "x" }, [
+				{ op: "replace", path: "/title", value: () => {} },
+			]),
+		).toThrow(/valid JSON/);
+		expect(() =>
+			applyJsonPatch({ title: "x" }, [
+				{ op: "replace", path: "/title", value: Number.NaN },
+			]),
+		).toThrow(/valid JSON/);
 	});
 
 	it("detects ancestor and descendant pointer intersections", () => {

@@ -155,6 +155,7 @@ type DomElement = {
 	getAttribute(name: string): string | null;
 	setAttribute(name: string, value: string): void;
 	remove(): void;
+	replaceChildren(...nodes: unknown[]): void;
 	parentNode: unknown;
 	innerHTML: string;
 };
@@ -613,7 +614,10 @@ async function editElementHtmlOn(
 				"layout_ignored",
 				`Content cannot be changed while ${LAYOUT_IGNORE_ATTRIBUTE}="${LAYOUT_IGNORE_VALUE}" is active.`,
 			);
-		element.innerHTML = html.replace(/<style[\s\S]*?<\/style>/gi, "");
+		const sanitized = html.replace(/<style[\s\S]*?<\/style>/gi, "");
+		const fragment = parseHTML(`<html><body>${sanitized}</body></html>`)
+			.document.body;
+		element.replaceChildren(...fragment.childNodes);
 		return { ok: true, value: undefined };
 	});
 }

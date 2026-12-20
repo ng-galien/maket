@@ -113,6 +113,30 @@ describe("assets routes", () => {
 		);
 	});
 
+	it("serves SVG assets with nosniff and sandbox CSP, and rejects active SVG uploads", async () => {
+		writeFileSync(
+			join(assetsDir, "safe.svg"),
+			'<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="blue"/></svg>',
+		);
+		const res = await fetch(`${baseUrl}/assets/safe.svg`);
+		expect(res.status).toBe(200);
+		expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+		expect(res.headers.get("content-security-policy")).toBe(
+			"default-src 'none'; style-src 'unsafe-inline'; sandbox",
+		);
+
+		const badSvg = await fetch(`${baseUrl}/api/upload`, {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({
+				filename: "xss.svg",
+				data: Buffer.from("<svg/onload=alert(1)></svg>").toString("base64"),
+			}),
+		});
+		expect(badSvg.status).toBe(400);
+		expect(existsSync(join(assetsDir, "xss.svg"))).toBe(false);
+	});
+
 	it("rejects invalid JSON uploads", async () => {
 		const res = await fetch(`${baseUrl}/api/upload`, {
 			method: "POST",

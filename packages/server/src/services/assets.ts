@@ -265,7 +265,7 @@ function validateImageFile(
 		default:
 			return {
 				valid: false,
-				reason: `Unsupported format: ${ext || "(no extension)"} — supported: ${[...IMAGE_EXTS].sort().join(", ")}`,
+				reason: `Unsupported format: ${ext || "(no extension)"} — supported: ${[...IMAGE_EXTS].toSorted().join(", ")}`,
 			};
 	}
 }
@@ -308,32 +308,91 @@ function validateWebpHeader(head: Buffer): { valid: boolean; reason?: string } {
 		: { valid: false, reason: "Not a valid WebP (bad RIFF/WEBP header)" };
 }
 
-function validateSvgFile(
-	abs: string,
-	head: Buffer,
-): { valid: boolean; reason?: string } {
-	const prefix = head.toString("utf8").trimStart().slice(0, 5).toLowerCase();
+function decodeXmlEntities(input: string): string {
+	return input
+		.replace(/&#x([0-9a-f]+);?/gi, (_m, hex: string) =>
+			String.fromCodePoint(Number.parseInt(hex, 16)),
+		)
+		.replace(/&#([0-9]+);?/g, (_m, dec: string) =>
+			String.fromCodePoint(Number.parseInt(dec, 10)),
+		)
+		.replace(/&colon;/gi, ":")
+		.replace(/&tab;/gi, "\t")
+		.replace(/&newline;/gi, "\n");
+}
+
+function normalizeSvgForScan(body: string): string {
+	return decodeXmlEntities(body).replace(/<!--[\s\S]*?-->/g, " ");
+}
+
+function hasDangerousSvgScheme(normalized: string): boolean {
+	let compacted = "";
+	for (const char of normalized) {
+		const code = char.codePointAt(0) ?? 0;
+		if (code > 0x20 && !/\s/.test(char)) compacted += char.toLowerCase();
+	}
+	return (
+		compacted.includes("javascript:") ||
+		compacted.includes("vbscript:") ||
+		compacted.includes("data:image/svg+xml") ||
+		compacted.includes("data:text/html")
+	);
+}
+
+export function validateSvgBuffer(buffer: Buffer): {
+	valid: boolean;
+	reason?: string;
+} {
+	const body = buffer.toString("utf8");
+	const prefix = body
+		.replace(/^\uFEFF/, "")
+		.trimStart()
+		.slice(0, 5)
+		.toLowerCase();
 	if (
 		!prefix.startsWith("<") ||
 		(!prefix.startsWith("<?xml") && !prefix.startsWith("<svg"))
 	) {
 		return { valid: false, reason: "Not a valid SVG (missing <?xml or <svg)" };
 	}
-	const body = readFileSync(abs, "utf8");
+	const scanned = normalizeSvgForScan(body);
 	const dangerous =
-		/<script[\s>]/i.test(body) ||
-		/\son[a-z]+\s*=/i.test(body) ||
-		/javascript:/i.test(body) ||
-		/<foreignobject\b[^>]*?(?<!\/)>[\s\S]*?\S[\s\S]*?<\/foreignobject\s*>/i.test(
-			body,
+		/<!(?:doctype|entity)\b/i.test(scanned) ||
+		/<(?:[a-z0-9_-]+:)?(?:script|iframe|embed|object|handler|base|meta)\b/i.test(
+			scanned,
+		) ||
+		/(?:[\s/"'=])on[a-z]+\s*=/i.test(scanned) ||
+		/\battributeName\s*=\s*["']?\s*on[a-z]+/i.test(scanned) ||
+		hasDangerousSvgScheme(scanned) ||
+		/<(?:[a-z0-9_-]+:)?foreignobject\b[^>]*?(?<!\/)>[\s\S]*?\S[\s\S]*?<\/(?:[a-z0-9_-]+:)?foreignobject\s*>/i.test(
+			scanned,
 		);
 	return dangerous
 		? {
 				valid: false,
 				reason:
-					"SVG contains active content (<script>, on* handler, javascript: URL, or non-empty <foreignObject>) — refused.",
+					"SVG contains active content (<script>, on* handler, javascript: URL, DOCTYPE/ENTITY, embedded HTML, or non-empty <foreignObject>) — refused.",
 			}
 		: { valid: true };
+}
+
+function validateSvgFile(
+	abs: string,
+	head: Buffer,
+): { valid: boolean; reason?: string } {
+	const prefix = head
+		.toString("utf8")
+		.replace(/^\uFEFF/, "")
+		.trimStart()
+		.slice(0, 5)
+		.toLowerCase();
+	if (
+		!prefix.startsWith("<") ||
+		(!prefix.startsWith("<?xml") && !prefix.startsWith("<svg"))
+	) {
+		return { valid: false, reason: "Not a valid SVG (missing <?xml or <svg)" };
+	}
+	return validateSvgBuffer(readFileSync(abs));
 }
 
 function imageToken(

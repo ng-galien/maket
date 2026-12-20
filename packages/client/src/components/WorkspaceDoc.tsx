@@ -220,7 +220,7 @@ function pageViewFromEntry(
 }
 
 function sortedMembers(collection: Collection): Collection["members"] {
-	return [...collection.members].sort((a, b) => a.position - b.position);
+	return collection.members.toSorted((a, b) => a.position - b.position);
 }
 
 export const WorkspaceDoc = memo(function WorkspaceDoc({
@@ -362,6 +362,17 @@ export const WorkspaceDoc = memo(function WorkspaceDoc({
 		<div
 			data-doc={docName}
 			onClick={() => setFocused(docName)}
+			onFocusCapture={() => setFocused(docName)}
+			onKeyDown={(event) => {
+				if (
+					event.target === event.currentTarget &&
+					event.key === "Enter" &&
+					!event.nativeEvent.isComposing &&
+					event.nativeEvent.keyCode !== 229
+				) {
+					setFocused(docName);
+				}
+			}}
 			className={`flex flex-col items-center shrink-0 ${surface === "reader" ? "select-text" : "select-none"}`}
 			style={{ gap: PAGE_GAP, ...(responsive ? { width: "100%" } : {}) }}
 		>
@@ -399,6 +410,17 @@ export const WorkspaceDoc = memo(function WorkspaceDoc({
 							: undefined
 					}
 					onClick={() => setFocusedPage(docName, view.pageIndex)}
+					onFocusCapture={() => setFocusedPage(docName, view.pageIndex)}
+					onKeyDown={(event) => {
+						if (
+							event.target === event.currentTarget &&
+							event.key === "Enter" &&
+							!event.nativeEvent.isComposing &&
+							event.nativeEvent.keyCode !== 229
+						) {
+							setFocusedPage(docName, view.pageIndex);
+						}
+					}}
 					className="relative flex flex-col items-center"
 					style={responsive ? { width: "100%" } : undefined}
 				>
@@ -515,7 +537,7 @@ export const WorkspaceDoc = memo(function WorkspaceDoc({
 							}}
 							className="doc-close-btn w-5 h-5 rounded-md flex items-center justify-center text-text-3 p-0 border-none bg-transparent cursor-pointer shrink-0"
 						>
-							<X size={12} />
+							<X size={12} aria-hidden="true" />
 						</button>
 					</div>
 					<div className="doc-tooltip">

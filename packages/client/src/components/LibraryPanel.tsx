@@ -156,9 +156,9 @@ export function LibraryPanel({
 				data-library-overlay={open && overlay ? "true" : undefined}
 				aria-label={open ? selected.label : t("libraries")}
 				style={open ? { width } : undefined}
-				className={`${open && overlay ? "absolute inset-y-0 left-0 max-w-[calc(100vw-3rem)] shadow-xl" : "relative"} z-[var(--z-bar)] flex h-full shrink-0 flex-row border-r border-border bg-panel transition-[transform,width] duration-200 data-[resizing=true]:transition-none ${
+				className={`${open && overlay ? "absolute inset-y-0 left-0 max-w-[calc(100%-3rem)] shadow-xl" : "relative"} z-[var(--z-bar)] flex h-full shrink-0 flex-row border-r border-border bg-panel transition-[transform,width] duration-200 data-[resizing=true]:transition-none ${
 					open && !overlay
-						? "max-[959px]:absolute max-[959px]:inset-y-0 max-[959px]:left-0 max-[959px]:max-w-[calc(100vw-3rem)] max-[959px]:shadow-xl"
+						? "max-[959px]:absolute max-[959px]:inset-y-0 max-[959px]:left-0 max-[959px]:max-w-[calc(100%-3rem)] max-[959px]:shadow-xl"
 						: "w-14"
 				}`}
 			>
@@ -261,7 +261,7 @@ function NavigationRail({
 										{option.icon}
 									</span>
 									{option.badge != null && option.badge > 0 && (
-										<span className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[9px] font-bold text-accent-contrast ring-2 ring-panel">
+										<span className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[0.5625rem] font-bold text-accent-contrast ring-2 ring-panel">
 											{option.badge}
 										</span>
 									)}
@@ -359,9 +359,9 @@ function LibraryPinToggle({
 				/>
 			)}
 			{pinned ? (
-				<PanelLeft size={17} strokeWidth={1.7} />
+				<PanelLeft size={17} strokeWidth={1.7} aria-hidden="true" />
 			) : (
-				<PanelLeftDashed size={17} strokeWidth={1.7} />
+				<PanelLeftDashed size={17} strokeWidth={1.7} aria-hidden="true" />
 			)}
 		</button>
 	);

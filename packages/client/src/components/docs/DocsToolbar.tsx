@@ -108,7 +108,7 @@ export function DocsToolbar({ model }: { model: DocsToolbarModel }) {
 								aria-label={t("doc_new")}
 								className="flex h-8 w-8 items-center justify-center rounded-md bg-input text-text-3 transition hover:text-text-1"
 							>
-								<FilePlus size={13} />
+								<FilePlus size={13} aria-hidden="true" />
 							</button>
 						</Tooltip>
 					)}
@@ -154,7 +154,11 @@ function CategoryScope({ model }: { model: DocsToolbarModel }) {
 	if (!model.categoryScope) return null;
 	return (
 		<div className="mx-1 flex min-h-7 items-center gap-2 rounded-md border border-border/70 bg-black/[0.025] px-2.5 py-1.5 text-xs text-text-2">
-			<FolderOpen size={13} className="shrink-0 text-accent" />
+			<FolderOpen
+				size={13}
+				className="shrink-0 text-accent"
+				aria-hidden="true"
+			/>
 			<span className="min-w-0 flex-1 truncate" title={model.categoryScope}>
 				{t("document_category_scope", { category: model.categoryScope })}
 			</span>
@@ -258,6 +262,8 @@ function handleSearchKeyDown(
 	context: SearchKeyboardContext,
 ) {
 	if (!context.open) return;
+	if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)
+		return;
 	if (event.key === "ArrowDown" || event.key === "ArrowUp") {
 		event.preventDefault();
 		const direction = event.key === "ArrowDown" ? 1 : -1;
@@ -397,7 +403,7 @@ function ImportButton({ model }: { model: DocsToolbarModel }) {
 					: "bg-input text-text-3 hover:text-text-1"
 			}`}
 		>
-			<Upload size={13} />
+			<Upload size={13} aria-hidden="true" />
 		</button>
 	);
 }

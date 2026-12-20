@@ -149,7 +149,7 @@ function schemaProperties(collection: Collection): Record<string, unknown> {
 }
 
 function sortedMembers(collection: Collection): Collection["members"] {
-	return [...collection.members].sort((a, b) => a.position - b.position);
+	return collection.members.toSorted((a, b) => a.position - b.position);
 }
 
 function normalizeFieldKey(value: string): string | null {

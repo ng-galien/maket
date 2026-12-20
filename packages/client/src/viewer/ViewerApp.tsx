@@ -33,11 +33,11 @@ async function fetchPublishedBundle(src: string): Promise<{
 	data: ArrayBuffer;
 	name: string;
 }> {
-	const url = new URL(src, location.href);
-	if (url.origin !== location.origin) {
+	const url = URL.parse(src, location.href);
+	if (!url || url.origin === "null" || url.origin !== location.origin) {
 		throw new Error(translate("viewer_error_cross_origin"));
 	}
-	const response = await fetch(url);
+	const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
 	if (!response.ok) {
 		throw new Error(
 			translate("viewer_error_fetch", { status: response.status }),
@@ -266,11 +266,11 @@ function DropZone({
 					dragOver ? "border-accent bg-accent/5" : "border-border bg-panel"
 				}`}
 			>
-				<FileUp size={40} className="text-text-3" />
+				<FileUp size={40} className="text-text-3" aria-hidden="true" />
 				<div className="text-center">
-					<div className="text-lg font-semibold text-text-1">
+					<h1 className="text-lg font-semibold text-text-1">
 						{t("viewer_title")}
-					</div>
+					</h1>
 					<div className="mt-1 text-sm text-text-3">
 						{t("viewer_drop_hint_before")} <code>.maket</code>{" "}
 						{t("viewer_drop_hint_after")}
@@ -348,7 +348,7 @@ function ViewerBar({
 				title={fileName ?? undefined}
 				className="min-w-0 flex-1 sm:w-[clamp(13rem,28vw,19rem)] sm:flex-none"
 			/>
-			<div className="mx-1 h-7 w-px shrink-0 bg-border" />
+			<div aria-hidden="true" className="mx-1 h-7 w-px shrink-0 bg-border" />
 			<ReaderPageControls
 				pageIndex={pageIndex}
 				pageTotal={pageTotal}
@@ -362,7 +362,7 @@ function ViewerBar({
 				onClick={() => inputRef.current?.click()}
 				className="hidden size-10 items-center justify-center rounded-xl text-text-3 transition-colors hover:bg-input hover:text-text-1 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent/40 sm:flex"
 			>
-				<FileUp size={14} />
+				<FileUp size={14} aria-hidden="true" />
 			</button>
 			<button
 				type="button"
@@ -371,7 +371,11 @@ function ViewerBar({
 				onClick={() => useStore.getState().toggleDarkMode()}
 				className="hidden size-10 items-center justify-center rounded-xl text-text-3 transition-colors hover:bg-input hover:text-text-1 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent/40 sm:flex"
 			>
-				{darkMode ? <Sun size={14} /> : <Moon size={14} />}
+				{darkMode ? (
+					<Sun size={14} aria-hidden="true" />
+				) : (
+					<Moon size={14} aria-hidden="true" />
+				)}
 			</button>
 			<ViewerMobileActions
 				darkMode={darkMode}
@@ -441,7 +445,7 @@ function ViewerMobileActions({
 				onClick={() => setOpen((value) => !value)}
 				className="flex size-10 items-center justify-center rounded-xl text-text-3 transition-colors hover:bg-input hover:text-text-1 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent/40"
 			>
-				<MoreHorizontal size={18} />
+				<MoreHorizontal size={18} aria-hidden="true" />
 			</button>
 			{open && (
 				<div
@@ -459,7 +463,7 @@ function ViewerMobileActions({
 						}}
 						className="flex h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-text-2 outline-hidden transition-colors hover:bg-input focus-visible:bg-input focus-visible:text-text-1"
 					>
-						<FileUp size={16} />
+						<FileUp size={16} aria-hidden="true" />
 						{t("viewer_open_file")}
 					</button>
 					<button
@@ -470,7 +474,11 @@ function ViewerMobileActions({
 						}}
 						className="flex h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-text-2 outline-hidden transition-colors hover:bg-input focus-visible:bg-input focus-visible:text-text-1"
 					>
-						{darkMode ? <Sun size={16} /> : <Moon size={16} />}
+						{darkMode ? (
+							<Sun size={16} aria-hidden="true" />
+						) : (
+							<Moon size={16} aria-hidden="true" />
+						)}
 						{t("viewer_toggle_dark")}
 					</button>
 				</div>

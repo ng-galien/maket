@@ -543,12 +543,12 @@ function renderDocumentCategoryTree(
 	depth = 0,
 ): string[] {
 	const lines: string[] = [];
-	for (const node of [...nodes.values()].sort((a, b) =>
+	for (const node of [...nodes.values()].toSorted((a, b) =>
 		a.segment.localeCompare(b.segment),
 	)) {
 		const indent = "  ".repeat(depth);
 		lines.push(`${indent}${node.segment} (${documentCategoryCount(node)})`);
-		for (const document of [...node.documents].sort((a, b) =>
+		for (const document of node.documents.toSorted((a, b) =>
 			a.name.localeCompare(b.name),
 		)) {
 			lines.push(`${indent}  - ${documentLine(document)}`);

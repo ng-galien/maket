@@ -1,5 +1,5 @@
-import { Trash2 } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Trash2, X } from "lucide-react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../i18n/useT";
 import { elementBox } from "../lib/annotationMarkers";
 import { useMobileHistoryState } from "../lib/mobileHistory";
@@ -9,7 +9,6 @@ import { randomId } from "../utils";
 import { MobileMessageComposer } from "./MobileMessageComposer";
 
 const SENT_VISIBLE_MS = 900;
-const FIELD_MAX_HEIGHT = 168;
 
 interface AnchorRect {
 	left: number;
@@ -99,7 +98,7 @@ function anchorRect(anchor: MessageAnchor): AnchorRect | null {
 
 function usePopoverPosition(
 	anchor: MessageAnchor | null,
-	popover: HTMLDivElement | null,
+	popover: HTMLDialogElement | null,
 ) {
 	const [position, setPosition] = useState({ top: 140, left: 0 });
 	useLayoutEffect(() => {
@@ -155,7 +154,7 @@ function usePopoverModel() {
 	const [saving, setSaving] = useState(false);
 	const [sent, setSent] = useState(false);
 	const [error, setError] = useState<string | null>(null);
-	const [popover, setPopover] = useState<HTMLDivElement | null>(null);
+	const [popover, setPopover] = useState<HTMLDialogElement | null>(null);
 	const pos = usePopoverPosition(anchor, popover);
 
 	useEffect(() => {
@@ -305,7 +304,7 @@ function selectedElement(
 function positionPopover(
 	rect: AnchorRect,
 	surface: HTMLElement | null,
-	popover: HTMLDivElement | null,
+	popover: HTMLDialogElement | null,
 ): { top: number; left: number } {
 	const popW = popover?.offsetWidth || 280;
 	const popH = popover?.offsetHeight || 220;
@@ -397,7 +396,7 @@ function CheckGlyph() {
 function KeyHint({ keys, label }: { keys: string; label: string }) {
 	return (
 		<span className="inline-flex items-center gap-1">
-			<kbd className="rounded-[4px] border border-border bg-input px-1 font-sans text-[10px] font-semibold leading-4 text-text-2">
+			<kbd className="rounded-[4px] border border-border bg-input px-1 font-sans text-2xs font-semibold leading-4 text-text-2">
 				{keys}
 			</kbd>
 			<span>{label}</span>
@@ -426,20 +425,14 @@ function PopoverView(model: NonNullable<ReturnType<typeof usePopoverModel>>) {
 		cancel,
 	} = model;
 	const fieldRef = useRef<HTMLTextAreaElement>(null);
+	const errorId = useId();
 	useEffect(() => {
 		fieldRef.current?.focus();
 	}, []);
-	useLayoutEffect(() => {
-		const field = fieldRef.current;
-		if (!field) return;
-		field.style.height = "auto";
-		if (note)
-			field.style.height = `${Math.min(field.scrollHeight, FIELD_MAX_HEIGHT)}px`;
-	}, [note]);
 	return (
-		<div
+		<dialog
+			open
 			ref={setPopover}
-			role="dialog"
 			aria-label={t("message_dialog")}
 			data-annotation-popover=""
 			onKeyDown={(event) => {
@@ -448,11 +441,10 @@ function PopoverView(model: NonNullable<ReturnType<typeof usePopoverModel>>) {
 				event.stopPropagation();
 				cancel();
 			}}
-			className="fixed z-[var(--z-popover)] w-[280px] overflow-hidden rounded-lg border border-border bg-panel shadow-[0_12px_36px_rgba(15,23,42,0.22)]"
+			className="fixed right-auto bottom-auto m-0 p-0 z-[var(--z-popover)] w-[280px] max-w-none max-h-none overflow-hidden rounded-lg border border-border bg-panel text-text-1 shadow-[0_12px_36px_rgba(15,23,42,0.22)] motion-safe:animate-[popoverIn_160ms_cubic-bezier(0.16,1,0.3,1)]"
 			style={{
 				top: pos.top,
 				left: pos.left,
-				animation: "popoverIn 160ms cubic-bezier(0.16, 1, 0.3, 1)",
 			}}
 		>
 			<div className="flex items-start gap-2 border-b border-border px-3 py-2">
@@ -460,7 +452,7 @@ function PopoverView(model: NonNullable<ReturnType<typeof usePopoverModel>>) {
 					<div className="truncate text-2xs font-medium text-text-3">
 						{docName} · {pageLabel}
 					</div>
-					<div className="flex min-w-0 items-center gap-1.5 text-[13px] font-semibold text-text-1">
+					<div className="flex min-w-0 items-center gap-1.5 text-base font-semibold text-text-1">
 						<PinGlyph className="shrink-0 text-accent" />
 						<span className="truncate" data-message-anchor-label="">
 							{anchorLabel}
@@ -484,6 +476,15 @@ function PopoverView(model: NonNullable<ReturnType<typeof usePopoverModel>>) {
 						<Trash2 size={13} aria-hidden="true" />
 					</button>
 				)}
+				<button
+					type="button"
+					onClick={cancel}
+					aria-label={t("close")}
+					title={t("close")}
+					className="flex size-7 shrink-0 items-center justify-center rounded-md text-text-3 transition-colors hover:bg-input hover:text-text-1 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent"
+				>
+					<X size={13} aria-hidden="true" />
+				</button>
 			</div>
 
 			<div className="flex flex-col gap-2 p-3">
@@ -503,13 +504,15 @@ function PopoverView(model: NonNullable<ReturnType<typeof usePopoverModel>>) {
 					value={note}
 					aria-label={t("message_dialog")}
 					aria-invalid={error ? true : undefined}
+					aria-describedby={error ? errorId : undefined}
 					readOnly={sent}
 					onChange={(e) => setNote(e.target.value)}
 					onKeyDown={(e) => {
 						if (
 							e.key === "Enter" &&
 							!e.shiftKey &&
-							!e.nativeEvent.isComposing
+							!e.nativeEvent.isComposing &&
+							e.keyCode !== 229
 						) {
 							e.preventDefault();
 							submitNote();
@@ -517,7 +520,7 @@ function PopoverView(model: NonNullable<ReturnType<typeof usePopoverModel>>) {
 					}}
 					placeholder={t("message_placeholder")}
 					rows={3}
-					className="min-h-[68px] w-full resize-none rounded-md border border-border bg-input px-2.5 py-2 text-sm leading-snug text-text-1 outline-hidden placeholder:text-text-3 transition-[border-color,box-shadow] focus:border-accent/60 focus:ring-2 focus:ring-accent/15 read-only:opacity-70"
+					className="min-h-[4.25rem] max-h-[10.5rem] w-full resize-none overflow-y-auto rounded-md border border-border bg-input px-2.5 py-2 text-sm leading-snug text-text-1 outline-hidden [field-sizing:content] placeholder:text-text-3 transition-[border-color,box-shadow] focus:border-accent/60 focus:ring-2 focus:ring-accent/15 read-only:opacity-70"
 				/>
 				<div className="flex items-center gap-2">
 					{sent ? (
@@ -529,7 +532,7 @@ function PopoverView(model: NonNullable<ReturnType<typeof usePopoverModel>>) {
 							{t("message_sent")}
 						</p>
 					) : (
-						<div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-text-3">
+						<div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 text-2xs text-text-3">
 							<KeyHint keys={t("key_enter")} label={t("hint_send")} />
 							<KeyHint keys={t("key_shift_enter")} label={t("hint_newline")} />
 							<KeyHint keys={t("key_escape")} label={t("hint_cancel")} />
@@ -551,11 +554,15 @@ function PopoverView(model: NonNullable<ReturnType<typeof usePopoverModel>>) {
 					)}
 				</div>
 				{error && (
-					<p className="text-xs font-medium text-danger" role="alert">
+					<p
+						id={errorId}
+						className="text-xs font-medium text-danger"
+						role="alert"
+					>
 						{error}
 					</p>
 				)}
 			</div>
-		</div>
+		</dialog>
 	);
 }

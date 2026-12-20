@@ -36,7 +36,7 @@ export function sortedCollectionMembers(
 	collection: Collection | undefined | null,
 ): Collection["members"] {
 	return collection
-		? [...collection.members].sort((a, b) => a.position - b.position)
+		? collection.members.toSorted((a, b) => a.position - b.position)
 		: [];
 }
 

@@ -154,12 +154,12 @@ export function MobileExplorer() {
 							aria-label={t("mobile_explorer_up")}
 							className="grid size-12 shrink-0 place-items-center rounded-xl bg-input"
 						>
-							<ArrowUp size={22} />
+							<ArrowUp size={22} aria-hidden="true" />
 						</button>
 					)}
 					<div className="min-w-0 flex-1">
 						<h1
-							className="break-words text-[16px] font-semibold leading-snug"
+							className="break-words text-base font-semibold leading-snug"
 							title={location}
 						>
 							{location}
@@ -171,7 +171,11 @@ export function MobileExplorer() {
 						onClick={() => setPreview(!preview)}
 						className="grid size-12 shrink-0 place-items-center rounded-xl border border-border"
 					>
-						{preview ? <List size={22} /> : <Grid2X2 size={22} />}
+						{preview ? (
+							<List size={22} aria-hidden="true" />
+						) : (
+							<Grid2X2 size={22} aria-hidden="true" />
+						)}
 					</button>
 					<button
 						type="button"
@@ -179,7 +183,7 @@ export function MobileExplorer() {
 						onClick={() => useStore.getState().closeLastPanel()}
 						className="grid size-12 shrink-0 place-items-center"
 					>
-						<X size={22} />
+						<X size={22} aria-hidden="true" />
 					</button>
 				</div>
 				<div
@@ -202,7 +206,7 @@ export function MobileExplorer() {
 							/>
 						))}
 						{!entries.length && (
-							<p role="status" className="px-3 py-8 text-[16px] text-text-3">
+							<p role="status" className="px-3 py-8 text-base text-text-3">
 								{t("no_document")}
 							</p>
 						)}
@@ -277,7 +281,7 @@ function documentEntries(
 	}
 	return [
 		...[...folders]
-			.sort(([a], [b]) => a.localeCompare(b))
+			.toSorted(([a], [b]) => a.localeCompare(b))
 			.map(([name]) => ({
 				key: `folder:${prefix}${name}`,
 				title: name,
@@ -362,14 +366,18 @@ function MobileExplorerEntry({
 					className={`flex min-h-16 items-center gap-3 px-4 py-3 ${entry.document ? "pr-16" : ""}`}
 				>
 					{entry.folder !== undefined && (
-						<Folder size={24} className="shrink-0 text-accent" />
+						<Folder
+							size={24}
+							className="shrink-0 text-accent"
+							aria-hidden="true"
+						/>
 					)}
 					<span className="min-w-0 flex-1">
-						<span className="block break-words text-[16px] font-semibold leading-snug">
+						<span className="block break-words text-base font-semibold leading-snug">
 							{entry.title}
 						</span>
 						{entry.document === current && (
-							<span className="mt-1 block text-[14px] text-accent">
+							<span className="mt-1 block text-sm text-accent">
 								{t("mobile_current_document")}
 							</span>
 						)}
@@ -400,15 +408,15 @@ function ExplorerSearch({
 			className="shrink-0 border-t border-border bg-panel p-3"
 			data-mobile-explorer-search
 		>
-			<label className="flex min-h-12 items-center gap-3 rounded-xl border border-border bg-input px-3">
-				<Search size={22} className="shrink-0 text-text-3" />
+			<label className="flex min-h-12 items-center gap-3 rounded-xl border border-border bg-input px-3 focus-within:outline-2 focus-within:outline-accent">
+				<Search size={22} className="shrink-0 text-text-3" aria-hidden="true" />
 				<input
 					type="search"
 					aria-label={t("mobile_explorer_search")}
 					placeholder={t("mobile_explorer_search")}
 					value={query}
 					onChange={(e) => onChange(e.target.value)}
-					className="min-w-0 flex-1 bg-transparent py-3 text-[16px] text-text-1 outline-hidden"
+					className="min-w-0 flex-1 bg-transparent py-3 text-base text-text-1 outline-hidden"
 				/>
 				{query && (
 					<button
@@ -417,7 +425,7 @@ function ExplorerSearch({
 						onClick={() => onChange("")}
 						className="grid size-12 shrink-0 place-items-center"
 					>
-						<X size={20} />
+						<X size={20} aria-hidden="true" />
 					</button>
 				)}
 			</label>

@@ -101,9 +101,9 @@ export function CategoryPicker({ model }: { model: CategoryPickerModel }) {
 				<header className="flex shrink-0 items-center gap-3 border-b border-accent/40 px-4 py-3">
 					<span className="grid h-8 w-8 shrink-0 place-items-center text-accent">
 						{target.kind === "asset" ? (
-							<ImageIcon size={17} />
+							<ImageIcon size={17} aria-hidden="true" />
 						) : (
-							<MoveRight size={18} />
+							<MoveRight size={18} aria-hidden="true" />
 						)}
 					</span>
 					<div className="min-w-0 flex-1">
@@ -124,13 +124,17 @@ export function CategoryPicker({ model }: { model: CategoryPickerModel }) {
 						aria-label={t("close")}
 						className="grid h-9 w-9 place-items-center rounded-md text-text-3 hover:bg-input hover:text-text-1"
 					>
-						<X size={17} />
+						<X size={17} aria-hidden="true" />
 					</button>
 				</header>
 
 				<div className="shrink-0 px-4 py-3">
 					<div className="flex h-10 items-center gap-2.5 rounded-md border border-border bg-input/80 px-3 focus-within:border-accent">
-						<Search size={17} className="shrink-0 text-text-3" />
+						<Search
+							size={17}
+							className="shrink-0 text-text-3"
+							aria-hidden="true"
+						/>
 						<input
 							ref={inputRef}
 							role="combobox"
@@ -154,7 +158,11 @@ export function CategoryPicker({ model }: { model: CategoryPickerModel }) {
 								} else if (event.key === "ArrowUp") {
 									event.preventDefault();
 									setActiveIndex((index) => Math.max(0, index - 1));
-								} else if (event.key === "Enter") {
+								} else if (
+									event.key === "Enter" &&
+									!event.nativeEvent.isComposing &&
+									event.nativeEvent.keyCode !== 229
+								) {
 									event.preventDefault();
 									selectActiveOption();
 								}
@@ -203,9 +211,9 @@ export function CategoryPicker({ model }: { model: CategoryPickerModel }) {
 									style={{ marginLeft: `${Math.min(option.depth, 5) * 14}px` }}
 								>
 									{option.create ? (
-										<Plus size={14} />
+										<Plus size={14} aria-hidden="true" />
 									) : (
-										<ChevronRight size={14} />
+										<ChevronRight size={14} aria-hidden="true" />
 									)}
 								</span>
 								<span
@@ -225,7 +233,11 @@ export function CategoryPicker({ model }: { model: CategoryPickerModel }) {
 									})}
 									className="inline-flex h-7 shrink-0 items-center gap-0.5 rounded-md px-1.5 text-sm font-medium text-accent hover:bg-accent/10"
 								>
-									<ChevronRight size={13} strokeWidth={2.5} />
+									<ChevronRight
+										size={13}
+										strokeWidth={2.5}
+										aria-hidden="true"
+									/>
 									<span>{t("move_category_action")}</span>
 								</button>
 							)}

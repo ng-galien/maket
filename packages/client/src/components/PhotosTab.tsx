@@ -51,7 +51,7 @@ import {
 	LibraryToolbarRow,
 } from "./shared/LibraryToolbar";
 import { showLibraryScrollActivity } from "./shared/libraryScroll";
-import { useModalFocusTrap } from "./shared/useModalFocusTrap";
+import { useNativeModalDialog } from "./shared/useModalFocusTrap";
 
 type ImageAsset = AssetsListItem;
 type PhotoCategoryNode = CategoryNode<ImageAsset>;
@@ -163,6 +163,7 @@ async function uploadFiles(
 				const res = await fetch(browserPath("/api/upload"), {
 					method: "POST",
 					body: formData,
+					signal: AbortSignal.timeout(60_000),
 				});
 				if (!res.ok) state.errors.push(file.name);
 			} catch {
@@ -760,13 +761,13 @@ function UploadButton({
 				}}
 				aria-label={t("photo_upload")}
 				title={t("photo_upload")}
-				className={`flex h-8 w-8 items-center justify-center rounded-md transition-colors ${
+				className={`flex h-8 w-8 items-center justify-center rounded-md transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent ${
 					dragging
 						? "bg-accent-soft text-accent ring-2 ring-accent/40"
 						: "bg-input text-text-3 hover:text-text-1"
 				}`}
 			>
-				<Upload size={14} />
+				<Upload size={14} aria-hidden="true" />
 			</button>
 		</>
 	);
@@ -1117,14 +1118,14 @@ function EmptyDropZone({
 			onDragOver={onDragOver}
 			onDragLeave={onDragLeave}
 			onDrop={onDrop}
-			className={`rounded-md border border-dashed px-6 py-10 text-center transition-colors ${
+			className={`rounded-md border border-dashed px-6 py-10 text-center transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent ${
 				dragOver
 					? "border-accent bg-accent-soft text-accent"
 					: "border-border bg-input/40 text-text-3 hover:border-accent-border hover:bg-accent-soft hover:text-accent"
 			}`}
 		>
 			<div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-md border border-border bg-panel">
-				<ImagePlus size={20} />
+				<ImagePlus size={20} aria-hidden="true" />
 			</div>
 			<div className="text-sm font-bold mb-1">{t("no_image")}</div>
 			<div className="text-xs leading-relaxed">{t("upload_drop")}</div>
@@ -1254,7 +1255,7 @@ function PhotoTileThumbnail({
 		<button
 			type="button"
 			onClick={onClick}
-			className={`relative aspect-[4/3] w-full overflow-hidden rounded-md outline-hidden transition-shadow ${
+			className={`relative aspect-[4/3] w-full overflow-hidden rounded-md outline-hidden transition-shadow focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 focus-visible:ring-offset-panel ${
 				checked
 					? "ring-2 ring-accent ring-offset-1 ring-offset-panel"
 					: "hover:ring-2 hover:ring-accent/30"
@@ -1283,7 +1284,7 @@ function PhotoTileThumbnail({
 			)}
 			{(img.width && img.height) || img.orientation ? (
 				<span
-					className={`absolute top-1.5 ${checked ? "left-8" : "left-1.5"} rounded-md bg-black/55 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-white opacity-0 backdrop-blur-sm transition-opacity group-hover/tile:opacity-100`}
+					className={`absolute top-1.5 ${checked ? "left-8" : "left-1.5"} rounded-md bg-black/55 px-1.5 py-0.5 text-2xs font-bold tabular-nums text-white opacity-0 backdrop-blur-sm transition-opacity group-hover/tile:opacity-100 group-focus-within/tile:opacity-100 [@media(hover:none)]:opacity-100`}
 				>
 					{img.width && img.height
 						? `${img.width}×${img.height}`
@@ -1291,7 +1292,7 @@ function PhotoTileThumbnail({
 				</span>
 			) : null}
 			{!confirming && (
-				<div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 to-transparent px-2 py-1.5 opacity-0 transition-opacity group-hover/tile:opacity-100">
+				<div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 to-transparent px-2 py-1.5 opacity-0 transition-opacity group-hover/tile:opacity-100 group-focus-within/tile:opacity-100 [@media(hover:none)]:opacity-100">
 					<span className="block truncate text-2xs font-semibold text-white">
 						{img.title || img.file}
 					</span>
@@ -1325,7 +1326,7 @@ function PhotoTileControls(props: PhotoTileControlsProps) {
 	} = props;
 	const t = useT();
 	return (
-		<div className="absolute right-1.5 top-1.5 flex gap-1 opacity-0 transition-opacity group-hover/tile:opacity-100 focus-within:opacity-100">
+		<div className="absolute right-1.5 top-1.5 flex gap-1 opacity-0 transition-opacity group-hover/tile:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
 			<button
 				type="button"
 				onClick={(event) => {
@@ -1334,9 +1335,9 @@ function PhotoTileControls(props: PhotoTileControlsProps) {
 				}}
 				aria-label={t("photo_fullscreen")}
 				title={t("photo_fullscreen")}
-				className="flex h-7 w-7 items-center justify-center rounded-md bg-black/55 text-white backdrop-blur-sm transition hover:bg-black/70"
+				className="flex h-7 w-7 items-center justify-center rounded-md bg-black/55 text-white backdrop-blur-sm transition hover:bg-black/70 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-white"
 			>
-				<Maximize2 size={13} />
+				<Maximize2 size={13} aria-hidden="true" />
 			</button>
 			{hasDoc && (
 				<button
@@ -1349,9 +1350,9 @@ function PhotoTileControls(props: PhotoTileControlsProps) {
 					aria-busy={inserting}
 					aria-label={t("photo_ask_agent_add")}
 					title={t("photo_ask_agent_add")}
-					className="flex h-7 w-7 items-center justify-center rounded-md bg-black/55 text-white backdrop-blur-sm transition hover:bg-accent hover:text-accent-contrast"
+					className="flex h-7 w-7 items-center justify-center rounded-md bg-black/55 text-white backdrop-blur-sm transition hover:bg-accent hover:text-accent-contrast focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-white"
 				>
-					<MessageCircle size={13} />
+					<MessageCircle size={13} aria-hidden="true" />
 				</button>
 			)}
 			<button
@@ -1365,11 +1366,11 @@ function PhotoTileControls(props: PhotoTileControlsProps) {
 					if (menuOpen) onCloseMenu();
 					else onOpenMenu();
 				}}
-				className={`flex h-7 w-7 items-center justify-center rounded-md text-white backdrop-blur-sm transition ${
+				className={`flex h-7 w-7 items-center justify-center rounded-md text-white backdrop-blur-sm transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-white ${
 					menuOpen ? "bg-black/70" : "bg-black/55 hover:bg-black/70"
 				}`}
 			>
-				<MoreVertical size={13} />
+				<MoreVertical size={13} aria-hidden="true" />
 			</button>
 		</div>
 	);
@@ -1409,7 +1410,7 @@ function PhotoMenu({
 			ariaLabel={t("photo_menu")}
 		>
 			<AnchoredMenuItem
-				icon={<MessageCircle size={13} />}
+				icon={<MessageCircle size={13} aria-hidden="true" />}
 				disabled={!hasDoc}
 				title={!hasDoc ? t("photo_ask_agent_requires_document") : undefined}
 				onClick={async () => {
@@ -1418,18 +1419,21 @@ function PhotoMenu({
 			>
 				{t("photo_ask_agent_add")}
 			</AnchoredMenuItem>
-			<AnchoredMenuItem icon={<Copy size={13} />} onClick={handleCopy}>
+			<AnchoredMenuItem
+				icon={<Copy size={13} aria-hidden="true" />}
+				onClick={handleCopy}
+			>
 				{t("photo_copy_filename")}
 			</AnchoredMenuItem>
 			<AnchoredMenuItem
-				icon={<FolderInput size={13} />}
+				icon={<FolderInput size={13} aria-hidden="true" />}
 				onClick={onMoveRequest}
 			>
 				{t("doc_move_category")}
 			</AnchoredMenuItem>
 			<div aria-hidden="true" className="my-1 h-px bg-border" />
 			<AnchoredMenuItem
-				icon={<Trash2 size={13} />}
+				icon={<Trash2 size={13} aria-hidden="true" />}
 				onClick={onDeleteRequest}
 				danger
 			>
@@ -1462,7 +1466,7 @@ function BulkBar({ count, onClear, onDelete }: BulkBarProps) {
 							setConfirm(false);
 							onDelete();
 						}}
-						className="px-2 py-1 rounded-md text-xs font-bold bg-danger text-white hover:brightness-110 transition"
+						className="px-2 py-1 rounded-md text-xs font-bold bg-danger text-white hover:brightness-110 transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-danger"
 					>
 						{t("bulk_confirm_delete")}
 					</button>
@@ -1470,7 +1474,7 @@ function BulkBar({ count, onClear, onDelete }: BulkBarProps) {
 					<button
 						type="button"
 						onClick={() => setConfirm(true)}
-						className="px-2 py-1 rounded-md text-xs font-semibold text-danger hover:bg-danger-soft transition"
+						className="px-2 py-1 rounded-md text-xs font-semibold text-danger hover:bg-danger-soft transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-danger"
 					>
 						{t("doc_delete")}
 					</button>
@@ -1480,7 +1484,7 @@ function BulkBar({ count, onClear, onDelete }: BulkBarProps) {
 				type="button"
 				onClick={onClear}
 				aria-label={t("bulk_clear")}
-				className="flex h-7 w-7 items-center justify-center rounded-md text-text-3 transition hover:bg-input"
+				className="flex h-7 w-7 items-center justify-center rounded-md text-text-3 transition hover:bg-input focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent"
 			>
 				<span aria-hidden className="text-base leading-none">
 					×
@@ -1514,9 +1518,11 @@ function ImageDetail({
 				<button
 					type="button"
 					onClick={onClose}
-					className="rounded-md p-1.5 text-text-3 transition hover:bg-input hover:text-text-1"
+					aria-label={t("mobile_back_to_list")}
+					title={t("mobile_back_to_list")}
+					className="rounded-md p-1.5 text-text-3 transition hover:bg-input hover:text-text-1 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent"
 				>
-					<ArrowLeft size={16} />
+					<ArrowLeft size={16} aria-hidden="true" />
 				</button>
 				<div className="flex-1 min-w-0">
 					<div className="text-md font-bold truncate">
@@ -1537,9 +1543,9 @@ function ImageDetail({
 					onClick={() => setFullscreen(true)}
 					aria-label={t("photo_fullscreen")}
 					title={t("photo_fullscreen")}
-					className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-md border border-white/20 bg-black/55 text-white backdrop-blur-sm transition-colors hover:bg-black/75"
+					className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-md border border-white/20 bg-black/55 text-white backdrop-blur-sm transition-colors hover:bg-black/75 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-white"
 				>
-					<Maximize2 size={15} />
+					<Maximize2 size={15} aria-hidden="true" />
 				</button>
 			</div>
 
@@ -1608,9 +1614,9 @@ function ImageDetail({
 						title={
 							!onInsert ? t("photo_ask_agent_requires_document") : undefined
 						}
-						className="flex flex-1 items-center justify-center gap-2 rounded-md bg-accent py-2.5 text-base font-semibold text-accent-contrast transition hover:brightness-110 disabled:cursor-not-allowed disabled:bg-input disabled:text-text-3 disabled:hover:brightness-100"
+						className="flex flex-1 items-center justify-center gap-2 rounded-md bg-accent py-2.5 text-base font-semibold text-accent-contrast transition hover:brightness-110 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:bg-input disabled:text-text-3 disabled:hover:brightness-100"
 					>
-						<MessageCircle size={16} />
+						<MessageCircle size={16} aria-hidden="true" />
 						{t("photo_ask_agent_add")}
 					</button>
 					<button
@@ -1618,9 +1624,9 @@ function ImageDetail({
 						onClick={() => setConfirming(true)}
 						aria-label={t("doc_delete")}
 						title={t("doc_delete")}
-						className="flex items-center justify-center rounded-md border border-danger-border px-3 py-2.5 text-base font-semibold text-danger transition hover:bg-danger-soft"
+						className="flex items-center justify-center rounded-md border border-danger-border px-3 py-2.5 text-base font-semibold text-danger transition hover:bg-danger-soft focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-danger"
 					>
-						<Trash2 size={16} />
+						<Trash2 size={16} aria-hidden="true" />
 					</button>
 				</div>
 			)}
@@ -1639,44 +1645,45 @@ function PhotoLightbox({
 	onClose: () => void;
 }) {
 	const t = useT();
-	const dialogRef = useRef<HTMLDivElement>(null);
+	const dialogRef = useRef<HTMLDialogElement>(null);
 	const closeRef = useRef<HTMLButtonElement>(null);
-	useModalFocusTrap({
+	useNativeModalDialog({
 		open: true,
-		containerRef: dialogRef,
+		dialogRef,
 		initialFocusRef: closeRef,
-		onEscape: onClose,
+		onClose,
+		closedBy: "any",
 	});
 	return createPortal(
-		<div
+		<dialog
 			ref={dialogRef}
-			role="dialog"
-			aria-modal="true"
 			aria-label={img.title || img.file}
-			className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center bg-black/92 p-6"
-			onMouseDown={(event) => {
+			className="fixed inset-0 m-0 h-full max-h-none w-full max-w-none border-0 bg-black/92 p-0 text-white backdrop:bg-black/92"
+			onClick={(event) => {
 				if (event.target === event.currentTarget) onClose();
 			}}
 		>
-			<img
-				src={browserPath(`/assets/${img.file}`)}
-				alt={img.title || img.file}
-				className="max-h-full max-w-full object-contain"
-			/>
-			<button
-				ref={closeRef}
-				type="button"
-				onClick={onClose}
-				aria-label={t("photo_fullscreen_close")}
-				title={t("photo_fullscreen_close")}
-				className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-md border border-white/20 bg-black/60 text-white transition-colors hover:bg-black/80"
-			>
-				<X size={18} />
-			</button>
-			<div className="absolute bottom-4 left-1/2 max-w-[min(80vw,720px)] -translate-x-1/2 truncate rounded-md bg-black/60 px-3 py-1.5 text-sm font-medium text-white backdrop-blur-sm">
-				{img.title || img.file}
+			<div className="pointer-events-none flex h-full w-full items-center justify-center p-6">
+				<img
+					src={browserPath(`/assets/${img.file}`)}
+					alt={img.title || img.file}
+					className="pointer-events-auto max-h-full max-w-full object-contain"
+				/>
+				<button
+					ref={closeRef}
+					type="button"
+					onClick={onClose}
+					aria-label={t("photo_fullscreen_close")}
+					title={t("photo_fullscreen_close")}
+					className="pointer-events-auto absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-md border border-white/20 bg-black/60 text-white transition-colors hover:bg-black/80 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-white"
+				>
+					<X size={18} aria-hidden="true" />
+				</button>
+				<div className="pointer-events-auto absolute bottom-4 left-1/2 max-w-[min(80vw,720px)] -translate-x-1/2 truncate rounded-md bg-black/60 px-3 py-1.5 text-sm font-medium text-white backdrop-blur-sm">
+					{img.title || img.file}
+				</div>
 			</div>
-		</div>,
+		</dialog>,
 		document.body,
 	);
 }

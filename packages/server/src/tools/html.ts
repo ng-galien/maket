@@ -479,7 +479,11 @@ function applyOp(op: PatchOp, root: DomEl, charte: Charte | null): string {
 			for (const [k, v] of Object.entries(op.attr))
 				el.setAttribute(k, String(v));
 		}
-		if (op.content !== undefined) el.innerHTML = op.content;
+		if (op.content !== undefined) {
+			const fragment = parseHTML(`<html><body>${op.content}</body></html>`)
+				.document.body;
+			el.replaceChildren(...fragment.childNodes);
+		}
 		const results: string[] = [];
 		if (charteCheckEl(charte, el, saved, op.id, results))
 			return results[0] ?? "";

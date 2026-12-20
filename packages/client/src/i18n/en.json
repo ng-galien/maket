@@ -153,6 +153,7 @@
 	"charte_copy_name": "Copy name",
 	"charte_unapply": "Remove from document",
 	"charte_active_section": "Applied",
+	"charte_token_singular": "token",
 	"charte_tokens_label": "tokens",
 	"charte_edit": "Edit",
 	"charte_edit_title": "Edit brand guide",

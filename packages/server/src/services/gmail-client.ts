@@ -473,21 +473,19 @@ export function createGmailClient(
 		},
 
 		startAuth() {
-			return new Promise<void>((resolve, reject) => {
-				pendingResolve = resolve;
-				pendingReject = reject;
-				setTimeout(() => {
-					if (pendingReject) {
-						pendingReject(
-							new Error(
-								"OAuth timeout — no callback received within 5 minutes",
-							),
-						);
-						pendingResolve = null;
-						pendingReject = null;
-					}
-				}, OAUTH_TIMEOUT_MS);
-			});
+			const deferred = Promise.withResolvers<void>();
+			pendingResolve = deferred.resolve;
+			pendingReject = deferred.reject;
+			setTimeout(() => {
+				if (pendingReject) {
+					pendingReject(
+						new Error("OAuth timeout — no callback received within 5 minutes"),
+					);
+					pendingResolve = null;
+					pendingReject = null;
+				}
+			}, OAUTH_TIMEOUT_MS);
+			return deferred.promise;
 		},
 
 		handleCallback: (code, state, redirectUri) =>

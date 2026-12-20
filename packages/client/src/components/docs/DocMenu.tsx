@@ -66,8 +66,8 @@ export function DocMenuButton({
 	const buttonSize = size === "card" ? "w-7 h-7" : "w-8 h-8 shrink-0";
 	const hover =
 		size === "card"
-			? "group-hover/card:opacity-100"
-			: "group-hover:opacity-100";
+			? "group-hover/card:opacity-100 group-focus-within/card:opacity-100 [@media(hover:none)]:opacity-100"
+			: "group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100";
 	return (
 		<button
 			ref={anchorRef}
@@ -79,10 +79,10 @@ export function DocMenuButton({
 			className={`${buttonSize} rounded-md flex items-center justify-center text-text-3 hover:bg-black/[0.06] transition ${
 				model.menuOpen
 					? "bg-black/[0.06]"
-					: `opacity-0 ${hover} focus:opacity-100`
+					: `opacity-0 ${hover} focus-visible:opacity-100`
 			}`}
 		>
-			<MoreVertical size={size === "card" ? 15 : 16} />
+			<MoreVertical size={size === "card" ? 15 : 16} aria-hidden="true" />
 		</button>
 	);
 }
@@ -198,13 +198,15 @@ export function InlineNameEditor({
 	return (
 		<div className="flex items-center gap-2.5 px-3 py-2 rounded-lg bg-accent/5 ring-2 ring-accent/30">
 			<div className="w-7 h-7 rounded-md flex items-center justify-center flex-shrink-0 bg-accent/10">
-				<Pencil size={13} className="text-accent" />
+				<Pencil size={13} className="text-accent" aria-hidden="true" />
 			</div>
 			<input
 				ref={inputRef}
 				value={value}
 				onChange={(e) => setValue(e.target.value)}
 				onKeyDown={(e) => {
+					if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229)
+						return;
 					if (e.key === "Enter") {
 						e.preventDefault();
 						onCommit(value);

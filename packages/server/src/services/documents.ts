@@ -310,16 +310,16 @@ function createGate(reopened: () => void): Gate {
 		async exclusive(operation, failed) {
 			if (inside()) return await operation();
 			while (closed) await closed;
-			let open: () => void = () => {};
-			closed = new Promise<void>((resolve) => {
-				open = resolve;
-			});
+			const gate = Promise.withResolvers<void>();
+			closed = gate.promise;
+			const open = gate.resolve;
 			const token: ExclusiveToken = { open: true, written: new Set() };
 			try {
-				if (active > 0)
-					await new Promise<void>((resolve) => {
-						drained = resolve;
-					});
+				if (active > 0) {
+					const waitForDrain = Promise.withResolvers<void>();
+					drained = waitForDrain.resolve;
+					await waitForDrain.promise;
+				}
 				drained = null;
 				return await context.run(token, operation);
 			} catch (error) {

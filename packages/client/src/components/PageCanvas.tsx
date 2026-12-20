@@ -288,6 +288,7 @@ export const PageCanvas = memo(function PageCanvas({
 	const editingRef = useRef<{
 		id: string;
 		originalHtml: string;
+		originalNodes: Node[];
 		target: HTMLElement;
 	} | null>(null);
 	const textCommitRef = useRef(new WeakMap<StateTextControl, string>());
@@ -690,6 +691,9 @@ export const PageCanvas = memo(function PageCanvas({
 			) as HTMLElement | null;
 			if (!origTarget) return;
 			const originalHtml = origTarget.innerHTML;
+			const originalNodes = [...origTarget.childNodes].map((node) =>
+				node.cloneNode(true),
+			);
 
 			setToolbar((current) =>
 				current?.id === id
@@ -715,7 +719,7 @@ export const PageCanvas = memo(function PageCanvas({
 				) as HTMLElement | null;
 				if (!target) return;
 
-				editingRef.current = { id, originalHtml, target };
+				editingRef.current = { id, originalHtml, originalNodes, target };
 				pageRef.current.classList.add("is-editing");
 
 				target.contentEditable = "true";
@@ -805,7 +809,7 @@ export const PageCanvas = memo(function PageCanvas({
 	function exitEdit(commit: boolean) {
 		const state = editingRef.current;
 		if (!state) return;
-		const { target, id, originalHtml } = state;
+		const { target, id, originalHtml, originalNodes } = state;
 
 		target.contentEditable = "false";
 		(target as any).__editCleanup?.();
@@ -819,7 +823,7 @@ export const PageCanvas = memo(function PageCanvas({
 				useStore.getState().setEditingElement(null);
 			}
 		} else {
-			target.innerHTML = originalHtml;
+			target.replaceChildren(...originalNodes);
 			useStore.getState().setEditingElement(null);
 		}
 
@@ -844,8 +848,9 @@ export const PageCanvas = memo(function PageCanvas({
 		const annotate = (event: MouseEvent | KeyboardEvent) => {
 			if (
 				event instanceof KeyboardEvent &&
-				event.key !== "Enter" &&
-				event.key !== " "
+				(event.isComposing ||
+					event.keyCode === 229 ||
+					(event.key !== "Enter" && event.key !== " "))
 			)
 				return;
 			if (!(event.target instanceof Element)) return;
@@ -1617,7 +1622,7 @@ export const PageCanvas = memo(function PageCanvas({
 								height: "auto",
 								minHeight: "1mm",
 								display: "flow-root",
-								fontSize: "16px",
+								fontSize: "1rem",
 								contentVisibility: "visible",
 								containerType: "inline-size",
 								overflow: "auto",
@@ -1725,7 +1730,7 @@ export const PageCanvas = memo(function PageCanvas({
 					</div>
 				)}
 				{activePolicy.showDiagnostics && collectionRender.error && (
-					<div className="absolute top-2 left-2 right-2 z-[10000] rounded-md border border-danger/40 bg-danger/10 px-2 py-1 text-[10px] font-semibold text-danger shadow-sm">
+					<div className="absolute top-2 left-2 right-2 z-[10000] rounded-md border border-danger/40 bg-danger/10 px-2 py-1 text-[0.625rem] font-semibold text-danger shadow-sm">
 						{t("collection_preview_error")}: {collectionRender.error}
 					</div>
 				)}
@@ -1879,6 +1884,8 @@ function handleEnumControlKeyDown(
 	if (
 		!(target instanceof HTMLSelectElement) ||
 		!target.matches("[data-maket-bind][data-maket-path]") ||
+		event.isComposing ||
+		event.keyCode === 229 ||
 		(event.key !== "Enter" && event.key !== " " && event.key !== "ArrowDown")
 	)
 		return false;
@@ -1909,6 +1916,8 @@ function handleTextControlKeyDown(
 	}
 	if (
 		event.key !== "Enter" ||
+		event.isComposing ||
+		event.keyCode === 229 ||
 		(target instanceof HTMLTextAreaElement && !event.metaKey && !event.ctrlKey)
 	)
 		return;
@@ -2010,7 +2019,7 @@ function StateValueEditor({
 					type="text"
 					value="null"
 					readOnly
-					className="h-9 w-full rounded-lg border border-border bg-input px-3 font-mono text-sm text-text-1 outline-hidden"
+					className="h-9 w-full rounded-lg border border-border bg-input px-3 font-mono text-sm text-text-1 outline-hidden focus-visible:outline-2 focus-visible:outline-accent"
 				/>
 			) : (
 				<input
@@ -2024,7 +2033,7 @@ function StateValueEditor({
 						setInvalid(false);
 					}}
 					aria-invalid={invalid}
-					className="h-9 w-full rounded-lg border border-border bg-input px-3 text-sm text-text-1 outline-hidden focus:border-accent"
+					className="h-9 w-full rounded-lg border border-border bg-input px-3 text-sm text-text-1 outline-hidden focus:border-accent focus-visible:outline-2 focus-visible:outline-accent"
 				/>
 			)}
 			{invalid && (

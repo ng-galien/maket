@@ -37,6 +37,8 @@ describe("gmail routes — onboarding + auth-url", () => {
 	it("GET /setup/gmail returns the paste form", async () => {
 		const res = await fetch(`${baseUrl}/setup/gmail`);
 		expect(res.status).toBe(200);
+		expect(res.headers.get("cache-control")).toBe("no-store");
+		expect(res.headers.get("referrer-policy")).toBe("no-referrer");
 		expect(res.headers.get("content-type")).toContain("text/html");
 		const html = await res.text();
 		expect(html).toMatch(/Connect Gmail/);

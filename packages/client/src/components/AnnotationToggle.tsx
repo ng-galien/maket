@@ -39,11 +39,11 @@ export function AnnotationToggle({ doc }: { doc: Document }) {
 				}}
 				className={`${WORKSPACE_TOGGLE_BUTTON_CLASS} ${active ? "bg-accent-soft text-accent" : "text-text-2 hover:bg-input hover:text-text-1"}`}
 			>
-				<Pencil size={18} strokeWidth={1.65} />
+				<Pencil size={18} strokeWidth={1.65} aria-hidden="true" />
 				{pendingCount > 0 && (
 					<span
 						data-annotation-pending-count={pendingCount}
-						className="pointer-events-none absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-accent px-1 text-[10px] font-semibold leading-none tabular-nums text-accent-contrast"
+						className="pointer-events-none absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-accent px-1 text-[0.625rem] font-semibold leading-none tabular-nums text-accent-contrast"
 					>
 						{pendingCount}
 					</span>

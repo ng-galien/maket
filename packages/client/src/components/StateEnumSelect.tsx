@@ -59,8 +59,10 @@ export function StateEnumSelect({ state, root, onCancel, onSubmit }: Props) {
 		optionRefs.current[activeIndex]?.focus();
 	}, [activeIndex]);
 	useEffect(() => {
+		let pending = false;
 		let frame = 0;
 		const updatePosition = () => {
+			pending = false;
 			const anchor = findStateEnumAnchor(root, state);
 			if (!anchor) {
 				onCancel(false);
@@ -80,10 +82,35 @@ export function StateEnumSelect({ state, root, onCancel, onSubmit }: Props) {
 					? current
 					: next,
 			);
+		};
+		const schedule = () => {
+			if (pending) return;
+			pending = true;
 			frame = requestAnimationFrame(updatePosition);
 		};
-		frame = requestAnimationFrame(updatePosition);
-		return () => cancelAnimationFrame(frame);
+		const anchor = findStateEnumAnchor(root, state);
+		const observer =
+			typeof ResizeObserver === "undefined"
+				? null
+				: new ResizeObserver(schedule);
+		if (anchor) observer?.observe(anchor);
+		observer?.observe(root);
+		window.addEventListener("resize", schedule, { passive: true });
+		window.addEventListener("scroll", schedule, {
+			capture: true,
+			passive: true,
+		});
+		window.addEventListener("wheel", schedule, {
+			capture: true,
+			passive: true,
+		});
+		return () => {
+			if (frame) cancelAnimationFrame(frame);
+			observer?.disconnect();
+			window.removeEventListener("resize", schedule);
+			window.removeEventListener("scroll", schedule, true);
+			window.removeEventListener("wheel", schedule, true);
+		};
 	}, [onCancel, root, state]);
 
 	useEffect(() => {
@@ -165,7 +192,13 @@ export function StateEnumSelect({ state, root, onCancel, onSubmit }: Props) {
 						}`}
 					>
 						<span className="min-w-0 flex-1 truncate">{option.label}</span>
-						{selected && <Check size={14} className="shrink-0 text-accent" />}
+						{selected && (
+							<Check
+								size={14}
+								className="shrink-0 text-accent"
+								aria-hidden="true"
+							/>
+						)}
 					</button>
 				);
 			})}

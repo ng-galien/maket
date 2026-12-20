@@ -92,11 +92,24 @@ export function Board({ locked }: { locked: boolean }) {
 		}
 	}, []);
 
+	const handleBgKeyDown = useCallback((e: React.KeyboardEvent) => {
+		if (
+			e.key === "Escape" &&
+			(e.target === wrapRef.current || e.target === boardRef.current)
+		) {
+			useStore.getState().selectElement(null);
+			for (const el of document.querySelectorAll(".selected")) {
+				el.classList.remove("selected");
+			}
+		}
+	}, []);
+
 	return (
 		<div
 			ref={wrapRef}
 			className="absolute inset-0 overflow-hidden"
 			onClick={handleBgClick}
+			onKeyDown={handleBgKeyDown}
 		>
 			<Watermark />
 			<div
@@ -105,7 +118,6 @@ export function Board({ locked }: { locked: boolean }) {
 					transform: `translate3d(${transform.x}px, ${transform.y}px, 0) scale(${transform.k})`,
 					transformOrigin: "0 0",
 					position: "absolute",
-					willChange: "transform",
 					visibility: boardVisible ? "visible" : "hidden",
 					display: "flex",
 					alignItems: "flex-start",
@@ -279,9 +291,7 @@ function runBoardZoomEffect(context: BoardZoomEffectContext) {
 		deferredFit.cancel();
 		el.interrupt();
 	});
-	zoomBehavior.on("start.deferred-fit", (event) => {
-		cancelDeferredFitOnUserZoom(deferredFit, event);
-	});
+	attachZoomLifecycle(zoomBehavior, deferredFit, context.boardRef);
 	registerRequestFit(deferredFit.request);
 	const boardRo = observeInitialBoardFit(
 		context.boardRef,
@@ -291,7 +301,7 @@ function runBoardZoomEffect(context: BoardZoomEffectContext) {
 	const wrapResize = observeWrapResize(wrap, el, zoomBehavior);
 	return () => {
 		deferredFit.dispose();
-		zoomBehavior.on("start.deferred-fit", null);
+		detachZoomLifecycle(zoomBehavior);
 		cleanupBoardZoom(el, boardRo, wrapResize);
 	};
 }
@@ -400,13 +410,57 @@ function createFitToDoc(
 		);
 		const tx = wrap.clientWidth / 2 - (frame.left + frame.width / 2) * scale;
 		const ty = wrap.clientHeight / 2 - (frame.top + frame.height / 2) * scale;
-		el.transition()
-			.duration(300)
-			.call(
-				zoomBehavior.transform,
-				zoomIdentity.translate(tx, ty).scale(scale),
-			);
+		const transform = zoomIdentity.translate(tx, ty).scale(scale);
+		applyFitTransform(el, zoomBehavior, transform);
 	};
+}
+
+function attachZoomLifecycle(
+	zoomBehavior: ZoomBehavior<Element, unknown>,
+	deferredFit: ReturnType<typeof createDeferredFit>,
+	boardRef: React.RefObject<HTMLDivElement | null>,
+): void {
+	zoomBehavior.on("start.deferred-fit", (event) => {
+		setBoardWillChange(boardRef, "transform");
+		cancelDeferredFitOnUserZoom(deferredFit, event);
+	});
+	zoomBehavior.on("end.will-change", () => {
+		setBoardWillChange(boardRef, "");
+	});
+}
+
+function detachZoomLifecycle(
+	zoomBehavior: ZoomBehavior<Element, unknown>,
+): void {
+	zoomBehavior.on("start.deferred-fit", null);
+	zoomBehavior.on("end.will-change", null);
+}
+
+function applyFitTransform(
+	el: ReturnType<typeof select<Element, unknown>>,
+	zoomBehavior: ZoomBehavior<Element, unknown>,
+	transform: ReturnType<typeof zoomIdentity.translate>,
+): void {
+	const duration = prefersReducedMotion() ? 0 : 300;
+	if (duration === 0) {
+		el.call(zoomBehavior.transform, transform);
+		return;
+	}
+	el.transition().duration(duration).call(zoomBehavior.transform, transform);
+}
+
+function setBoardWillChange(
+	boardRef: React.RefObject<HTMLDivElement | null>,
+	value: string,
+): void {
+	if (boardRef.current) boardRef.current.style.willChange = value;
+}
+
+function prefersReducedMotion(): boolean {
+	return (
+		typeof window.matchMedia === "function" &&
+		window.matchMedia("(prefers-reduced-motion: reduce)").matches
+	);
 }
 
 function findBoardDocElement(

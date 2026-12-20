@@ -9,6 +9,7 @@ import { PKG } from "./_codex-toml.ts";
 import { readVersion } from "./_version.ts";
 
 const REGISTRY_URL = `https://registry.npmjs.org/${PKG}/latest`;
+const REGISTRY_TIMEOUT_MS = 15_000;
 
 export interface UpdateOpts {
 	check?: boolean;
@@ -21,7 +22,9 @@ export interface UpdateOpts {
  * variant is valid on the packument route (`/{pkg}`) but returns 406 here.
  */
 export async function fetchLatest(): Promise<string> {
-	const r = await fetch(REGISTRY_URL);
+	const r = await fetch(REGISTRY_URL, {
+		signal: AbortSignal.timeout(REGISTRY_TIMEOUT_MS),
+	});
 	if (!r.ok) {
 		throw new Error(`npm registry returned ${r.status} ${r.statusText}`);
 	}

@@ -261,7 +261,7 @@ export const documentReferenceCases: ContractCase[] = [
 			await store.saveDoc(makeDoc("plain"));
 			const all = await store.listDocumentNames();
 			expect(all.at(-1)).toBe("plain");
-			expect([...all].sort()).toEqual(
+			expect(all.toSorted()).toEqual(
 				[
 					"elsewhere",
 					"index",
@@ -269,7 +269,7 @@ export const documentReferenceCases: ContractCase[] = [
 					"plain",
 					"row",
 					"template",
-				].sort(),
+				].toSorted(),
 			);
 			expect(
 				await store.listDocumentNames({ withoutItemDocuments: true }),

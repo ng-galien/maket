@@ -69,28 +69,22 @@ export function isAllowedRenderRequest(
 	libraryHostname?: string,
 ): boolean {
 	if (rawUrl.startsWith("data:") || rawUrl.startsWith("about:")) return true;
-	try {
-		const u = new URL(rawUrl);
-		if (u.protocol !== "http:" && u.protocol !== "https:") return false;
-		const hostname = u.hostname.toLowerCase();
-		if (isAllowedFontRequest(u, hostname)) return true;
-		return (
-			mode === "localhost-only" &&
-			(LOCAL_HOSTNAMES.has(hostname) || hostname === libraryHostname)
-		);
-	} catch {
-		return false;
-	}
+	const u = URL.parse(rawUrl);
+	if (!u || (u.protocol !== "http:" && u.protocol !== "https:")) return false;
+	const hostname = u.hostname.toLowerCase();
+	if (isAllowedFontRequest(u, hostname)) return true;
+	return (
+		mode === "localhost-only" &&
+		(LOCAL_HOSTNAMES.has(hostname) || hostname === libraryHostname)
+	);
 }
 
 /** The tenant hostname an image base address names, if any. */
 export function libraryHostnameOf(baseUrl: string): string | undefined {
-	try {
-		const hostname = new URL(baseUrl).hostname.toLowerCase();
-		return hostname.endsWith(".localhost") ? hostname : undefined;
-	} catch {
-		return undefined;
-	}
+	const u = URL.parse(baseUrl);
+	if (!u) return undefined;
+	const hostname = u.hostname.toLowerCase();
+	return hostname.endsWith(".localhost") ? hostname : undefined;
 }
 
 export async function installNetworkGuard(

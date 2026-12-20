@@ -55,10 +55,8 @@ function isPrivateIPv6(ip: string): boolean {
 }
 
 export async function assertSafeUrl(rawUrl: string): Promise<void> {
-	let url: URL;
-	try {
-		url = new URL(rawUrl);
-	} catch {
+	const url = URL.parse(rawUrl);
+	if (!url) {
 		throw new Error(`Invalid URL: ${rawUrl}`);
 	}
 	if (url.protocol !== "http:" && url.protocol !== "https:") {
@@ -81,7 +79,9 @@ export async function assertSafeUrl(rawUrl: string): Promise<void> {
 	try {
 		addrs = await dnsLookup(host, { all: true, verbatim: true });
 	} catch (e) {
-		throw new Error(`DNS lookup failed for ${host}: ${(e as Error).message}`);
+		throw new Error(`DNS lookup failed for ${host}: ${(e as Error).message}`, {
+			cause: e,
+		});
 	}
 	for (const a of addrs) {
 		const bad =
@@ -95,6 +95,7 @@ export async function assertSafeUrl(rawUrl: string): Promise<void> {
 }
 
 const MAX_REDIRECTS = 5;
+const FETCH_TIMEOUT_MS = 30_000;
 
 /**
  * Fetch with manual redirect handling, SSRF re-validation on every hop, and a
@@ -112,7 +113,10 @@ export async function boundedFetch(
 	let current = url;
 	let response: Response | null = null;
 	for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-		response = await fetch(current, { redirect: "manual" });
+		response = await fetch(current, {
+			redirect: "manual",
+			signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+		});
 		if (response.status >= 300 && response.status < 400) {
 			const next = response.headers.get("location");
 			if (!next) {
@@ -120,7 +124,10 @@ export async function boundedFetch(
 					`Redirect ${response.status} from ${current} without Location header.`,
 				);
 			}
-			const resolved = new URL(next, current).toString();
+			const resolved = URL.parse(next, current)?.toString();
+			if (!resolved) {
+				throw new Error(`Invalid redirect URL: ${next}`);
+			}
 			await assertSafeUrl(resolved);
 			current = resolved;
 			continue;

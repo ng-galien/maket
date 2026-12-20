@@ -972,7 +972,9 @@ export const useStore = create<AppState>((set, get) => ({
 		const requestRevision = assetCategoryRevision;
 		assetLoadPromise = (async () => {
 			try {
-				const response = await fetch(browserPath("/api/assets"));
+				const response = await fetch(browserPath("/api/assets"), {
+					signal: AbortSignal.timeout(15_000),
+				});
 				const data = (await response.json()) as AssetsListResponse;
 				const responseRevision = assetCategoryRevision;
 				const interveningUpdates = Array.from(

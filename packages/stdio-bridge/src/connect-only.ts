@@ -162,6 +162,10 @@ async function monitorMaketApp(
 	await state.client?.close().catch(() => {});
 }
 
+function mcpEndpointUrl(host: string, port: number): URL | null {
+	return URL.parse(`http://${host}:${port}/mcp`);
+}
+
 async function connectMaketApp(
 	state: ConnectOnlyState,
 	port: number,
@@ -177,10 +181,12 @@ async function connectMaketApp(
 		{ versionNegotiation: { mode: "auto" } },
 	);
 	try {
-		await candidate.connect(
-			new StreamableHTTPClientTransport(new URL(`http://${host}:${port}/mcp`)),
-			{ signal, timeout: 3_000 },
-		);
+		const endpoint = mcpEndpointUrl(host, port);
+		if (!endpoint) return false;
+		await candidate.connect(new StreamableHTTPClientTransport(endpoint), {
+			signal,
+			timeout: 3_000,
+		});
 		state.tools = await listAllTools(candidate);
 		state.resources = await listAllResources(candidate).catch(() => []);
 		state.client = candidate;

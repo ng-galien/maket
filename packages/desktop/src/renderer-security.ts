@@ -13,15 +13,22 @@ export interface TrustedIpcSender extends TrustedRendererUrls {
 }
 
 export function isTrustedRendererUrl(candidate: string, trusted: TrustedRendererUrls): boolean {
-  const candidateUrl = parseUrl(candidate);
+  const candidateUrl = URL.parse(candidate);
   if (!candidateUrl) return false;
 
   if (trusted.runtimeReady) {
-    const runtimeUrl = parseUrl(trusted.runtimeUrl);
-    if (runtimeUrl && candidateUrl.origin === runtimeUrl.origin) return true;
+    const runtimeUrl = URL.parse(trusted.runtimeUrl);
+    if (
+      runtimeUrl &&
+      candidateUrl.origin !== "null" &&
+      runtimeUrl.origin !== "null" &&
+      candidateUrl.origin === runtimeUrl.origin
+    ) {
+      return true;
+    }
   }
 
-  const setupUrl = parseUrl(trusted.setupUrl);
+  const setupUrl = URL.parse(trusted.setupUrl);
   return Boolean(
     setupUrl &&
       candidateUrl.protocol === "file:" &&
@@ -42,18 +49,15 @@ export function isTrustedIpcSender(candidate: TrustedIpcSender): boolean {
 }
 
 export function shouldOpenInExternalBrowser(candidate: string, runtimeUrl: string | null): boolean {
-  const candidateUrl = parseUrl(candidate);
+  const candidateUrl = URL.parse(candidate);
   if (!candidateUrl) return false;
   if (candidateUrl.protocol === "https:") return true;
 
-  const parsedRuntimeUrl = runtimeUrl ? parseUrl(runtimeUrl) : null;
-  return Boolean(parsedRuntimeUrl && candidateUrl.origin === parsedRuntimeUrl.origin);
-}
-
-function parseUrl(value: string): URL | null {
-  try {
-    return new URL(value);
-  } catch {
-    return null;
-  }
+  const parsedRuntimeUrl = runtimeUrl ? URL.parse(runtimeUrl) : null;
+  return Boolean(
+    parsedRuntimeUrl &&
+      candidateUrl.origin !== "null" &&
+      parsedRuntimeUrl.origin !== "null" &&
+      candidateUrl.origin === parsedRuntimeUrl.origin,
+  );
 }

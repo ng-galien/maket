@@ -19,7 +19,43 @@ let installPrompt: BeforeInstallPromptEvent | null = null;
 let status: PwaInstallStatus = detectInstalled() ? "installed" : "browser";
 let initialized = false;
 let registrationError: string | null = null;
+let updateAvailable = false;
 const listeners = new Set<() => void>();
+const watchedRegistrations = new WeakSet<ServiceWorkerRegistration>();
+
+function notifyListeners(): void {
+	listeners.forEach((listener) => {
+		listener();
+	});
+}
+
+function watchRegistration(
+	registration: ServiceWorkerRegistration | undefined,
+): void {
+	if (
+		!registration ||
+		typeof registration.addEventListener !== "function" ||
+		watchedRegistrations.has(registration)
+	) {
+		return;
+	}
+	watchedRegistrations.add(registration);
+	registration.addEventListener("updatefound", () => {
+		const installing = registration.installing;
+		if (!installing || typeof installing.addEventListener !== "function") {
+			return;
+		}
+		installing.addEventListener("statechange", () => {
+			if (
+				installing.state === "installed" &&
+				navigator.serviceWorker?.controller
+			) {
+				updateAvailable = true;
+				notifyListeners();
+			}
+		});
+	});
+}
 
 function detectInstalled(): boolean {
 	if (typeof window === "undefined") return false;
@@ -63,11 +99,21 @@ export function usePwaRegistrationError(): string | null {
 	);
 }
 
+export function getPwaUpdateAvailable(): boolean {
+	return updateAvailable;
+}
+
+export function usePwaUpdateAvailable(): boolean {
+	return useSyncExternalStore(
+		subscribe,
+		getPwaUpdateAvailable,
+		getPwaUpdateAvailable,
+	);
+}
+
 function reportRegistrationError(error: unknown): void {
 	registrationError = error instanceof Error ? error.message : String(error);
-	listeners.forEach((listener) => {
-		listener();
-	});
+	notifyListeners();
 }
 
 /** Re-check the actual served installation resources and retry registration.
@@ -78,7 +124,10 @@ export async function verifyPwaInstallation(): Promise<void> {
 		throw new Error("Service workers are unavailable in this browser.");
 	if (browserBasePath() !== "")
 		throw new Error("The hosting gateway owns installation for this path.");
-	const response = await fetch("/manifest.webmanifest", { cache: "no-store" });
+	const response = await fetch("/manifest.webmanifest", {
+		cache: "no-store",
+		signal: AbortSignal.timeout(10_000),
+	});
 	if (!response.ok) throw new Error(`Manifest HTTP ${response.status}`);
 	const manifest = await response.json();
 	if (
@@ -103,20 +152,23 @@ export async function verifyPwaInstallation(): Promise<void> {
 		if (!icon?.src) throw new Error(`Missing ${size}px installation icon.`);
 		const image = await fetch(
 			new URL(icon.src, response.url || location.href),
-			{ cache: "no-store" },
+			{ cache: "no-store", signal: AbortSignal.timeout(10_000) },
 		);
-		if (!image.ok) throw new Error(`Installation icon HTTP ${image.status}`);
+		if (!image.ok) {
+			await image.body?.cancel().catch(() => undefined);
+			throw new Error(`Installation icon HTTP ${image.status}`);
+		}
+		await image.arrayBuffer();
 	}
 	try {
 		const registration = await navigator.serviceWorker.register(
 			"/service-worker.js",
 			{ scope: "/" },
 		);
+		watchRegistration(registration);
 		await registration?.update?.();
 		registrationError = null;
-		listeners.forEach((listener) => {
-			listener();
-		});
+		notifyListeners();
 	} catch (error) {
 		reportRegistrationError(error);
 		throw error;
@@ -148,15 +200,28 @@ export function initializePwa(): () => void {
 	window.addEventListener("beforeinstallprompt", beforeInstall);
 	window.addEventListener("appinstalled", installed);
 
+	const handleControllerChange = () => {
+		updateAvailable = false;
+		notifyListeners();
+	};
 	if ("serviceWorker" in navigator) {
+		navigator.serviceWorker.addEventListener?.(
+			"controllerchange",
+			handleControllerChange,
+		);
 		void navigator.serviceWorker
 			.register("/service-worker.js", { scope: "/" })
+			.then(watchRegistration)
 			.catch(reportRegistrationError);
 	}
 
 	return () => {
 		window.removeEventListener("beforeinstallprompt", beforeInstall);
 		window.removeEventListener("appinstalled", installed);
+		navigator.serviceWorker?.removeEventListener?.(
+			"controllerchange",
+			handleControllerChange,
+		);
 		initialized = false;
 	};
 }
@@ -179,6 +244,7 @@ export async function promptPwaInstall(): Promise<void> {
 
 export function resetPwaForTests(): void {
 	registrationError = null;
+	updateAvailable = false;
 	installPrompt = null;
 	status = detectInstalled() ? "installed" : "browser";
 	initialized = false;

@@ -9,7 +9,7 @@ import {
 	Unlock,
 } from "lucide-react";
 import { openReadingView } from "../desktopCommands";
-import { useT } from "../i18n/useT";
+import { getLang, useT } from "../i18n/useT";
 import { browserPath } from "../lib/browserBasePath";
 import { useMobileReader } from "../lib/mobileReader";
 import { displayWorkspaceCategorySegment } from "../lib/workspaceCategoryDisplay";
@@ -29,6 +29,9 @@ import {
 	WORKSPACE_ICON_BUTTON_CLASS,
 	WORKSPACE_TOGGLE_BUTTON_CLASS,
 } from "./shared/toolbarButtonStyles";
+
+const SKIP_LINK_CLASS =
+	"sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[var(--z-modal)] focus:rounded-md focus:bg-panel focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-text-1 focus:shadow-lg focus:outline-2 focus:outline-accent";
 
 /** Stable document toolbar composed from the existing commands. */
 // This shell adapter intentionally composes document controls owned by existing modules.
@@ -93,6 +96,8 @@ export function WorkspaceHeader({
 		macDesktop ? "pl-[86px]" : "pl-3"
 	}`;
 
+	const skipLabel =
+		getLang() === "fr" ? "Aller au contenu principal" : "Skip to main content";
 	if (settingsOpen) {
 		return (
 			<header
@@ -102,13 +107,18 @@ export function WorkspaceHeader({
 				data-window-drag={window.maketDesktop ? "true" : undefined}
 				className={headerClassName}
 			>
+				<a href="#main-content" className={SKIP_LINK_CLASS}>
+					{skipLabel}
+				</a>
 				<span
 					role="status"
 					aria-label={
 						connected ? t("maket_connected") : t("maket_disconnected")
 					}
 					className={`h-2 w-2 shrink-0 rounded-full ${
-						connected ? "bg-accent" : "bg-danger animate-pulse"
+						connected
+							? "bg-accent"
+							: "bg-danger animate-pulse motion-reduce:animate-none"
 					}`}
 				/>
 				<nav
@@ -142,13 +152,18 @@ export function WorkspaceHeader({
 			className={headerClassName}
 		>
 			<div className="flex min-w-0 flex-1 items-center gap-2">
+				<a href="#main-content" className={SKIP_LINK_CLASS}>
+					{skipLabel}
+				</a>
 				<span
 					role="status"
 					aria-label={
 						connected ? t("maket_connected") : t("maket_disconnected")
 					}
 					className={`h-2 w-2 shrink-0 rounded-full ${
-						connected ? "bg-accent" : "bg-danger animate-pulse"
+						connected
+							? "bg-accent"
+							: "bg-danger animate-pulse motion-reduce:animate-none"
 					}`}
 				/>
 				<div
@@ -348,9 +363,9 @@ function ReadingButton({ doc }: { doc: Document }) {
 					className={`${WORKSPACE_ICON_BUTTON_CLASS} max-[955px]:hidden`}
 				>
 					{split ? (
-						<PanelLeft size={19} strokeWidth={1.8} />
+						<PanelLeft size={19} strokeWidth={1.8} aria-hidden="true" />
 					) : (
-						<Square size={19} strokeWidth={1.8} />
+						<Square size={19} strokeWidth={1.8} aria-hidden="true" />
 					)}
 				</button>
 			</Tooltip>
@@ -366,7 +381,7 @@ function ReadingButton({ doc }: { doc: Document }) {
 				data-doc-name={doc.name}
 				className={WORKSPACE_ICON_BUTTON_CLASS}
 			>
-				<BookOpen size={19} strokeWidth={1.8} />
+				<BookOpen size={19} strokeWidth={1.8} aria-hidden="true" />
 			</button>
 		</Tooltip>
 	);
@@ -389,7 +404,7 @@ function FitButton() {
 				aria-label={t("fit")}
 				className={WORKSPACE_ICON_BUTTON_CLASS}
 			>
-				<Maximize size={19} strokeWidth={1.8} />
+				<Maximize size={19} strokeWidth={1.8} aria-hidden="true" />
 			</button>
 		</Tooltip>
 	);
@@ -420,9 +435,9 @@ function DocumentLockButton({
 				}`}
 			>
 				{locked ? (
-					<Unlock size={19} strokeWidth={1.8} />
+					<Unlock size={19} strokeWidth={1.8} aria-hidden="true" />
 				) : (
-					<Lock size={19} strokeWidth={1.8} />
+					<Lock size={19} strokeWidth={1.8} aria-hidden="true" />
 				)}
 			</button>
 		</Tooltip>
@@ -457,6 +472,11 @@ function MobileDocumentHeader({
 			data-mobile-simple-header
 			className="flex shrink-0 items-center gap-2 border-b border-border bg-panel px-3 py-2"
 		>
+			<a href="#main-content" className={SKIP_LINK_CLASS}>
+				{getLang() === "fr"
+					? "Aller au contenu principal"
+					: "Skip to main content"}
+			</a>
 			<span
 				role="status"
 				aria-label={connected ? t("maket_connected") : t("maket_disconnected")}
@@ -470,12 +490,12 @@ function MobileDocumentHeader({
 				})}
 				className="flex min-h-12 min-w-0 flex-1 items-center gap-3 text-left"
 			>
-				<ArrowLeft size={22} className="shrink-0" />
+				<ArrowLeft size={22} className="shrink-0" aria-hidden="true" />
 				<span className="min-w-0 flex-1">
-					<span className="block truncate text-[13px] text-text-3">
+					<span className="block truncate text-[0.8125rem] text-text-3">
 						{context}
 					</span>
-					<span className="line-clamp-2 break-words text-[16px] font-semibold leading-snug text-text-1">
+					<span className="line-clamp-2 break-words text-base font-semibold leading-snug text-text-1">
 						{doc?.name ?? t("open_document")}
 					</span>
 				</span>
@@ -523,7 +543,7 @@ function ComposerButton({ doc }: { doc: Document }) {
 				}
 				className={`${WORKSPACE_TOGGLE_BUTTON_CLASS} ${active ? "bg-accent-soft text-accent" : "text-text-2 hover:bg-input hover:text-text-1"}`}
 			>
-				<PencilRuler size={19} strokeWidth={1.8} />
+				<PencilRuler size={19} strokeWidth={1.8} aria-hidden="true" />
 			</button>
 		</Tooltip>
 	);

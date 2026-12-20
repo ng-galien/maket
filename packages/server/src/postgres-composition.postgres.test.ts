@@ -237,6 +237,7 @@ describe("server composed on PostgreSQL", () => {
 		const server = await start(dataDir, tenant, applicationUrl(application));
 		const socket = new WebSocket(
 			tenantUrl(server, tenant).replace(/^http/, "ws"),
+			{ origin: tenantUrl(server, tenant) },
 		);
 		const messages: { type?: string }[] = [];
 		socket.on("message", (payload) =>

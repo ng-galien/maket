@@ -81,7 +81,7 @@ function seedDemoCursors(
 					(item) => item.name === page.collection?.name,
 				);
 				if (!collection) return [];
-				const [first] = [...collection.members].sort(
+				const [first] = collection.members.toSorted(
 					(a, b) => a.position - b.position,
 				);
 				return [
@@ -182,7 +182,7 @@ function DemoCaption({
 	const t = useT();
 	const step = scenario.steps[stepIndex];
 	return (
-		<div className="fixed top-4 left-1/2 z-50 w-[min(640px,92vw)] -translate-x-1/2">
+		<div className="fixed top-4 left-1/2 z-50 w-[min(40rem,92%)] -translate-x-1/2">
 			<div className="rounded-2xl border border-border bg-panel px-5 py-3 shadow-lg">
 				<div className="mb-2 flex flex-wrap gap-1.5">
 					{SCENARIOS.map((candidate) => (
@@ -261,7 +261,7 @@ function PlaybackBar({
 				onClick={() => onGoTo(Math.max(0, stepIndex - 1))}
 				className="flex h-7 w-7 items-center justify-center rounded-full text-text-2 hover:bg-border/50 disabled:opacity-35"
 			>
-				<ChevronLeft size={15} />
+				<ChevronLeft size={15} aria-hidden="true" />
 			</button>
 			<button
 				type="button"
@@ -270,7 +270,11 @@ function PlaybackBar({
 				onClick={onTogglePlaying}
 				className="flex h-8 w-8 items-center justify-center rounded-full bg-accent text-accent-contrast"
 			>
-				{playing ? <Pause size={14} /> : <Play size={14} />}
+				{playing ? (
+					<Pause size={14} aria-hidden="true" />
+				) : (
+					<Play size={14} aria-hidden="true" />
+				)}
 			</button>
 			<button
 				type="button"
@@ -282,7 +286,7 @@ function PlaybackBar({
 				}
 				className="flex h-7 w-7 items-center justify-center rounded-full text-text-2 hover:bg-border/50 disabled:opacity-35"
 			>
-				<ChevronRight size={15} />
+				<ChevronRight size={15} aria-hidden="true" />
 			</button>
 			<input
 				type="range"
@@ -300,7 +304,7 @@ function PlaybackBar({
 				onClick={onDownload}
 				className="ml-1 flex items-center gap-1.5 rounded-full bg-accent px-3 py-1.5 text-xs font-semibold text-accent-contrast"
 			>
-				<Download size={13} />
+				<Download size={13} aria-hidden="true" />
 				<span className="hidden min-[360px]:inline">.maket</span>
 			</button>
 		</div>

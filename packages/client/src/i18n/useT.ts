@@ -13,14 +13,25 @@ function detectLang(): SettingsLanguage {
 	return nav === "fr" ? "fr" : "en";
 }
 
+function syncDocumentLang(lang: SettingsLanguage): void {
+	if (typeof document !== "undefined") {
+		document.documentElement.lang = lang;
+	}
+}
+
 let currentLang = detectLang();
+syncDocumentLang(currentLang);
 const listeners = new Set<() => void>();
 
 /** Every listener is a forced re-render of a `useT` consumer, so a repeat of
  *  the current language must not reach them. */
 export function setLang(lang: SettingsLanguage): void {
-	if (lang === currentLang) return;
+	if (lang === currentLang) {
+		syncDocumentLang(lang);
+		return;
+	}
 	currentLang = lang;
+	syncDocumentLang(lang);
 	listeners.forEach((fn) => {
 		fn();
 	});

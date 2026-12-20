@@ -51,10 +51,12 @@ export function dispatchPageLink(
 export function followsPageLinkWhileAuthoring(
 	event: Pick<MouseEvent, "metaKey" | "ctrlKey">,
 ): boolean {
+	const nav =
+		typeof navigator !== "undefined"
+			? (navigator as Navigator & { userAgentData?: { platform?: string } })
+			: undefined;
 	const platform =
-		(typeof navigator !== "undefined" &&
-			(navigator.platform || navigator.userAgent)) ||
-		"";
+		nav?.userAgentData?.platform || nav?.platform || nav?.userAgent || "";
 	return /Mac|iPhone|iPad|iPod/i.test(platform) ? event.metaKey : event.ctrlKey;
 }
 

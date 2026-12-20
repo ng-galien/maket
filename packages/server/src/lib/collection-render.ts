@@ -97,7 +97,7 @@ function expandRenderEntries(
 		if (issues.length > 0) {
 			throw new Error(formatCollectionTemplateIssues(issues));
 		}
-		const members = [...collection.members].sort(
+		const members = collection.members.toSorted(
 			(a, b) => a.position - b.position,
 		);
 		entries.push(...collectionEntries(page, collection, members, options));

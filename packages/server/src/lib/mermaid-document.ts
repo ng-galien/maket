@@ -98,7 +98,10 @@ export function refreshMermaidHtml(
 			continue;
 		}
 		try {
-			wrapper.innerHTML = renderMermaidDiagram(spec, charte);
+			const svgDoc = parseHTML(
+				`<html><body>${renderMermaidDiagram(spec, charte)}</body></html>`,
+			).document;
+			wrapper.replaceChildren(...svgDoc.body.childNodes);
 			refreshed++;
 		} catch (error) {
 			errors.push(error instanceof Error ? error.message : String(error));

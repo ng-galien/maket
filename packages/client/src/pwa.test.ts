@@ -121,4 +121,59 @@ describe("PWA installation", () => {
 			vi.unstubAllGlobals();
 		}
 	});
+
+	it("drains ok installation icon response bodies and cancels non-ok ones", async () => {
+		const manifest = {
+			name: "Maket",
+			start_url: "/",
+			display: "standalone",
+			icons: [
+				{ src: "/icon-192.png", sizes: "192x192" },
+				{ src: "/icon-512.png", sizes: "512x512" },
+			],
+		};
+		const okDrains: ReturnType<typeof vi.spyOn>[] = [];
+		const okCancels: ReturnType<typeof vi.spyOn>[] = [];
+		const fetchMock = vi.fn(async (url: string | URL | Request) => {
+			if (String(url).includes("manifest")) {
+				return new Response(JSON.stringify(manifest));
+			}
+			const iconResponse = new Response("icon");
+			expect(iconResponse.body).not.toBeNull();
+			okDrains.push(vi.spyOn(iconResponse, "arrayBuffer"));
+			okCancels.push(vi.spyOn(iconResponse.body as ReadableStream, "cancel"));
+			return iconResponse;
+		});
+		vi.stubGlobal("fetch", fetchMock);
+		try {
+			await verifyPwaInstallation();
+			expect(okDrains).toHaveLength(2);
+			for (const drainSpy of okDrains) {
+				expect(drainSpy).toHaveBeenCalledOnce();
+			}
+			for (const cancelSpy of okCancels) {
+				expect(cancelSpy).not.toHaveBeenCalled();
+			}
+
+			let failedCancel: ReturnType<typeof vi.spyOn> | undefined;
+			let failedDrain: ReturnType<typeof vi.spyOn> | undefined;
+			fetchMock.mockImplementation(async (url: string | URL | Request) => {
+				if (String(url).includes("manifest")) {
+					return new Response(JSON.stringify(manifest));
+				}
+				const iconResponse = new Response("Missing", { status: 404 });
+				expect(iconResponse.body).not.toBeNull();
+				failedDrain = vi.spyOn(iconResponse, "arrayBuffer");
+				failedCancel = vi.spyOn(iconResponse.body as ReadableStream, "cancel");
+				return iconResponse;
+			});
+			await expect(verifyPwaInstallation()).rejects.toThrow(
+				"Installation icon HTTP 404",
+			);
+			expect(failedCancel).toHaveBeenCalledOnce();
+			expect(failedDrain).not.toHaveBeenCalled();
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
 });

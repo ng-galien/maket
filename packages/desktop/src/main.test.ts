@@ -72,6 +72,10 @@ vi.mock("electron", async () => {
       webContents = Object.assign(new EventEmitter(), {
         setWindowOpenHandler: vi.fn(),
         mainFrame: { url: "http://127.0.0.1:24843" },
+        session: {
+          setPermissionRequestHandler: vi.fn(),
+          setPermissionCheckHandler: vi.fn(),
+        },
       });
       constructor() {
         super();

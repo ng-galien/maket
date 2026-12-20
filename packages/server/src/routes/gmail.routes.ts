@@ -213,18 +213,42 @@ export function refuseWithoutGmail(gmailClient: GmailClient) {
 	};
 }
 
+function noStoreGmailHeaders(
+	_req: import("express").Request,
+	res: import("express").Response,
+	next: import("express").NextFunction,
+): void {
+	res.setHeader("Cache-Control", "no-store");
+	res.setHeader("Referrer-Policy", "no-referrer");
+	next();
+}
+
 export function createGmailRouter({
 	config,
 	gmailClient,
 }: GmailRouterDeps): Router {
 	const router = createRouter();
+	mountGmailMiddleware(router, config, gmailClient);
+	mountGmailHandlers(router, config, gmailClient);
+	return router;
+}
 
+function mountGmailMiddleware(
+	router: Router,
+	config: Config,
+	gmailClient: GmailClient,
+): void {
+	router.use(noStoreGmailHeaders);
 	router.all(GMAIL_SETUP_PATHS, refuseWithoutGmail(gmailClient));
-
 	router.use(requireBrowserContext(config.TRUSTED_ORIGINS, config.TENANT));
-
 	router.use(express.urlencoded({ extended: false, limit: "64kb" }));
+}
 
+function mountGmailHandlers(
+	router: Router,
+	config: Config,
+	gmailClient: GmailClient,
+): void {
 	router.get("/setup/gmail", (_req, res) => {
 		res.type("html").send(formPage());
 	});
@@ -254,6 +278,4 @@ export function createGmailRouter({
 				);
 		}
 	});
-
-	return router;
 }

@@ -99,6 +99,7 @@ function useMobilePhotos(active: boolean) {
 			const response = await fetch(browserPath("/api/upload"), {
 				method: "POST",
 				body: form,
+				signal: AbortSignal.timeout(30_000),
 			});
 			const result = await response.json();
 			if (!response.ok || result.ok !== true)
@@ -242,12 +243,12 @@ export function MobilePhotosLibrary({ active }: { active: boolean }) {
 						aria-label={t("mobile_explorer_up")}
 						onClick={back}
 						disabled={uploading}
-						className="grid size-12 shrink-0 place-items-center"
+						className="grid size-12 shrink-0 place-items-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
 					>
-						<ArrowLeft size={24} />
+						<ArrowLeft size={24} aria-hidden="true" />
 					</button>
 				)}
-				<h1 className="min-w-0 flex-1 break-words text-[16px] font-semibold">
+				<h1 className="min-w-0 flex-1 break-words text-base font-semibold">
 					{draft
 						? t("mobile_image_preview")
 						: adding
@@ -264,9 +265,9 @@ export function MobilePhotosLibrary({ active }: { active: boolean }) {
 							setAdding(true);
 							setError("");
 						}}
-						className="grid size-12 shrink-0 place-items-center rounded-xl border border-border"
+						className="grid size-12 shrink-0 place-items-center rounded-xl border border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
 					>
-						<ImagePlus size={24} />
+						<ImagePlus size={24} aria-hidden="true" />
 					</button>
 				)}
 				<button
@@ -274,34 +275,34 @@ export function MobilePhotosLibrary({ active }: { active: boolean }) {
 					aria-label={t("close_active_panel")}
 					disabled={uploading}
 					onClick={() => useStore.getState().closeLastPanel()}
-					className="grid size-12 shrink-0 place-items-center"
+					className="grid size-12 shrink-0 place-items-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
 				>
-					<X size={22} />
+					<X size={22} aria-hidden="true" />
 				</button>
 			</div>
 			{error && (
-				<p role="alert" className="shrink-0 px-4 py-3 text-[16px] text-danger">
+				<p role="alert" className="shrink-0 px-4 py-3 text-base text-danger">
 					{error}
 				</p>
 			)}
 			{status && (
-				<p role="status" className="shrink-0 px-4 py-3 text-[16px] text-accent">
+				<p role="status" className="shrink-0 px-4 py-3 text-base text-accent">
 					{status}
 				</p>
 			)}
 			{adding && (
 				<div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-4">
 					<PhotoChoice
-						icon={<Images size={28} />}
+						icon={<Images size={28} aria-hidden="true" />}
 						label={t("mobile_existing_photos")}
 						onClick={() => openPicker(existing.current)}
 					/>
 					<PhotoChoice
-						icon={<Camera size={28} />}
+						icon={<Camera size={28} aria-hidden="true" />}
 						label={t("mobile_take_photo")}
 						onClick={() => openPicker(camera.current)}
 					/>
-					<p className="text-[14px] leading-relaxed text-text-3">
+					<p className="text-sm leading-relaxed text-text-3">
 						{t("mobile_photo_native")}
 					</p>
 				</div>
@@ -313,12 +314,12 @@ export function MobilePhotosLibrary({ active }: { active: boolean }) {
 						alt={t("mobile_image_preview")}
 						className="min-h-0 flex-1 object-contain"
 					/>
-					<p className="break-words text-[14px] text-text-3">{draft.name}</p>
+					<p className="break-words text-sm text-text-3">{draft.name}</p>
 					<button
 						type="button"
 						disabled={uploading}
 						onClick={() => void upload()}
-						className="min-h-12 shrink-0 rounded-xl bg-accent px-4 py-3 text-[16px] font-semibold text-accent-contrast"
+						className="min-h-12 shrink-0 rounded-xl bg-accent px-4 py-3 text-base font-semibold text-accent-contrast focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
 					>
 						{t(uploading ? "mobile_image_uploading" : "mobile_image_confirm")}
 					</button>
@@ -326,7 +327,7 @@ export function MobilePhotosLibrary({ active }: { active: boolean }) {
 						type="button"
 						disabled={uploading}
 						onClick={() => setDraft(null)}
-						className="min-h-12 shrink-0 rounded-xl border border-border px-4 py-3 text-[16px]"
+						className="min-h-12 shrink-0 rounded-xl border border-border px-4 py-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
 					>
 						{t("cancel")}
 					</button>
@@ -355,15 +356,15 @@ export function MobilePhotosLibrary({ active }: { active: boolean }) {
 			/>
 			{!detail && (
 				<div className="shrink-0 border-t border-border p-3">
-					<label className="flex min-h-12 items-center gap-3 rounded-xl border border-border bg-input px-3">
-						<Search size={22} />
+					<label className="flex min-h-12 items-center gap-3 rounded-xl border border-border bg-input px-3 focus-within:outline-2 focus-within:outline-accent">
+						<Search size={22} aria-hidden="true" />
 						<input
 							type="search"
 							aria-label={t("mobile_explorer_search")}
 							placeholder={t("mobile_explorer_search")}
 							value={query}
 							onChange={(event) => setQuery(event.target.value)}
-							className="min-w-0 flex-1 bg-transparent py-3 text-[16px] outline-hidden"
+							className="min-w-0 flex-1 bg-transparent py-3 text-base outline-hidden"
 						/>
 					</label>
 				</div>
@@ -385,7 +386,7 @@ function PhotoChoice({
 		<button
 			type="button"
 			onClick={onClick}
-			className="flex min-h-20 items-center gap-4 rounded-xl border border-border bg-input px-5 py-4 text-left text-[16px] font-semibold"
+			className="flex min-h-20 items-center gap-4 rounded-xl border border-border bg-input px-5 py-4 text-left text-base font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
 		>
 			{icon}
 			{label}
@@ -424,7 +425,7 @@ function PhotoList(
 			className={`${detail ? "hidden" : "block"} min-h-0 flex-1 overflow-auto overscroll-contain p-3`}
 		>
 			<div className="flex flex-col gap-3">
-				{[...folders].sort().map((folder) => (
+				{[...folders].toSorted().map((folder) => (
 					<button
 						key={folder}
 						type="button"
@@ -432,11 +433,11 @@ function PhotoList(
 							setCategory(prefix + folder);
 							setQuery("");
 						}}
-						className="flex min-h-16 items-center gap-3 rounded-xl border border-border px-4 py-3 text-left text-[16px] font-semibold"
+						className="flex min-h-16 items-center gap-3 rounded-xl border border-border px-4 py-3 text-left text-base font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
 					>
-						<Folder size={24} />
+						<Folder size={24} aria-hidden="true" />
 						<span className="min-w-0 flex-1 break-words">{folder}</span>
-						<ChevronRight size={20} />
+						<ChevronRight size={20} aria-hidden="true" />
 					</button>
 				))}
 				{images.map((image) => (
@@ -445,7 +446,7 @@ function PhotoList(
 						data-mobile-photo-entry
 						type="button"
 						onClick={() => setSelected(image.file)}
-						className="overflow-hidden rounded-xl border border-border text-left"
+						className="overflow-hidden rounded-xl border border-border text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
 					>
 						<img
 							src={imagePath(image.file, true)}
@@ -458,13 +459,13 @@ function PhotoList(
 							loading="lazy"
 							className="h-44 w-full bg-white object-contain"
 						/>
-						<span className="block min-h-16 break-words px-4 py-3 text-[16px] font-semibold">
+						<span className="block min-h-16 break-words px-4 py-3 text-base font-semibold">
 							{image.title ?? image.filename ?? image.file}
 						</span>
 					</button>
 				))}
 				{!loading && !images.length && !folders.size && (
-					<p className="p-4 text-[16px] text-text-3">{t("mobile_no_images")}</p>
+					<p className="p-4 text-base text-text-3">{t("mobile_no_images")}</p>
 				)}
 			</div>
 		</div>

@@ -14,7 +14,7 @@ import {
 	X,
 } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
-import { useT } from "../i18n/useT";
+import { getLang, useT } from "../i18n/useT";
 import { browserPath } from "../lib/browserBasePath";
 import { useStore } from "../store/useStore";
 import { wsSend } from "../store/ws";
@@ -118,7 +118,7 @@ function useChartesTabModel() {
 	const chartesVersion = useStore((s) => s.chartesVersion);
 
 	useEffect(() => {
-		fetch(browserPath("/api/chartes"))
+		fetch(browserPath("/api/chartes"), { signal: AbortSignal.timeout(15_000) })
 			.then((r) => r.json())
 			.then((data) => {
 				setChartes(data);
@@ -319,7 +319,7 @@ function EmptyState() {
 	return (
 		<div className="mx-2 py-8 px-4 rounded-xl border-2 border-dashed border-border bg-input/40 text-center">
 			<div className="w-10 h-10 mx-auto rounded-full bg-accent-soft flex items-center justify-center mb-3">
-				<Sparkles size={18} className="text-accent" />
+				<Sparkles size={18} className="text-accent" aria-hidden="true" />
 			</div>
 			<div className="text-sm font-bold text-text-1 mb-1">{t("no_charte")}</div>
 			<div className="text-xs text-text-3 leading-relaxed">
@@ -389,7 +389,11 @@ function CharteRow({ model, actions, menuOpen }: CharteItemProps) {
 				<div className="flex-1 min-w-0">
 					<div className="flex items-center gap-1.5">
 						{isActive && (
-							<Check size={11} className="text-accent flex-shrink-0" />
+							<Check
+								size={11}
+								className="text-accent flex-shrink-0"
+								aria-hidden="true"
+							/>
 						)}
 						<span
 							className={`truncate text-base ${isActive ? "font-bold text-accent" : "font-semibold text-text-1"}`}
@@ -399,7 +403,9 @@ function CharteRow({ model, actions, menuOpen }: CharteItemProps) {
 					</div>
 					<div className="flex items-center gap-1.5 mt-0.5 text-2xs text-text-3">
 						<span className="tabular-nums font-bold">{count}</span>
-						<span>{t("charte_tokens_label")}</span>
+						<span>
+							{t(count === 1 ? "charte_token_singular" : "charte_tokens_label")}
+						</span>
 						{colors.length > 0 && (
 							<>
 								<span className="text-text-3/40">·</span>
@@ -436,10 +442,10 @@ function CharteRow({ model, actions, menuOpen }: CharteItemProps) {
 				className={`absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-md flex items-center justify-center text-text-3 hover:bg-input hover:text-text-1 transition ${
 					menuOpen
 						? "bg-input text-text-1"
-						: "opacity-0 group-hover:opacity-100 focus:opacity-100"
+						: "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
 				}`}
 			>
-				<MoreVertical size={14} />
+				<MoreVertical size={14} aria-hidden="true" />
 			</button>
 			{menuOpen && (
 				<CharteMenu model={model} actions={actions} anchorRef={menuBtnRef} />
@@ -487,7 +493,7 @@ function CharteCard({ model, actions, menuOpen }: CharteItemProps) {
 					</span>
 					{isActive && (
 						<span className="absolute top-2 right-2 w-5 h-5 rounded-md bg-accent text-accent-contrast flex items-center justify-center">
-							<Check size={11} />
+							<Check size={11} aria-hidden="true" />
 						</span>
 					)}
 				</div>
@@ -514,7 +520,9 @@ function CharteCard({ model, actions, menuOpen }: CharteItemProps) {
 						) : (
 							<div className="text-2xs text-text-3 mt-0.5">
 								<span className="tabular-nums font-bold">{count}</span>{" "}
-								{t("charte_tokens_label")}
+								{t(
+									count === 1 ? "charte_token_singular" : "charte_tokens_label",
+								)}
 							</div>
 						)}
 					</div>
@@ -534,10 +542,10 @@ function CharteCard({ model, actions, menuOpen }: CharteItemProps) {
 				className={`absolute top-1.5 left-1.5 w-7 h-7 rounded-md flex items-center justify-center transition-colors backdrop-blur-sm ${
 					menuOpen
 						? "bg-black/40 text-white"
-						: "bg-black/20 text-white/90 hover:bg-black/40 opacity-0 group-hover/card:opacity-100"
+						: "bg-black/20 text-white/90 hover:bg-black/40 opacity-0 group-hover/card:opacity-100 group-focus-within/card:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
 				}`}
 			>
-				<MoreVertical size={14} />
+				<MoreVertical size={14} aria-hidden="true" />
 			</button>
 			{menuOpen && (
 				<CharteMenu model={model} actions={actions} anchorRef={menuBtnRef} />
@@ -681,12 +689,13 @@ function ChartePreviewHeader({
 			<button
 				type="button"
 				onClick={onBack}
-				className="p-1.5 rounded-lg text-text-3 hover:text-text-1 hover:bg-input transition"
+				aria-label={getLang() === "fr" ? "Retour" : "Back"}
+				className="p-1.5 rounded-lg text-text-3 hover:text-text-1 hover:bg-input transition focus-visible:outline-2 focus-visible:outline-accent"
 			>
-				<ArrowLeft size={16} />
+				<ArrowLeft size={16} aria-hidden="true" />
 			</button>
 			<div className="flex-1 min-w-0">
-				<div className="text-md font-bold truncate">{charte.name}</div>
+				<h2 className="text-md font-bold truncate">{charte.name}</h2>
 				{charte.description && (
 					<div className="text-xs text-text-3 truncate">
 						{charte.description}
@@ -698,7 +707,7 @@ function ChartePreviewHeader({
 				onClick={onEdit}
 				className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-text-2 hover:text-text-1 hover:bg-input transition"
 			>
-				<Pencil size={13} />
+				<Pencil size={13} aria-hidden="true" />
 				{t("charte_edit")}
 			</button>
 		</div>

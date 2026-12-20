@@ -11,7 +11,7 @@ import { randomId } from "../utils";
 import { MobileDocumentRename } from "./MobileDocumentRename";
 import { MobileMessageComposer } from "./MobileMessageComposer";
 import { useMobilePdfShare } from "./MobilePdfShare";
-import { useModalFocusTrap } from "./shared/useModalFocusTrap";
+import { useNativeModalDialog } from "./shared/useModalFocusTrap";
 
 function documentUrl(
 	doc: Pick<DocSummary, "id" | "name">,
@@ -96,7 +96,7 @@ function useDocumentActions({
 	const [error, setError] = useState("");
 	const [notice, setNotice] = useState("");
 	const [saving, setSaving] = useState(false);
-	const panel = useRef<HTMLDivElement>(null);
+	const panel = useRef<HTMLDialogElement>(null);
 	const close = useRef<HTMLButtonElement>(null);
 	const dismiss = () => {
 		if (!saving) setMode("closed");
@@ -131,11 +131,12 @@ function useDocumentActions({
 		sendRenameDoc(doc.name, next);
 		setMode("closed");
 	};
-	useModalFocusTrap({
+	useNativeModalDialog({
 		open: mode === "menu" && !sharing,
-		containerRef: panel,
+		dialogRef: panel,
 		initialFocusRef: close,
-		onEscape: dismiss,
+		onClose: dismiss,
+		closedBy: "any",
 	});
 	const copy = async () => {
 		try {
@@ -242,7 +243,7 @@ export function MobileDocumentActions({
 				}}
 				className={`${placement === "row" ? "absolute bottom-2 right-2" : "shrink-0 border border-border"} grid size-12 place-items-center rounded-xl text-text-2 hover:bg-input`}
 			>
-				<Menu size={22} />
+				<Menu size={22} aria-hidden="true" />
 			</button>
 			{pdf.overlay}
 			{mode === "rename" && (
@@ -271,19 +272,16 @@ export function MobileDocumentActions({
 			{mode === "menu" &&
 				!sharing &&
 				createPortal(
-					<div
-						className="fixed inset-0 z-[2000] flex items-end bg-black/30"
-						onClick={dismiss}
+					<dialog
+						ref={panel}
+						data-mobile-ui
+						aria-label={t("mobile_document_actions", { name: doc.name })}
+						onClick={(event) => {
+							if (event.target === event.currentTarget) dismiss();
+						}}
+						className="fixed inset-x-0 bottom-0 top-auto m-0 max-h-[90dvh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-2xl border border-border bg-panel p-0 text-text-1 shadow-xl backdrop:bg-black/30"
 					>
-						<div
-							ref={panel}
-							data-mobile-ui
-							role="dialog"
-							aria-modal="true"
-							aria-label={t("mobile_document_actions", { name: doc.name })}
-							onClick={(e) => e.stopPropagation()}
-							className="max-h-[90dvh] w-full overflow-y-auto rounded-t-2xl border border-border bg-panel p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-text-1 shadow-xl"
-						>
+						<div className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
 							<div className="flex items-start gap-2">
 								<h2 className="min-w-0 flex-1 break-words py-3 text-base font-semibold">
 									{doc.name}
@@ -296,7 +294,7 @@ export function MobileDocumentActions({
 									aria-label={t("close")}
 									className="grid size-12 shrink-0 place-items-center"
 								>
-									<X size={22} />
+									<X size={22} aria-hidden="true" />
 								</button>
 							</div>
 							<div className="flex flex-col gap-2">
@@ -305,7 +303,7 @@ export function MobileDocumentActions({
 									onClick={() => void copy()}
 									className="flex min-h-14 items-center gap-3 rounded-xl bg-input px-4 py-3 text-left text-base"
 								>
-									<Copy size={22} />
+									<Copy size={22} aria-hidden="true" />
 									{t("mobile_copy_document_link")}
 								</button>
 								<button
@@ -317,7 +315,7 @@ export function MobileDocumentActions({
 									}}
 									className="flex min-h-14 items-center gap-3 rounded-xl bg-input px-4 py-3 text-left text-base disabled:opacity-40"
 								>
-									<MessageCircle size={22} />
+									<MessageCircle size={22} aria-hidden="true" />
 									{t("mobile_document_write_message")}
 								</button>
 								<button
@@ -326,7 +324,7 @@ export function MobileDocumentActions({
 									onClick={() => void share()}
 									className="flex min-h-14 items-center gap-3 rounded-xl bg-input px-4 py-3 text-left text-base disabled:opacity-40"
 								>
-									<Share2 size={22} />
+									<Share2 size={22} aria-hidden="true" />
 									{t("mobile_document_share")}
 								</button>
 								{!renameBlocked && (
@@ -340,7 +338,7 @@ export function MobileDocumentActions({
 										}}
 										className="flex min-h-14 items-center gap-3 rounded-xl bg-input px-4 py-3 text-left text-base disabled:opacity-40"
 									>
-										<Pencil size={22} />
+										<Pencil size={22} aria-hidden="true" />
 										{t("doc_rename")}
 									</button>
 								)}
@@ -356,7 +354,7 @@ export function MobileDocumentActions({
 								</p>
 							)}
 						</div>
-					</div>,
+					</dialog>,
 					document.body,
 				)}
 		</>

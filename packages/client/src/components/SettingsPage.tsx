@@ -128,7 +128,7 @@ function PwaSettings() {
 							void promptPwaInstall().catch(fail);
 						}}
 					>
-						<Download size={13} />
+						<Download size={13} aria-hidden="true" />
 						{t("settings_pwa_install_action")}
 					</UpdateActionButton>
 				) : status === "installed" || status === "installing" ? (
@@ -162,6 +162,7 @@ function PwaSettings() {
 						>
 							<RefreshCw
 								size={13}
+								aria-hidden="true"
 								className={
 									checking ? "animate-spin motion-reduce:animate-none" : ""
 								}
@@ -296,9 +297,13 @@ function McpEndpointRow({ endpoint }: { endpoint: string }) {
 					{endpoint || t("settings_mcp_loading")}
 				</span>
 				{copied ? (
-					<Check size={13} className="shrink-0 text-accent" />
+					<Check
+						size={13}
+						aria-hidden="true"
+						className="shrink-0 text-accent"
+					/>
 				) : (
-					<Copy size={13} className="shrink-0" />
+					<Copy size={13} aria-hidden="true" className="shrink-0" />
 				)}
 			</button>
 		</SettingRow>
@@ -382,7 +387,11 @@ function AgentFindingRow({
 					onClick={() => apply(finding.client, false)}
 				>
 					{busy === finding.client && (
-						<LoaderCircle size={13} className="animate-spin" />
+						<LoaderCircle
+							size={13}
+							aria-hidden="true"
+							className="animate-spin motion-reduce:animate-none"
+						/>
 					)}
 					{finding.status === "outdated"
 						? t("settings_agent_migrate")
@@ -441,7 +450,13 @@ function ClaudeDesktopAgentRow({
 								.finally(() => setOpening(false));
 						}}
 					>
-						{opening && <LoaderCircle size={13} className="animate-spin" />}
+						{opening && (
+							<LoaderCircle
+								size={13}
+								aria-hidden="true"
+								className="animate-spin motion-reduce:animate-none"
+							/>
+						)}
 						{actionLabel}
 					</UpdateActionButton>
 					<UpdateActionButton
@@ -462,9 +477,13 @@ function ClaudeDesktopAgentRow({
 						}}
 					>
 						{checking ? (
-							<LoaderCircle size={13} className="animate-spin" />
+							<LoaderCircle
+								size={13}
+								aria-hidden="true"
+								className="animate-spin motion-reduce:animate-none"
+							/>
 						) : (
-							<RefreshCw size={13} />
+							<RefreshCw size={13} aria-hidden="true" />
 						)}
 						{t("agent_setup_refresh_claude_desktop")}
 					</UpdateActionButton>
@@ -546,21 +565,21 @@ function AppearanceSettings() {
 						mode="system"
 						active={themeMode === "system"}
 						label={t("settings_theme_system")}
-						icon={<Monitor size={14} />}
+						icon={<Monitor size={14} aria-hidden="true" />}
 						onSelect={setThemeMode}
 					/>
 					<ThemeChoice
 						mode="light"
 						active={themeMode === "light"}
 						label={t("settings_theme_light")}
-						icon={<Sun size={14} />}
+						icon={<Sun size={14} aria-hidden="true" />}
 						onSelect={setThemeMode}
 					/>
 					<ThemeChoice
 						mode="dark"
 						active={themeMode === "dark"}
 						label={t("settings_theme_dark")}
-						icon={<Moon size={14} />}
+						icon={<Moon size={14} aria-hidden="true" />}
 						onSelect={setThemeMode}
 					/>
 				</ChoiceGroup>
@@ -607,10 +626,16 @@ function AccentChoices({
 						aria-label={t(preset.key)}
 						aria-pressed={active}
 						title={t(preset.key)}
-						className={`grid h-8 w-8 place-items-center rounded-sm border transition-[border-color,transform] hover:scale-105 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent ${active ? "border-text-1" : "border-border"}`}
+						className={`forced-color-adjust-none grid h-8 w-8 place-items-center rounded-sm border transition-[border-color,transform] hover:scale-105 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent ${active ? "border-text-1" : "border-border"}`}
 						style={{ backgroundColor: preset.value }}
 					>
-						{active && <Check size={14} className="text-accent-contrast" />}
+						{active && (
+							<Check
+								size={14}
+								aria-hidden="true"
+								className="text-accent-contrast"
+							/>
+						)}
 					</button>
 				);
 			})}
@@ -619,7 +644,7 @@ function AccentChoices({
 				className="relative grid h-8 w-8 cursor-pointer place-items-center overflow-hidden rounded-sm border border-border bg-input focus-within:ring-2 focus-within:ring-accent"
 			>
 				<span
-					className="h-5 w-5 rounded-sm border border-black/10"
+					className="forced-color-adjust-none h-5 w-5 rounded-sm border border-black/10"
 					style={{ backgroundColor: value }}
 				/>
 				<input
@@ -724,9 +749,13 @@ function UpdateSettings() {
 					onClick={() => void checkDesktopUpdates()}
 				>
 					{checking ? (
-						<LoaderCircle size={13} className="animate-spin" />
+						<LoaderCircle
+							size={13}
+							aria-hidden="true"
+							className="animate-spin motion-reduce:animate-none"
+						/>
 					) : (
-						<RefreshCw size={13} />
+						<RefreshCw size={13} aria-hidden="true" />
 					)}
 					{t(checking ? "settings_update_checking" : "settings_update_check")}
 				</UpdateActionButton>
@@ -750,9 +779,13 @@ function UpdateSettings() {
 									onClick={() => void installDesktopUpdate()}
 								>
 									{update.status === "installing" ? (
-										<LoaderCircle size={13} className="animate-spin" />
+										<LoaderCircle
+											size={13}
+											aria-hidden="true"
+											className="animate-spin motion-reduce:animate-none"
+										/>
 									) : (
-										<RotateCcw size={13} />
+										<RotateCcw size={13} aria-hidden="true" />
 									)}
 									{t(
 										update.status === "installing"
@@ -817,28 +850,15 @@ function UpdateProgress({
 	const t = useT();
 	if (state.status !== "downloading") return null;
 	const determinate = state.progress != null;
+	const value = Math.round(Math.max(0, Math.min(100, state.progress ?? 0)));
 	return (
-		<div
-			className="mt-2 h-0.5 w-full overflow-hidden bg-border"
-			role="progressbar"
+		<progress
+			className="mt-2 block h-0.5 w-full appearance-none overflow-hidden border-0 bg-border accent-accent [&::-webkit-progress-bar]:bg-border [&::-webkit-progress-value]:bg-accent [&::-moz-progress-bar]:bg-accent"
 			aria-label={t("settings_update_status_downloading")}
-			aria-valuemin={0}
-			aria-valuemax={100}
-			aria-valuenow={
-				determinate
-					? Math.round(Math.max(0, Math.min(100, state.progress ?? 0)))
-					: undefined
-			}
-		>
-			<span
-				className={`block h-full bg-accent ${determinate ? "" : "w-2/3 animate-pulse"}`}
-				style={
-					determinate
-						? { width: `${Math.max(0, Math.min(100, state.progress ?? 0))}%` }
-						: undefined
-				}
-			/>
-		</div>
+			aria-valuenow={determinate ? value : undefined}
+			max={100}
+			value={determinate ? value : undefined}
+		/>
 	);
 }
 
@@ -924,20 +944,23 @@ function ChoiceButton({
 	label,
 	onClick,
 	icon,
+	lang,
 }: {
 	active: boolean;
 	disabled?: boolean;
 	label: string;
 	onClick: () => void;
 	icon?: ReactNode;
+	lang?: string;
 }) {
 	return (
 		<button
 			type="button"
 			disabled={disabled}
 			onClick={onClick}
+			lang={lang}
 			aria-pressed={active}
-			className={`flex h-7 items-center gap-1.5 rounded-sm px-2.5 text-xs font-semibold transition-colors disabled:cursor-default disabled:opacity-60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent ${active ? "bg-panel text-text-1 shadow-xs" : "text-text-2 hover:text-text-1"}`}
+			className={`flex min-h-7 items-center gap-1.5 rounded-sm px-2.5 text-xs font-semibold transition-colors disabled:cursor-default disabled:opacity-60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent ${active ? "bg-panel text-text-1 shadow-xs" : "text-text-2 hover:text-text-1"}`}
 		>
 			{icon}
 			{label}
@@ -982,11 +1005,13 @@ function LanguageSettings() {
 				<ChoiceButton
 					active={language === "fr"}
 					label="Français"
+					lang="fr"
 					onClick={() => selectLanguage("fr")}
 				/>
 				<ChoiceButton
 					active={language === "en"}
 					label="English"
+					lang="en"
 					onClick={() => selectLanguage("en")}
 				/>
 			</ChoiceGroup>

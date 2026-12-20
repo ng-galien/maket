@@ -66,6 +66,7 @@ export function AppShell({ locked }: { locked: boolean }) {
 	const expandedDocumentPreview =
 		!mobileReader && collectionLayout === "expanded-linked";
 	const dataOnly = !mobileReader && collectionLayout === "expanded-data";
+	const WorkspaceSurface = settingsOpen ? "div" : "main";
 	return (
 		<div
 			data-app-shell
@@ -94,7 +95,8 @@ export function AppShell({ locked }: { locked: boolean }) {
 						onOverlayChange={setLibraryOverlay}
 					/>
 				)}
-				<section
+				<WorkspaceSurface
+					id="main-content"
 					data-workspace-surface
 					onPointerDownCapture={() => {
 						if (
@@ -150,7 +152,7 @@ export function AppShell({ locked }: { locked: boolean }) {
 							)}
 						</>
 					)}
-				</section>
+				</WorkspaceSurface>
 				{!mobileReader &&
 					!settingsOpen &&
 					!structuredNavigation &&

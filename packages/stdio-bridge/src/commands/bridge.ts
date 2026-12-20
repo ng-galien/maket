@@ -120,11 +120,10 @@ export async function runBridge(
 
 	try {
 		try {
-			await client.connect(
-				new StreamableHTTPClientTransport(
-					new URL(`http://${host}:${port}/mcp`),
-				),
-			);
+			const endpoint = URL.parse(`http://${host}:${port}/mcp`);
+			if (!endpoint)
+				throw new Error(`Invalid MCP endpoint: http://${host}:${port}/mcp`);
+			await client.connect(new StreamableHTTPClientTransport(endpoint));
 		} catch (error) {
 			log(`fatal connect: ${(error as Error).message}`);
 			process.exitCode = 1;

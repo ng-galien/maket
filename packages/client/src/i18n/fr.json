@@ -153,6 +153,7 @@
 	"charte_copy_name": "Copier le nom",
 	"charte_unapply": "Retirer du document",
 	"charte_active_section": "Appliquée",
+	"charte_token_singular": "token",
 	"charte_tokens_label": "tokens",
 	"charte_edit": "Modifier",
 	"charte_edit_title": "Modifier la charte",

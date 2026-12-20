@@ -388,6 +388,30 @@ describe("createAssetsService", () => {
 			expect(result.valid).toBe(false);
 			expect(result.reason).toMatch(/foreignObject/);
 		});
+
+		it.each([
+			["slash-separated handler", "<svg/onload=alert(1)></svg>"],
+			[
+				"entity-encoded javascript URL",
+				'<svg xmlns="http://www.w3.org/2000/svg"><a href="java&#x09;script:alert(1)"><rect/></a></svg>',
+			],
+			[
+				"data:image/svg+xml payload",
+				'<svg xmlns="http://www.w3.org/2000/svg"><image href="data:image/svg+xml,<svg/>"/></svg>',
+			],
+			[
+				"DOCTYPE/ENTITY declaration",
+				'<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY x "y">]><svg xmlns="http://www.w3.org/2000/svg"/>',
+			],
+			[
+				"animate attributeName handler",
+				'<svg xmlns="http://www.w3.org/2000/svg"><animate attributeName="onbegin" to="1"/></svg>',
+			],
+		])("rejects SVG bypass: %s", (_label, svg) => {
+			writeFileSync(join(dir, "bad.svg"), svg);
+			const assets = createAssetsService({ assetsDir: dir });
+			expect(assets.validateImageFile("bad.svg").valid).toBe(false);
+		});
 	});
 
 	describe("optimize (SVG)", () => {

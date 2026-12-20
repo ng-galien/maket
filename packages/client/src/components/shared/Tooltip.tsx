@@ -25,12 +25,41 @@ export function Tooltip({
 }) {
 	const anchorRef = useRef<HTMLSpanElement>(null);
 	const tipRef = useRef<HTMLDivElement>(null);
+	const closeTimerRef = useRef<number | null>(null);
 	const [open, setOpen] = useState(false);
 	const [position, setPosition] = useState<{
 		left: number;
 		top: number;
 	} | null>(null);
 	const id = useId();
+	const childAriaLabel = children.props["aria-label"];
+	const duplicatesLabel =
+		typeof label === "string" &&
+		typeof childAriaLabel === "string" &&
+		label.trim() === childAriaLabel.trim();
+	const shouldDescribe = Boolean(label) && !duplicatesLabel;
+	const describedBy =
+		[children.props["aria-describedby"], shouldDescribe ? id : undefined]
+			.filter(Boolean)
+			.join(" ") || undefined;
+	const cancelClose = () => {
+		if (closeTimerRef.current !== null) {
+			window.clearTimeout(closeTimerRef.current);
+			closeTimerRef.current = null;
+		}
+	};
+	const closeNow = () => {
+		cancelClose();
+		setOpen(false);
+	};
+	const scheduleClose = () => {
+		cancelClose();
+		closeTimerRef.current = window.setTimeout(() => {
+			closeTimerRef.current = null;
+			setOpen(false);
+		}, 120);
+	};
+	useEffect(() => cancelClose, []);
 	useLayoutEffect(() => {
 		if (!open || !label) return;
 		const anchor = anchorRef.current?.getBoundingClientRect();
@@ -59,7 +88,10 @@ export function Tooltip({
 	}, [open, label, side]);
 	useEffect(() => {
 		if (!open) return;
-		const close = () => setOpen(false);
+		const close = () => {
+			cancelClose();
+			setOpen(false);
+		};
 		const key = (event: KeyboardEvent) => {
 			if (event.key === "Escape") close();
 		};
@@ -73,6 +105,7 @@ export function Tooltip({
 		};
 	}, [open]);
 	const show = () => {
+		cancelClose();
 		if (open) return;
 		setPosition(null);
 		setOpen(true);
@@ -82,25 +115,43 @@ export function Tooltip({
 			ref={anchorRef}
 			className={`relative inline-flex shrink-0 justify-center ${className}`}
 			onMouseEnter={show}
-			onMouseLeave={() => setOpen(false)}
+			onMouseLeave={scheduleClose}
 			onFocus={show}
-			onBlur={() => setOpen(false)}
-			onClick={() => setOpen(false)}
+			onBlur={(event) => {
+				const next = event.relatedTarget;
+				if (
+					next instanceof Node &&
+					(event.currentTarget.contains(next) || tipRef.current?.contains(next))
+				) {
+					return;
+				}
+				closeNow();
+			}}
+			onClick={closeNow}
+			onKeyDown={(event) => {
+				if (event.key === "Escape" && open) closeNow();
+			}}
 		>
 			{cloneElement(children, {
 				title: undefined,
-				"aria-describedby":
-					open && label ? id : children.props["aria-describedby"],
+				"aria-describedby": describedBy,
 			})}
+			{!open && shouldDescribe && (
+				<span id={id} hidden>
+					{label}
+				</span>
+			)}
 			{open &&
 				label &&
 				createPortal(
 					<div
 						ref={tipRef}
-						id={id}
+						id={shouldDescribe ? id : undefined}
 						role="tooltip"
+						onMouseEnter={cancelClose}
+						onMouseLeave={scheduleClose}
 						style={position ?? { left: 0, top: 0, visibility: "hidden" }}
-						className="pointer-events-none fixed z-[var(--z-popover)] max-w-60 rounded-sm bg-text-1 px-2.5 py-1.5 text-sm font-medium leading-snug text-panel shadow-md"
+						className="fixed z-[var(--z-popover)] max-w-60 rounded-sm bg-text-1 px-2.5 py-1.5 text-sm font-medium leading-snug text-panel shadow-md"
 					>
 						{label}
 					</div>,

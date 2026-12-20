@@ -302,7 +302,7 @@ function contentSecurityPolicy(
 	res.setHeader("X-Frame-Options", "SAMEORIGIN");
 	res.setHeader(
 		"Content-Security-Policy",
-		"default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src * data: blob:; connect-src 'self' ws: wss: http: https:; script-src 'self' 'unsafe-eval'",
+		"default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src * data: blob:; connect-src 'self' ws: wss: http: https:; script-src 'self' 'unsafe-eval'; object-src 'none'; base-uri 'self'; form-action 'self'",
 	);
 	next();
 }
@@ -455,6 +455,8 @@ function acceptsWebSocketRequest(
 	config: Config,
 	tenant: string | null,
 ): boolean {
+	if (!req.headers.origin) return false;
+	if (req.headers["sec-fetch-site"] === "cross-site") return false;
 	return isAllowedRequestOrigin(
 		req.headers.host,
 		req.headers.origin,
@@ -567,8 +569,9 @@ async function startTransports(
 	const wss = configureWebSocketServer(http, config, origin, tenants, log);
 	try {
 		const url = await listen(http, config);
-		origin.port = Number(new URL(url).port) || config.PORT;
-		log(`[boot] HTTP listening on ${new URL(url).host}`);
+		const parsedUrl = URL.parse(url);
+		origin.port = Number(parsedUrl?.port) || config.PORT;
+		log(`[boot] HTTP listening on ${parsedUrl?.host ?? url}`);
 		log(`Maket: ${url}`);
 		installHttpErrorLogging(http, log);
 		const publicWatcher = watchPublicFiles(config, tenants, log);

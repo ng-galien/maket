@@ -1,10 +1,10 @@
-import { LoaderCircle } from "lucide-react";
+import { LoaderCircle, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useT } from "../i18n/useT";
 import { browserPath } from "../lib/browserBasePath";
 import { useStore } from "../store/useStore";
-import { useModalFocusTrap } from "./shared/useModalFocusTrap";
+import { useNativeModalDialog } from "./shared/useModalFocusTrap";
 
 function supportsPdfShare(file: File): boolean {
 	try {
@@ -73,21 +73,22 @@ export function useMobilePdfShare(
 	const [waiting, setWaiting] = useState(false);
 	const [notice, setNotice] = useState("");
 	const [failed, setFailed] = useState(false);
-	const dialog = useRef<HTMLDivElement>(null);
+	const dialog = useRef<HTMLDialogElement>(null);
 	const cancel = useRef<HTMLButtonElement>(null);
 	const dismiss = () => {
 		operation.current++;
 		running.current = false;
 		setWaiting(false);
 	};
-	useModalFocusTrap({
+	useNativeModalDialog({
 		open: waiting,
-		containerRef: dialog,
+		dialogRef: dialog,
 		initialFocusRef: cancel,
-		onEscape: () => {
+		onClose: () => {
 			dismiss();
 			onCancel();
 		},
+		closedBy: "closerequest",
 	});
 	const prepare = () => {
 		if (request.current?.key === key) return request.current;
@@ -121,10 +122,10 @@ export function useMobilePdfShare(
 	}, [key, prefetch]);
 	useEffect(() => setNotice(""), [key]);
 	useEffect(() => {
-		if (!notice) return;
+		if (!notice || failed) return;
 		const timer = setTimeout(() => setNotice(""), 8000);
 		return () => clearTimeout(timer);
-	}, [notice]);
+	}, [failed, notice]);
 	const share = async () => {
 		if (running.current) return;
 		running.current = true;
@@ -169,47 +170,55 @@ export function useMobilePdfShare(
 			<>
 				{waiting &&
 					createPortal(
-						<div
+						<dialog
 							ref={dialog}
-							role="dialog"
-							aria-modal="true"
 							aria-label={t("mobile_pdf_preparing")}
 							data-mobile-pdf-preparing
-							className="fixed inset-0 z-[2200] flex flex-col items-center justify-center gap-6 bg-panel p-6 text-center text-text-1"
+							className="fixed inset-0 m-0 h-full max-h-none w-full max-w-none border-0 bg-panel p-0 text-center text-text-1"
 						>
-							<LoaderCircle
-								aria-hidden="true"
-								size={48}
-								className="animate-spin motion-reduce:animate-none text-accent"
-							/>
-							<p role="status" className="text-lg font-semibold">
-								{t("mobile_pdf_preparing")}
-							</p>
-							<p className="max-w-full break-words text-base text-text-3">
-								{docName}
-							</p>
-							<button
-								ref={cancel}
-								type="button"
-								onClick={() => {
-									dismiss();
-									onCancel();
-								}}
-								className="min-h-12 rounded-xl border border-border px-8 py-3 text-base"
-							>
-								{t("cancel")}
-							</button>
-						</div>,
+							<div className="flex h-full flex-col items-center justify-center gap-6 p-6">
+								<LoaderCircle
+									aria-hidden="true"
+									size={48}
+									className="animate-spin motion-reduce:animate-none text-accent"
+								/>
+								<p role="status" className="text-lg font-semibold">
+									{t("mobile_pdf_preparing")}
+								</p>
+								<p className="max-w-full break-words text-base text-text-3">
+									{docName}
+								</p>
+								<button
+									ref={cancel}
+									type="button"
+									onClick={() => {
+										dismiss();
+										onCancel();
+									}}
+									className="min-h-12 rounded-xl border border-border px-8 py-3 text-base"
+								>
+									{t("cancel")}
+								</button>
+							</div>
+						</dialog>,
 						document.body,
 					)}
 				{notice &&
 					createPortal(
-						<p
+						<div
 							role={failed ? "alert" : "status"}
-							className="fixed inset-x-4 bottom-24 z-[2200] rounded-xl border border-border bg-panel p-4 text-base text-text-1 shadow-lg"
+							className="fixed inset-x-4 bottom-24 z-[2200] flex items-start gap-3 rounded-xl border border-border bg-panel p-4 text-base text-text-1 shadow-lg"
 						>
-							{notice}
-						</p>,
+							<p className="min-w-0 flex-1 break-words">{notice}</p>
+							<button
+								type="button"
+								onClick={() => setNotice("")}
+								aria-label={t("close")}
+								className="grid size-8 shrink-0 place-items-center rounded-lg text-text-2 hover:bg-input focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent"
+							>
+								<X size={18} aria-hidden="true" />
+							</button>
+						</div>,
 						document.body,
 					)}
 			</>

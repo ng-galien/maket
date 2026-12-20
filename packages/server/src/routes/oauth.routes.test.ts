@@ -44,6 +44,8 @@ describe("oauth routes", () => {
 
 		const res = await fetch(`${baseUrl}/auth/google/callback?code=c&state=s`);
 		expect(res.status).toBe(200);
+		expect(res.headers.get("cache-control")).toBe("no-store");
+		expect(res.headers.get("referrer-policy")).toBe("no-referrer");
 		const html = await res.text();
 		expect(gmailClient.handleCallback).toHaveBeenCalledWith(
 			"c",

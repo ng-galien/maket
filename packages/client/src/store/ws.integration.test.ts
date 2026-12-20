@@ -1087,7 +1087,10 @@ describe("assets_changed", () => {
 		await Promise.resolve();
 		await Promise.resolve();
 
-		expect(fetchMock).toHaveBeenCalledWith("/api/assets");
+		expect(fetchMock).toHaveBeenCalledWith(
+			"/api/assets",
+			expect.objectContaining({ signal: expect.any(AbortSignal) }),
+		);
 		expect(useStore.getState().assets).toEqual([{ file: "new-upload.png" }]);
 		expect(useStore.getState().assetsLoaded).toBe(true);
 	});

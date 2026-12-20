@@ -99,6 +99,15 @@ describe("ChartesTab actions", () => {
 		expect(screen.getByRole("heading", { name: "Espacements" })).toBeVisible();
 	});
 
+	it("uses singular token label for single-token brand guides", async () => {
+		render(<ChartesTab />);
+
+		const singleToken = await screen.findByText("editorial");
+		const multiToken = screen.getByText("atelier-intention");
+		expect(singleToken.closest("button")).toHaveTextContent(/1\s*token(?!s)/);
+		expect(multiToken.closest("button")).toHaveTextContent(/2\s*tokens/);
+	});
+
 	it("loads brand guides under the gateway base path", async () => {
 		document.head.insertAdjacentHTML(
 			"beforeend",
@@ -107,7 +116,10 @@ describe("ChartesTab actions", () => {
 		try {
 			render(<ChartesTab />);
 			await screen.findByText("atelier-intention");
-			expect(fetch).toHaveBeenCalledWith("/mobile/apps/maket/api/chartes");
+			expect(fetch).toHaveBeenCalledWith(
+				"/mobile/apps/maket/api/chartes",
+				expect.objectContaining({ signal: expect.any(AbortSignal) }),
+			);
 		} finally {
 			document.querySelector('meta[name="maket-base-path"]')?.remove();
 		}

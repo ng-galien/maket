@@ -756,7 +756,7 @@ function insertCollectionPlaceholderMarkers(
 	properties: ReadonlyMap<string, unknown> | null,
 ): string {
 	let marked = template;
-	for (const occurrence of [...occurrences].sort((a, b) => b.start - a.start)) {
+	for (const occurrence of occurrences.toSorted((a, b) => b.start - a.start)) {
 		marked =
 			marked.slice(0, occurrence.start) +
 			collectionPlaceholderMarker(occurrence, properties) +

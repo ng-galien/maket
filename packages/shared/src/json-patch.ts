@@ -240,12 +240,52 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function cloneJson<T>(value: T): T {
-	if (value === undefined) {
+function assertValidJsonValue(
+	value: unknown,
+	seen = new WeakSet<object>(),
+): void {
+	if (
+		value === null ||
+		typeof value === "string" ||
+		typeof value === "boolean"
+	) {
+		return;
+	}
+	if (typeof value === "number") {
+		if (!Number.isFinite(value)) {
+			throw new Error("JSON Patch values must be valid JSON values.");
+		}
+		return;
+	}
+	if (typeof value !== "object") {
 		throw new Error("JSON Patch values must be valid JSON values.");
 	}
+	if (seen.has(value)) {
+		throw new Error("JSON Patch values must be valid JSON values.");
+	}
+	seen.add(value);
+	if (Array.isArray(value)) {
+		for (let i = 0; i < value.length; i += 1) {
+			if (!(i in value)) {
+				throw new Error("JSON Patch values must be valid JSON values.");
+			}
+			assertValidJsonValue(value[i], seen);
+		}
+		return;
+	}
+	const proto = Object.getPrototypeOf(value);
+	if (proto !== Object.prototype && proto !== null) {
+		throw new Error("JSON Patch values must be valid JSON values.");
+	}
+	for (const key of Object.keys(value)) {
+		assertValidJsonValue((value as Record<string, unknown>)[key], seen);
+	}
+}
+
+function cloneJson<T>(value: T): T {
+	assertValidJsonValue(value);
 	try {
-		return JSON.parse(JSON.stringify(value)) as T;
+		return structuredClone(value);
 	} catch {
 		throw new Error("JSON Patch values must be valid JSON values.");
 	}
@@ -260,8 +300,8 @@ function jsonEqual(left: unknown, right: unknown): boolean {
 		);
 	}
 	if (isRecord(left) && isRecord(right)) {
-		const leftKeys = Object.keys(left).sort();
-		const rightKeys = Object.keys(right).sort();
+		const leftKeys = Object.keys(left).toSorted();
+		const rightKeys = Object.keys(right).toSorted();
 		return (
 			jsonEqual(leftKeys, rightKeys) &&
 			leftKeys.every((key) => jsonEqual(left[key], right[key]))

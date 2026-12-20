@@ -232,9 +232,10 @@ function checkServerEntry(): Check {
 		require.resolve("@maket/server/package.json");
 		return { level: "ok", line: "Server entry — @maket/server resolvable" };
 	} catch {
-		const here = fileURLToPath(new URL(".", import.meta.url));
+		const hereUrl = URL.parse(".", import.meta.url);
+		const here = hereUrl ? fileURLToPath(hereUrl) : "";
 		const sibling = join(here, "server.js");
-		if (existsSync(sibling)) {
+		if (here && existsSync(sibling)) {
 			return { level: "ok", line: `Server entry — ${sibling} (bundled)` };
 		}
 		return {

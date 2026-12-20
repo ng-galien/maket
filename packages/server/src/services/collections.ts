@@ -243,7 +243,7 @@ async function deleteCollectionRow(
 	assertExistingRow(collection, id);
 	const members = collection.members
 		.filter((member) => member.id !== id)
-		.sort((a, b) => a.position - b.position)
+		.toSorted((a, b) => a.position - b.position)
 		.map((member, position) => ({ ...member, position }));
 	const next = { ...collection, members };
 	await persistCollection(deps, next);
@@ -260,7 +260,7 @@ async function deleteCollection(
 				(binding) => binding.documentName,
 			),
 		),
-	].sort();
+	].toSorted();
 	if (references.length > 0) {
 		throw new MessageError(
 			`Collection "${name}" is used by ${references.join(", ")}. Unbind it before deleting.`,

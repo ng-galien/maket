@@ -180,6 +180,13 @@ export function DocRow({ model, actions }: DocItemProps) {
 						setTooltipPoint(null);
 					}
 				}}
+				onKeyDown={(event) => {
+					if (event.key === "Escape" && tooltipPoint) {
+						event.stopPropagation();
+						tooltipDismissed.current = true;
+						setTooltipPoint(null);
+					}
+				}}
 			>
 				<DocRowMain model={model} meta={meta} actions={actions} />
 				{showsInfo && <DocRowInfo doc={model.doc} point={tooltipPoint} />}
@@ -284,7 +291,7 @@ function DocLockedMark({ className }: { className: string }) {
 		<span
 			className={`${className} w-5 h-5 rounded-md bg-black/60 text-white flex items-center justify-center`}
 		>
-			<Lock size={10} />
+			<Lock size={10} aria-hidden="true" />
 		</span>
 	);
 }
@@ -373,7 +380,7 @@ export function DocCardMetadata({ doc }: { doc: DocSummary }) {
 					title={t("state_document_badge_label")}
 					className="inline-flex items-center gap-0.5 font-bold text-accent"
 				>
-					<History size={9} />
+					<History size={9} aria-hidden="true" />
 					{t("state_document_badge")}
 				</span>
 			)}
@@ -447,7 +454,7 @@ export function DocPinButton({
 			className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-[opacity,color,background-color] focus-visible:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent/30 ${
 				model.pinned
 					? "text-accent hover:bg-accent/10"
-					: "text-text-3 opacity-0 hover:bg-black/[0.05] hover:text-text-1 group-hover:opacity-100 group-hover/card:opacity-100"
+					: "text-text-3 opacity-0 hover:bg-black/[0.05] hover:text-text-1 group-hover:opacity-100 group-focus-within:opacity-100 group-hover/card:opacity-100 group-focus-within/card:opacity-100 [@media(hover:none)]:opacity-100"
 			}`}
 		>
 			<Pin

@@ -37,10 +37,7 @@ export interface ContractCase {
 export const crossingTimeoutMs = 5000;
 
 export function signal(): { fire: () => void; fired: Promise<void> } {
-	let fire: () => void = () => {};
-	const fired = new Promise<void>((resolve) => {
-		fire = resolve;
-	});
+	const { promise: fired, resolve: fire } = Promise.withResolvers<void>();
 	return { fire, fired };
 }
 

@@ -159,7 +159,7 @@ export class WorkspaceController {
         owner: "electron",
         pid: process.pid,
         host: config.HOST,
-        port: Number(new URL(server.url).port),
+        port: Number(URL.parse(server.url)?.port),
         dataDir,
         version: this.options.version,
         instanceId,

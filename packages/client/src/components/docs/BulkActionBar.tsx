@@ -276,7 +276,9 @@ function BulkCategoryMenu({ model }: { model: BulkCategoryPickerModel }) {
 						<span className="font-mono text-xs">{cat.split("/").at(-1)}</span>
 					</button>
 				))}
-			{!model.creating && <div className="h-px bg-black/[0.06] my-1" />}
+			{!model.creating && (
+				<div aria-hidden="true" className="h-px bg-black/[0.06] my-1" />
+			)}
 			{model.creating ? (
 				<NewCategoryInput model={model} />
 			) : (
@@ -305,6 +307,8 @@ function handleNewCategoryKey(
 	event: React.KeyboardEvent<HTMLInputElement>,
 	model: BulkCategoryPickerModel,
 ) {
+	if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)
+		return;
 	if (event.key === "Enter") {
 		model.commit(event.currentTarget.value);
 	} else if (event.key === "Escape") {
@@ -346,7 +350,7 @@ function BulkExportButton({
 					: "text-text-1 hover:bg-black/[0.05]"
 			}`}
 		>
-			<Download size={12} />
+			<Download size={12} aria-hidden="true" />
 			{t("bulk_export_maket")}
 		</button>
 	);

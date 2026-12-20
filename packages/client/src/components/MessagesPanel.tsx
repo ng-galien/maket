@@ -7,7 +7,7 @@ import {
 	Trash2,
 	Type,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { getLang, useT } from "../i18n/useT";
 import { useMobileHistoryState } from "../lib/mobileHistory";
 import type { PendingMessage } from "../store/useStore";
@@ -147,25 +147,25 @@ function TypeBadge({ type }: { type: PendingMessage["type"] }) {
 		case "delete":
 			return (
 				<span className={`${base} bg-danger-soft text-danger`}>
-					<Trash2 size={15} />
+					<Trash2 size={15} aria-hidden="true" />
 				</span>
 			);
 		case "drop-image":
 			return (
 				<span className={`${base} bg-accent-soft text-accent`}>
-					<Images size={15} />
+					<Images size={15} aria-hidden="true" />
 				</span>
 			);
 		case "drop-text":
 			return (
 				<span className={`${base} bg-accent-soft text-accent`}>
-					<Type size={15} />
+					<Type size={15} aria-hidden="true" />
 				</span>
 			);
 		case "classify-images":
 			return (
 				<span className={`${base} bg-accent-soft text-accent`}>
-					<Images size={15} />
+					<Images size={15} aria-hidden="true" />
 				</span>
 			);
 		default:
@@ -182,7 +182,7 @@ function MessageScope({ msg }: { msg: PendingMessage }) {
 
 	if (!hasDoc && !hasPage && !hasEl)
 		return (
-			<span className="truncate text-[13px] font-semibold text-text-1">
+			<span className="truncate text-[0.8125rem] font-semibold text-text-1">
 				{t(msg.type === "note" ? "pending_general_scope" : "scope_workspace")}
 			</span>
 		);
@@ -190,7 +190,7 @@ function MessageScope({ msg }: { msg: PendingMessage }) {
 	return (
 		<span className="flex min-w-0 flex-1 flex-col gap-0.5">
 			{hasDoc && (
-				<span className="truncate text-[13px] font-semibold text-text-1">
+				<span className="truncate text-[0.8125rem] font-semibold text-text-1">
 					{msg.docName}
 				</span>
 			)}
@@ -265,12 +265,6 @@ function MessageEditor({
 		field.focus();
 		field.setSelectionRange(field.value.length, field.value.length);
 	}, []);
-	useLayoutEffect(() => {
-		const field = fieldRef.current;
-		if (!field) return;
-		field.style.height = "auto";
-		if (value) field.style.height = `${Math.min(field.scrollHeight, 200)}px`;
-	}, [value]);
 	const commit = () => {
 		if (!value.trim() || saving) return;
 		onSave(value);
@@ -301,7 +295,8 @@ function MessageEditor({
 					if (
 						event.key === "Enter" &&
 						!event.shiftKey &&
-						!event.nativeEvent.isComposing
+						!event.nativeEvent.isComposing &&
+						event.nativeEvent.keyCode !== 229
 					) {
 						event.preventDefault();
 						commit();
@@ -312,7 +307,7 @@ function MessageEditor({
 					}
 				}}
 				rows={2}
-				className="w-full resize-none rounded-md bg-accent/5 px-2.5 py-2 text-[14px] leading-[20px] text-text-1 outline-hidden ring-2 ring-accent/30"
+				className="w-full max-h-[12.5rem] min-h-[3.5rem] resize-none overflow-y-auto rounded-md bg-accent/5 px-2.5 py-2 text-sm leading-5 text-text-1 outline-hidden ring-2 ring-accent/30 [field-sizing:content]"
 			/>
 			<div className="flex items-center justify-end gap-1.5">
 				<button
@@ -504,7 +499,7 @@ function MessageCard({
 			</div>
 			<div className="mt-2 flex items-start gap-2">
 				<TypeBadge type={msg.type} />
-				<div className="min-w-0 flex-1 text-[15px] leading-[21px]">
+				<div className="min-w-0 flex-1 text-[0.9375rem] leading-[1.3125rem]">
 					{mode === "edit" && editable ? (
 						<MessageEditor
 							documentName={msg.docName ?? t("pending_general_scope")}
@@ -633,7 +628,7 @@ export function MessagesPanel() {
 				{pending.length === 0 ? (
 					<div className="flex-1 flex flex-col items-center justify-center gap-2 text-text-3 text-sm text-center px-4">
 						<span className="w-10 h-10 rounded-full bg-input flex items-center justify-center">
-							<MessageCircle size={18} />
+							<MessageCircle size={18} aria-hidden="true" />
 						</span>
 						<span className="whitespace-pre-line leading-relaxed">
 							{t("pending_empty")}

@@ -4,11 +4,19 @@ import {
 	parseCharteRules,
 } from "@maket/shared";
 import { Plus, Trash2, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import {
+	cloneElement,
+	type ReactElement,
+	useId,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { useT } from "../i18n/useT";
 import { wsSend } from "../store/ws";
 import { randomId } from "../utils";
+import { useNativeModalDialog } from "./shared/useModalFocusTrap";
 
 /** Same loose envelope the `ChartesTab` builds from `/api/chartes`. */
 interface CharteInput extends ChartesListItem {
@@ -144,8 +152,6 @@ function useCharteEditForm(
 	);
 	const rules = useRuleFields(initialRules);
 
-	useDismissOnEscape(onClose);
-
 	const save = () => {
 		wsSend(
 			buildCharteSavePayload(charte, {
@@ -170,16 +176,6 @@ function useCharteEditForm(
 		onClose,
 		save,
 	};
-}
-
-function useDismissOnEscape(onClose: () => void) {
-	useEffect(() => {
-		const onKey = (event: KeyboardEvent) => {
-			if (event.key === "Escape") onClose();
-		};
-		document.addEventListener("keydown", onKey);
-		return () => document.removeEventListener("keydown", onKey);
-	}, [onClose]);
 }
 
 function useTokenFields(tokens: CharteInput["tokens"]) {
@@ -316,23 +312,32 @@ function mergeRuleField(
 }
 
 function CharteEditDialog({ model }: { model: CharteEditForm }) {
-	const t = useT();
+	const titleId = useId();
+	const dialogRef = useRef<HTMLDialogElement>(null);
+	const closeBtnRef = useRef<HTMLButtonElement>(null);
+	useNativeModalDialog({
+		open: true,
+		dialogRef,
+		initialFocusRef: closeBtnRef,
+		onClose: model.onClose,
+		closedBy: "any",
+	});
 
 	return (
-		<div
-			className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4"
-			role="dialog"
-			aria-modal="true"
-			aria-label={t("charte_edit_title")}
+		<dialog
+			ref={dialogRef}
+			aria-labelledby={titleId}
+			onClick={(event) => {
+				if (event.target === event.currentTarget) model.onClose();
+			}}
+			className="m-auto w-[calc(100%-2rem)] max-w-2xl max-h-[90dvh] overflow-hidden overscroll-contain rounded-2xl border border-black/5 bg-panel p-0 text-text-1 shadow-[0_24px_80px_rgba(0,0,0,0.22)] backdrop:bg-black/30"
 		>
-			<button
-				type="button"
-				aria-label={t("cancel")}
-				onClick={model.onClose}
-				className="absolute inset-0 bg-black/30"
-			/>
-			<div className="relative bg-panel rounded-2xl shadow-[0_24px_80px_rgba(0,0,0,0.22)] border border-black/5 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
-				<CharteEditHeader model={model} />
+			<div className="flex max-h-[90dvh] flex-col overflow-hidden">
+				<CharteEditHeader
+					model={model}
+					titleId={titleId}
+					closeBtnRef={closeBtnRef}
+				/>
 
 				<div className="flex-1 overflow-y-auto px-5 py-4 flex flex-col gap-5">
 					<DescriptionField model={model} />
@@ -343,27 +348,39 @@ function CharteEditDialog({ model }: { model: CharteEditForm }) {
 
 				<CharteEditFooter model={model} />
 			</div>
-		</div>
+		</dialog>
 	);
 }
 
-function CharteEditHeader({ model }: { model: CharteEditForm }) {
+function CharteEditHeader({
+	model,
+	titleId,
+	closeBtnRef,
+}: {
+	model: CharteEditForm;
+	titleId: string;
+	closeBtnRef: React.RefObject<HTMLButtonElement | null>;
+}) {
 	const t = useT();
 	return (
 		<header className="flex items-center gap-3 px-5 py-4 border-b border-black/5">
 			<div className="flex-1 min-w-0">
-				<div className="text-xs font-bold text-text-3 uppercase tracking-wider">
+				<h1
+					id={titleId}
+					className="text-xs font-bold text-text-3 uppercase tracking-wider"
+				>
 					{t("charte_edit_title")}
-				</div>
-				<div className="text-base font-bold truncate">{model.name}</div>
+				</h1>
+				<p className="text-base font-bold truncate">{model.name}</p>
 			</div>
 			<button
+				ref={closeBtnRef}
 				type="button"
 				onClick={model.onClose}
 				aria-label={t("cancel")}
-				className="w-8 h-8 rounded-md flex items-center justify-center text-text-3 hover:text-text-1 hover:bg-black/[0.06] transition"
+				className="w-8 h-8 rounded-md flex items-center justify-center text-text-3 hover:text-text-1 hover:bg-black/[0.06] transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent"
 			>
-				<X size={16} />
+				<X size={16} aria-hidden="true" />
 			</button>
 		</header>
 	);
@@ -502,14 +519,14 @@ function CharteEditFooter({ model }: { model: CharteEditForm }) {
 			<button
 				type="button"
 				onClick={model.onClose}
-				className="px-4 py-2 rounded-lg text-sm font-semibold text-text-2 hover:bg-black/[0.05] transition"
+				className="px-4 py-2 rounded-lg text-sm font-semibold text-text-2 hover:bg-black/[0.05] transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent"
 			>
 				{t("cancel")}
 			</button>
 			<button
 				type="button"
 				onClick={model.save}
-				className="px-4 py-2 rounded-lg text-sm font-semibold bg-accent text-accent-contrast hover:brightness-110 transition"
+				className="px-4 py-2 rounded-lg text-sm font-semibold bg-accent text-accent-contrast hover:brightness-110 transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent"
 			>
 				{t("save")}
 			</button>
@@ -519,9 +536,9 @@ function CharteEditFooter({ model }: { model: CharteEditForm }) {
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
 	return (
-		<h3 className="text-xs font-bold text-text-3 uppercase tracking-wider">
+		<h2 className="text-xs font-bold text-text-3 uppercase tracking-wider">
 			{children}
-		</h3>
+		</h2>
 	);
 }
 
@@ -530,14 +547,18 @@ function Field({
 	children,
 }: {
 	label: string;
-	children: React.ReactNode;
+	children: ReactElement<{ id?: string }>;
 }) {
+	const id = useId();
 	return (
 		<div className="flex flex-col gap-1">
-			<span className="text-2xs font-semibold text-text-3 uppercase tracking-wider">
+			<label
+				htmlFor={id}
+				className="text-2xs font-semibold text-text-3 uppercase tracking-wider"
+			>
 				{label}
-			</span>
-			{children}
+			</label>
+			{cloneElement(children, { id })}
 		</div>
 	);
 }
@@ -577,9 +598,9 @@ function TokenGroup({ model, actions, labels }: TokenGroupProps) {
 				<button
 					type="button"
 					onClick={actions.add}
-					className="flex items-center gap-1 text-xs font-semibold text-accent hover:brightness-110 transition"
+					className="flex items-center gap-1 text-xs font-semibold text-accent hover:brightness-110 transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent"
 				>
-					<Plus size={12} />
+					<Plus size={12} aria-hidden="true" />
 					{labels.add}
 				</button>
 			</div>
@@ -593,6 +614,7 @@ function TokenGroup({ model, actions, labels }: TokenGroupProps) {
 								value={row.key}
 								onChange={(e) => actions.change(idx, 0, e.target.value)}
 								placeholder={labels.key}
+								aria-label={labels.key}
 								className="flex-1 px-2.5 py-1.5 bg-input rounded-md text-sm outline-hidden focus:ring-2 focus:ring-accent/20"
 							/>
 							<TokenValueInput
@@ -609,9 +631,9 @@ function TokenGroup({ model, actions, labels }: TokenGroupProps) {
 										? `${labels.remove} "${row.key.trim()}"`
 										: labels.remove
 								}
-								className="w-7 h-7 rounded-md flex items-center justify-center text-text-3 hover:text-danger hover:bg-danger-soft transition"
+								className="w-7 h-7 rounded-md flex items-center justify-center text-text-3 hover:text-danger hover:bg-danger-soft transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-danger"
 							>
-								<Trash2 size={13} />
+								<Trash2 size={13} aria-hidden="true" />
 							</button>
 						</div>
 					))}
@@ -657,6 +679,7 @@ function TokenValueInput({
 			value={value}
 			onChange={(e) => onChange(e.target.value)}
 			placeholder={placeholder}
+			aria-label={placeholder}
 			className="flex-[2] px-2.5 py-1.5 bg-input rounded-md text-sm outline-hidden focus:ring-2 focus:ring-accent/20 font-mono"
 		/>
 	);
@@ -693,6 +716,7 @@ function ColorValueInput({
 				value={value}
 				onChange={(e) => onChange(e.target.value)}
 				placeholder={placeholder}
+				aria-label={placeholder}
 				className="flex-1 min-w-0 px-2.5 py-1.5 bg-input rounded-md text-sm outline-hidden focus:ring-2 focus:ring-accent/20 font-mono"
 			/>
 		</div>
@@ -762,6 +786,7 @@ function LengthValueInput({
 				value={value}
 				onChange={(e) => onChange(e.target.value)}
 				placeholder={placeholder}
+				aria-label={placeholder}
 				className="flex-[2] px-2.5 py-1.5 bg-input rounded-md text-sm outline-hidden focus:ring-2 focus:ring-accent/20 font-mono"
 			/>
 		);
@@ -774,11 +799,13 @@ function LengthValueInput({
 				value={parsed.num}
 				onChange={(e) => onChange(`${e.target.value}${parsed.unit}`)}
 				placeholder={placeholder}
+				aria-label={placeholder}
 				className="flex-1 min-w-0 px-2.5 py-1.5 bg-input rounded-md text-sm outline-hidden focus:ring-2 focus:ring-accent/20 font-mono"
 			/>
 			<select
 				value={parsed.unit}
 				onChange={(e) => onChange(`${parsed.num}${e.target.value}`)}
+				aria-label={placeholder}
 				className="px-1.5 py-1.5 bg-input rounded-md text-sm outline-hidden focus:ring-2 focus:ring-accent/20 font-mono cursor-pointer"
 			>
 				{LENGTH_UNITS.map((u) => (

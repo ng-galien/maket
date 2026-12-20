@@ -33,6 +33,7 @@ async function handleGoogleOAuthCallback(
 ) {
 	const { config, gmailClient } = deps;
 	res.setHeader("Cache-Control", "no-store");
+	res.setHeader("Referrer-Policy", "no-referrer");
 	const code = typeof req.query.code === "string" ? req.query.code : "";
 	const state = typeof req.query.state === "string" ? req.query.state : "";
 	if (!code) {

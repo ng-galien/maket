@@ -67,7 +67,7 @@ export function CollectionsTab() {
 	};
 
 	const sortedCollections = useMemo(
-		() => [...collections].sort((a, b) => a.name.localeCompare(b.name)),
+		() => collections.toSorted((a, b) => a.name.localeCompare(b.name)),
 		[collections],
 	);
 	const documentsByCollection = useMemo(() => {
@@ -79,8 +79,11 @@ export function CollectionsTab() {
 				grouped.set(binding.name, documents);
 			}
 		}
-		for (const documents of grouped.values()) {
-			documents.sort((a, b) => a.name.localeCompare(b.name));
+		for (const [name, documents] of grouped) {
+			grouped.set(
+				name,
+				documents.toSorted((a, b) => a.name.localeCompare(b.name)),
+			);
 		}
 		return grouped;
 	}, [docList]);
@@ -121,7 +124,7 @@ export function CollectionsTab() {
 							onClick={() => setNaming(true)}
 							className="flex h-8 w-8 items-center justify-center rounded-md bg-input text-text-3 transition hover:text-text-1"
 						>
-							<Plus size={13} />
+							<Plus size={13} aria-hidden="true" />
 						</button>
 					</LibraryToolbarActions>
 				</LibraryToolbarRow>
@@ -261,13 +264,13 @@ function CollectionRow(props: CollectionRowProps) {
 						className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-sm transition-colors ${
 							focusedPageBinding === "linked"
 								? "text-accent hover:bg-accent-soft"
-								: "text-text-3 opacity-0 hover:bg-input hover:text-text-1 focus-visible:opacity-100 group-hover/collection:opacity-100"
+								: "text-text-3 opacity-0 hover:bg-input hover:text-text-1 focus-visible:opacity-100 group-focus-within/collection:opacity-100 group-hover/collection:opacity-100 [@media(hover:none)]:opacity-100"
 						}`}
 					>
 						{focusedPageBinding === "linked" ? (
-							<Link2Off size={13} />
+							<Link2Off size={13} aria-hidden="true" />
 						) : (
-							<Link2 size={13} />
+							<Link2 size={13} aria-hidden="true" />
 						)}
 					</button>
 				)}
@@ -277,9 +280,9 @@ function CollectionRow(props: CollectionRowProps) {
 						title={t("delete")}
 						aria-label={t("delete")}
 						onClick={onAskDelete}
-						className="mr-2 flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-text-3 opacity-0 transition-[color,background-color,opacity] duration-100 hover:bg-danger-soft hover:text-danger focus-visible:opacity-100 group-hover/collection:opacity-100"
+						className="mr-2 flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-text-3 opacity-0 transition-[color,background-color,opacity] duration-100 hover:bg-danger-soft hover:text-danger focus-visible:opacity-100 group-focus-within/collection:opacity-100 group-hover/collection:opacity-100 [@media(hover:none)]:opacity-100"
 					>
-						<Trash2 size={13} />
+						<Trash2 size={13} aria-hidden="true" />
 					</button>
 				)}
 			</div>

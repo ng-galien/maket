@@ -23,12 +23,14 @@ function trustedFontImports(charteCss: string): string {
 	const imports = charteCss.matchAll(/@import\s+url\(['"]?([^'")]+)['"]?\)/g);
 	const kept: string[] = [];
 	for (const m of imports) {
-		try {
-			const url = new URL(m[1]);
-			if (url.protocol === "https:" && TRUSTED_FONT_HOSTS.has(url.hostname)) {
-				kept.push(m[0]);
-			}
-		} catch {}
+		const url = URL.parse(m[1]);
+		if (
+			url &&
+			url.protocol === "https:" &&
+			TRUSTED_FONT_HOSTS.has(url.hostname)
+		) {
+			kept.push(m[0]);
+		}
 	}
 	return kept.join("\n");
 }
@@ -57,7 +59,7 @@ function summarizeCollectionBindings(
 	}
 	return [...pageCounts]
 		.map(([name, pageCount]) => ({ name, pageCount }))
-		.sort((a, b) => a.name.localeCompare(b.name));
+		.toSorted((a, b) => a.name.localeCompare(b.name));
 }
 
 function hydrateDocuments(

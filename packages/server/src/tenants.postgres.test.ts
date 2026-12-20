@@ -173,7 +173,9 @@ async function upload(baseUrl: string, filename: string): Promise<void> {
 }
 
 async function window(baseUrl: string) {
-	const socket = new WebSocket(baseUrl.replace(/^http/, "ws"));
+	const socket = new WebSocket(baseUrl.replace(/^http/, "ws"), {
+		origin: baseUrl,
+	});
 	sockets.push(socket);
 	const messages: Array<{ type?: string; [key: string]: unknown }> = [];
 	socket.on("message", (payload) => messages.push(JSON.parse(String(payload))));
@@ -230,7 +232,9 @@ describe("tenants of one server on PostgreSQL", () => {
 				body: "{}",
 			});
 			expect(posted.status).toBe(404);
-			const socket = new WebSocket(base.replace(/^http/, "ws"));
+			const socket = new WebSocket(base.replace(/^http/, "ws"), {
+				origin: base,
+			});
 			socket.on("error", () => {});
 			const [, response] = (await once(socket, "unexpected-response")) as [
 				unknown,
@@ -688,7 +692,9 @@ describe("release of a tenant on PostgreSQL", () => {
 		const { server, url } = await start([a, b], {
 			env: { MAKET_TENANT_CACHE_SIZE: "1" },
 		});
-		const socket = new WebSocket(url(a).replace(/^http/, "ws"));
+		const socket = new WebSocket(url(a).replace(/^http/, "ws"), {
+			origin: url(a),
+		});
 		sockets.push(socket);
 		socket.once("open", () => socket.terminate());
 		await once(socket, "close");

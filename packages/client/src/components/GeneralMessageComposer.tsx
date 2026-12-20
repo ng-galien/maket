@@ -108,7 +108,7 @@ function GeneralMessageForm({
 	return (
 		<form
 			data-general-message-composer
-			aria-label={t("pending_general_scope")}
+			aria-label={t("mobile_document_write_message")}
 			className="shrink-0 border-b border-border p-3"
 			onSubmit={(event) => {
 				event.preventDefault();

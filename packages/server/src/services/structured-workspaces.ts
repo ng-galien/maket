@@ -922,17 +922,18 @@ const MAX_CACHED_COMPACT_CARDS = 5000;
 
 function cachedCompactCard(
 	source: CollectionPageSource,
-	document: ReturnType<typeof parseHTML>["document"],
+	_document: ReturnType<typeof parseHTML>["document"],
 	key: string,
 	render: () => CompactCard,
 ): CompactCard {
 	const cached = source.compactCards.get(key);
 	if (cached) {
-		const holder = cached.svg
-			? document.createElementNS(SVG_NAMESPACE, "svg")
-			: document.createElement("div");
-		holder.innerHTML = cached.html;
-		const element = holder.firstElementChild;
+		const markup = cached.svg
+			? `<svg xmlns="${SVG_NAMESPACE}">${cached.html}</svg>`
+			: cached.html;
+		const parsed = parseHTML(`<html><body>${markup}</body></html>`).document;
+		const holder = cached.svg ? parsed.body.firstElementChild : parsed.body;
+		const element = holder?.firstElementChild;
 		if (element) return { element, style: cached.style };
 	}
 	const card = render();
@@ -1358,7 +1359,7 @@ function compactCardWrapper(
 	for (const [name, value] of Object.entries(attributes)) {
 		wrapper.setAttribute(name, value);
 	}
-	wrapper.innerHTML = compactRoot.outerHTML;
+	wrapper.replaceChildren(compactRoot.cloneNode(true));
 	return wrapper;
 }
 

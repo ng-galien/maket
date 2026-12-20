@@ -285,7 +285,7 @@ export const documentCases: ContractCase[] = [
 				(entry) => entry.name,
 			);
 			expect(names).toEqual(await store.listDocumentNames());
-			expect([...names].sort()).toEqual(["a-third", "b-second", "c-first"]);
+			expect(names.toSorted()).toEqual(["a-third", "b-second", "c-first"]);
 			expect(names.at(-1)).toBe("b-second");
 		},
 	},
@@ -332,7 +332,7 @@ export const documentCases: ContractCase[] = [
 					})
 				)
 					.map((entry) => entry.name)
-					.sort();
+					.toSorted();
 			expect(await names()).toEqual(["plain"]);
 			expect(await names(true)).toEqual(["index", "plain", "template"]);
 		},

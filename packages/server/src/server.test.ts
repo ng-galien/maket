@@ -94,7 +94,9 @@ describe("embedded Maket server", () => {
 		});
 		try {
 			expect(reads).not.toHaveBeenCalled();
-			const socket = new WebSocket(server.url.replace(/^http/, "ws"));
+			const socket = new WebSocket(server.url.replace(/^http/, "ws"), {
+				origin: server.url,
+			});
 			const state = once(socket, "message");
 			await once(socket, "open");
 			await state;
@@ -255,7 +257,9 @@ describe("embedded Maket server", () => {
 			log: () => {},
 			onSettingsChanged,
 		});
-		const socket = new WebSocket(server.url.replace(/^http/, "ws"));
+		const socket = new WebSocket(server.url.replace(/^http/, "ws"), {
+			origin: server.url,
+		});
 
 		try {
 			await once(socket, "open");
@@ -320,7 +324,9 @@ describe("embedded Maket server", () => {
 			loadEnvironment: false,
 			log: () => {},
 		});
-		const socket = new WebSocket(server.url.replace(/^http/, "ws"));
+		const socket = new WebSocket(server.url.replace(/^http/, "ws"), {
+			origin: server.url,
+		});
 		try {
 			const received = once(socket, "message");
 			await once(socket, "open");
@@ -373,8 +379,8 @@ describe("embedded Maket server", () => {
 			log: () => {},
 		});
 		const url = server.url.replace(/^http/, "ws");
-		const reader = new WebSocket(url);
-		const other = new WebSocket(url);
+		const reader = new WebSocket(url, { origin: server.url });
+		const other = new WebSocket(url, { origin: server.url });
 		const received = {
 			reader: [] as { type: string }[],
 			other: [] as { type: string }[],
@@ -416,6 +422,50 @@ describe("embedded Maket server", () => {
 			reader.close();
 			other.close();
 			await Promise.all([once(reader, "close"), once(other, "close")]);
+			await server.close();
+		}
+	});
+
+	it("rejects WebSocket upgrades with missing, mismatched, opaque, or 0.0.0.0 Origin", async () => {
+		const dataDir = mkdtempSync(join(tmpdir(), "maket-ws-origin-"));
+		directories.push(dataDir);
+		const server = await startMaketServer({
+			config: createConfig({
+				packageDir: resolve(import.meta.dirname, "../../.."),
+				packaged: true,
+				env: {
+					MAKET_DATA_DIR: dataDir,
+					MAKET_SETTINGS_FILE: join(dataDir, "settings.json"),
+					MAKET_PORT: "0",
+					MAKET_BIND_HOST: "127.0.0.1",
+				},
+			}),
+			bootstrap: { store: createSQLiteStore(":memory:"), browserPool },
+			loadEnvironment: false,
+			log: () => {},
+		});
+		try {
+			const wsUrl = server.url.replace(/^http/, "ws");
+			const port = new URL(server.url).port;
+			for (const headers of [
+				{},
+				{ Origin: "null" },
+				{ Origin: "http://127.0.0.1:8080" },
+				{ Origin: `https://127.0.0.1:${port}` },
+				{ Origin: `http://0.0.0.0:${port}` },
+				{ Origin: server.url, "Sec-Fetch-Site": "cross-site" },
+			]) {
+				const socket = new WebSocket(wsUrl, { headers });
+				const rejected = new Promise<number>((resolveStatus) =>
+					socket.once("unexpected-response", (_req, response) => {
+						resolveStatus(response.statusCode ?? 0);
+						socket.terminate();
+					}),
+				);
+				socket.on("error", () => {});
+				expect(await rejected, JSON.stringify(headers)).toBe(403);
+			}
+		} finally {
 			await server.close();
 		}
 	});

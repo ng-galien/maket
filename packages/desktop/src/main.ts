@@ -187,9 +187,10 @@ async function exportDocumentPdf(name: string): Promise<void> {
     };
     const result = mainWindow ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options);
     if (result.canceled || !result.filePath) return;
-    const url = new URL("/api/export-pdf", runtime.state().url);
+    const url = URL.parse("/api/export-pdf", runtime.state().url);
+    if (!url) throw new Error("Invalid export PDF URL");
     url.searchParams.set("name", name);
-    const response = await fetch(url);
+    const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
     if (!response.ok) throw new Error(await response.text());
     await writeFile(result.filePath, Buffer.from(await response.arrayBuffer()));
   } catch (error) {
@@ -214,8 +215,8 @@ function readPendingNativePrint(): PendingDialogMarker | null {
 async function printDocument(name: string): Promise<void> {
   const outcome = await printWithNativeDialog(runtime.state().url, name, {
     platform: process.platform,
-    createWindow: () =>
-      new BrowserWindow({
+    createWindow: () => {
+      const printWindow = new BrowserWindow({
         show: false,
         parent: mainWindow ?? undefined,
         webPreferences: {
@@ -223,7 +224,17 @@ async function printDocument(name: string): Promise<void> {
           nodeIntegration: false,
           sandbox: true,
         },
-      }),
+      });
+      printWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+      const guardPrintNavigation = (event: ElectronEvent, targetUrl: string) => {
+        if (!isTrustedRendererUrl(targetUrl, { runtimeReady: true, runtimeUrl: runtime.state().url, setupUrl: "" })) {
+          event.preventDefault();
+        }
+      };
+      printWindow.webContents.on("will-navigate", guardPrintNavigation);
+      printWindow.webContents.on("will-redirect", guardPrintNavigation);
+      return printWindow;
+    },
     unusableDialogReason: () =>
       linuxDialogUnusableReason(process.env, readPendingNativePrint(), currentPrintVersions()),
     markDialogPending: () => writeFileSync(nativePrintPendingPath(), JSON.stringify(currentPrintVersions())),
@@ -534,6 +545,21 @@ async function createWindow(url: string): Promise<void> {
   });
   mainWindow = window;
   updates.attach(window);
+  window.webContents.session?.setPermissionRequestHandler((webContents, permission, callback) => {
+    const allowed =
+      permission === "clipboard-sanitized-write" &&
+      !webContents.isDestroyed() &&
+      isTrustedRendererUrl(webContents.getURL(), trustedRendererUrls());
+    callback(allowed);
+  });
+  window.webContents.session?.setPermissionCheckHandler((webContents, permission) => {
+    return (
+      permission === "clipboard-sanitized-write" &&
+      Boolean(
+        webContents && !webContents.isDestroyed() && isTrustedRendererUrl(webContents.getURL(), trustedRendererUrls()),
+      )
+    );
+  });
   window.webContents.setWindowOpenHandler(({ url }) => {
     if (shouldOpenInExternalBrowser(url, runtimeReady ? runtime.state().url : null)) {
       void shell.openExternal(url);

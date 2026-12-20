@@ -46,14 +46,10 @@ interface JsonRpcMessage {
 
 function resolveInitialHostOrigin(): string | null {
 	if (!document.referrer) return null;
-	try {
-		const url = new URL(document.referrer);
-		return url.protocol === "http:" || url.protocol === "https:"
-			? url.origin
-			: null;
-	} catch {
-		return null;
-	}
+	const url = URL.parse(document.referrer);
+	return url && (url.protocol === "http:" || url.protocol === "https:")
+		? url.origin
+		: null;
 }
 
 /** Connect to the host: the handshake starts at once; events arrive as the
@@ -85,9 +81,7 @@ export function connectMcpApp(events: BridgeEvents): McpAppBridge {
 		if (event.source !== target) return;
 		if (
 			hostOrigin &&
-			event.origin &&
-			event.origin !== "null" &&
-			event.origin !== hostOrigin
+			(!event.origin || event.origin === "null" || event.origin !== hostOrigin)
 		) {
 			return;
 		}
@@ -150,7 +144,14 @@ export function connectMcpApp(events: BridgeEvents): McpAppBridge {
 			})) as ToolResult;
 		},
 		async openLink(url) {
-			await request("ui/open-link", { url });
+			const parsed = URL.parse(url);
+			if (
+				!parsed ||
+				(parsed.protocol !== "http:" && parsed.protocol !== "https:")
+			) {
+				throw new Error("Unsupported link protocol");
+			}
+			await request("ui/open-link", { url: parsed.toString() });
 		},
 		reportSize(size) {
 			if (lastSize?.height === size.height && lastSize?.width === size.width)

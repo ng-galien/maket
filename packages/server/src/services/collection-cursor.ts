@@ -481,7 +481,7 @@ function toPageCursor(
 
 function sortedMembers(collection: Collection | null) {
 	return collection
-		? [...collection.members].sort((a, b) => a.position - b.position)
+		? collection.members.toSorted((a, b) => a.position - b.position)
 		: [];
 }
 

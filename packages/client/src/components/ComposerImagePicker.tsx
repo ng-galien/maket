@@ -50,7 +50,7 @@ export function ComposerImagePicker({
 				return parts.map((_, index) => parts.slice(0, index + 1).join("/"));
 			}),
 		),
-	].sort((a, b) => a.localeCompare(b));
+	].toSorted((a, b) => a.localeCompare(b));
 	const parsed = parseQuery(search);
 	const filtered = assets.filter((asset) =>
 		photoMatchesQuery(asset, {
@@ -64,132 +64,137 @@ export function ComposerImagePicker({
 	}, [loadAssets]);
 
 	return createPortal(
-		<div
+		<dialog
+			open
 			ref={ref}
 			data-composer-image-picker
-			role="dialog"
 			aria-label={t("hand_pick_image")}
 			onClick={(event) => event.stopPropagation()}
-			className="fixed z-[var(--z-popover)] flex flex-col overflow-hidden rounded-xl border border-border bg-panel shadow-xl"
+			className="fixed right-auto bottom-auto m-0 p-0 max-w-none max-h-none z-[var(--z-popover)] overflow-hidden rounded-xl border border-border bg-panel text-text-1 shadow-xl"
 			style={position ?? { visibility: "hidden" }}
 		>
-			<div className="shrink-0 space-y-3 border-b border-border p-4">
-				<div className="flex items-center justify-between">
-					<h3 className="text-sm font-semibold text-text-1">
-						{t("hand_pick_image")}
-					</h3>
-					<button
-						type="button"
-						aria-label={t("hand_close_picker")}
-						onClick={onClose}
-						className="rounded-md p-1 text-text-2 hover:bg-input"
-					>
-						<X size={16} />
-					</button>
-				</div>
-				<div className="flex gap-2">
-					<LibrarySearchField
-						ref={inputRef}
-						value={search}
-						placeholder={t("hand_search_images")}
-						onChange={(event) => {
-							setSearch(event.target.value);
-							setVisibleCount(BATCH_SIZE);
-						}}
-						onClear={() => {
-							setSearch("");
-							setVisibleCount(BATCH_SIZE);
-							inputRef.current?.focus();
-						}}
-					/>
-					<select
-						aria-label={t("hand_image_category")}
-						value={category}
-						onChange={(event) => {
-							setCategory(event.target.value);
-							setVisibleCount(BATCH_SIZE);
-						}}
-						className="h-8 max-w-[40%] rounded-md border border-border bg-input px-2 text-xs text-text-2"
-					>
-						<option value="">{t("hand_all_categories")}</option>
-						{categories.map((path) => (
-							<option key={path} value={path}>
-								{path}
-							</option>
-						))}
-					</select>
-				</div>
-				<p role="status" className="text-xs text-text-2">
-					{t("hand_image_results", {
-						shown: Math.min(visibleCount, filtered.length),
-						total: filtered.length,
-					})}
-				</p>
-			</div>
-			<div className="min-h-0 overflow-y-auto overscroll-contain p-3">
-				<div
-					role="listbox"
-					aria-label={t("hand_pick_image")}
-					className="grid grid-cols-3 gap-2 sm:grid-cols-4"
-				>
-					{filtered.slice(0, visibleCount).map((asset) => (
-						<Tooltip key={asset.file} className="min-w-0 [&>button]:w-full">
-							<button
-								type="button"
-								role="option"
-								aria-selected={false}
-								aria-label={asset.title || asset.file}
-								title={[
-									asset.title || asset.file,
-									asset.category,
-									asset.width && asset.height
-										? `${asset.width} × ${asset.height}`
-										: null,
-								]
-									.filter(Boolean)
-									.join(" · ")}
-								onClick={() => onPick(asset.file)}
-								className="group min-w-0 rounded-lg p-1 text-left outline-hidden hover:bg-input focus-visible:ring-2 focus-visible:ring-accent"
-							>
-								<span className="flex aspect-[4/3] items-center justify-center overflow-hidden rounded-md bg-input">
-									<img
-										loading="lazy"
-										src={browserPath(
-											`/assets/thumb/${encodeURIComponent(asset.file)}`,
-										)}
-										alt=""
-										className="h-full w-full object-contain transition-transform duration-150 group-hover:scale-[1.03]"
-									/>
-								</span>
-								<span className="mt-1.5 block truncate px-0.5 text-xs text-text-1">
-									{asset.title || asset.file}
-								</span>
-							</button>
-						</Tooltip>
-					))}
-				</div>
-				{filtered.length === 0 && (
-					<p className="py-10 text-center text-sm text-text-2">
-						{t(
-							loading
-								? "hand_loading_images"
-								: assets.length === 0
-									? "hand_no_images"
-									: "hand_no_image_results",
-						)}
+			<div
+				className="flex flex-col overflow-hidden"
+				style={position ? { maxHeight: position.maxHeight } : undefined}
+			>
+				<div className="shrink-0 space-y-3 border-b border-border p-4">
+					<div className="flex items-center justify-between">
+						<h2 className="text-sm font-semibold text-text-1">
+							{t("hand_pick_image")}
+						</h2>
+						<button
+							type="button"
+							aria-label={t("hand_close_picker")}
+							onClick={onClose}
+							className="rounded-md p-1 text-text-2 hover:bg-input focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent"
+						>
+							<X size={16} aria-hidden="true" />
+						</button>
+					</div>
+					<div className="flex gap-2">
+						<LibrarySearchField
+							ref={inputRef}
+							value={search}
+							placeholder={t("hand_search_images")}
+							onChange={(event) => {
+								setSearch(event.target.value);
+								setVisibleCount(BATCH_SIZE);
+							}}
+							onClear={() => {
+								setSearch("");
+								setVisibleCount(BATCH_SIZE);
+								inputRef.current?.focus();
+							}}
+						/>
+						<select
+							aria-label={t("hand_image_category")}
+							value={category}
+							onChange={(event) => {
+								setCategory(event.target.value);
+								setVisibleCount(BATCH_SIZE);
+							}}
+							className="h-8 max-w-[40%] rounded-md border border-border bg-input px-2 text-xs text-text-2"
+						>
+							<option value="">{t("hand_all_categories")}</option>
+							{categories.map((path) => (
+								<option key={path} value={path}>
+									{path}
+								</option>
+							))}
+						</select>
+					</div>
+					<p role="status" className="text-xs text-text-2">
+						{t("hand_image_results", {
+							shown: Math.min(visibleCount, filtered.length),
+							total: filtered.length,
+						})}
 					</p>
-				)}
-				{visibleCount < filtered.length && (
-					<button
-						type="button"
-						onClick={() => setVisibleCount((count) => count + BATCH_SIZE)}
-						className="mt-3 w-full rounded-md bg-input px-3 py-2 text-xs font-semibold text-text-1 hover:bg-accent-soft"
+				</div>
+				<div className="min-h-0 overflow-y-auto overscroll-contain p-3">
+					<div
+						role="listbox"
+						aria-label={t("hand_pick_image")}
+						className="grid grid-cols-3 gap-2 sm:grid-cols-4"
 					>
-						{t("hand_more_images")}
-					</button>
-				)}
+						{filtered.slice(0, visibleCount).map((asset) => (
+							<Tooltip key={asset.file} className="min-w-0 [&>button]:w-full">
+								<button
+									type="button"
+									role="option"
+									aria-selected={false}
+									aria-label={asset.title || asset.file}
+									title={[
+										asset.title || asset.file,
+										asset.category,
+										asset.width && asset.height
+											? `${asset.width} × ${asset.height}`
+											: null,
+									]
+										.filter(Boolean)
+										.join(" · ")}
+									onClick={() => onPick(asset.file)}
+									className="group min-w-0 rounded-lg p-1 text-left outline-hidden hover:bg-input focus-visible:ring-2 focus-visible:ring-accent"
+								>
+									<span className="flex aspect-[4/3] items-center justify-center overflow-hidden rounded-md bg-input">
+										<img
+											loading="lazy"
+											src={browserPath(
+												`/assets/thumb/${encodeURIComponent(asset.file)}`,
+											)}
+											alt=""
+											className="h-full w-full object-contain transition-transform duration-150 group-hover:scale-[1.03]"
+										/>
+									</span>
+									<span className="mt-1.5 block truncate px-0.5 text-xs text-text-1">
+										{asset.title || asset.file}
+									</span>
+								</button>
+							</Tooltip>
+						))}
+					</div>
+					{filtered.length === 0 && (
+						<p className="py-10 text-center text-sm text-text-2">
+							{t(
+								loading
+									? "hand_loading_images"
+									: assets.length === 0
+										? "hand_no_images"
+										: "hand_no_image_results",
+							)}
+						</p>
+					)}
+					{visibleCount < filtered.length && (
+						<button
+							type="button"
+							onClick={() => setVisibleCount((count) => count + BATCH_SIZE)}
+							className="mt-3 w-full rounded-md bg-input px-3 py-2 text-xs font-semibold text-text-1 hover:bg-accent-soft focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent"
+						>
+							{t("hand_more_images")}
+						</button>
+					)}
+				</div>
 			</div>
-		</div>,
+		</dialog>,
 		document.body,
 	);
 }
@@ -208,7 +213,7 @@ function useImagePickerAnchor({
 		width: number;
 		maxHeight: number;
 	} | null>(null);
-	const ref = useRef<HTMLDivElement>(null);
+	const ref = useRef<HTMLDialogElement>(null);
 	const inputRef = useRef<HTMLInputElement>(null);
 	const closeRef = useRef(onClose);
 	const restoreFocus = useRef(true);
@@ -264,7 +269,7 @@ function useImagePickerAnchor({
 		window.addEventListener("pointerdown", outside);
 		window.addEventListener("keydown", key, true);
 		window.addEventListener("resize", place);
-		window.addEventListener("scroll", scroll, true);
+		window.addEventListener("scroll", scroll, { capture: true, passive: true });
 		return () => {
 			window.removeEventListener("pointerdown", outside);
 			window.removeEventListener("keydown", key, true);

@@ -24,6 +24,7 @@ import type { Activity } from "../services/activity.js";
 import {
 	type AssetsService,
 	assetThumbnailFilename,
+	validateSvgBuffer,
 } from "../services/assets.js";
 import type { Bus } from "../services/bus.js";
 import type { Config } from "../services/config.js";
@@ -63,6 +64,15 @@ const VARIANTS: Record<
 const log = (...a: unknown[]) =>
 	process.stderr.write(`${a.map(String).join(" ")}\n`);
 
+const SVG_SECURITY_CSP =
+	"default-src 'none'; style-src 'unsafe-inline'; sandbox";
+
+function setSvgSecurityHeaders(res: Response, filePath: string): void {
+	if (extname(filePath).toLowerCase() !== ".svg") return;
+	res.setHeader("X-Content-Type-Options", "nosniff");
+	res.setHeader("Content-Security-Policy", SVG_SECURITY_CSP);
+}
+
 export function createAssetsRouter({
 	config,
 	store,
@@ -80,7 +90,15 @@ export function createAssetsRouter({
 		handleAssetVariant(req, res, ASSETS_DIR, "preview"),
 	);
 
-	router.use("/assets", express.static(ASSETS_DIR, { maxAge: 0, etag: true }));
+	router.use(
+		"/assets",
+		express.static(ASSETS_DIR, {
+			maxAge: 0,
+			etag: true,
+			setHeaders: (res, filePath) =>
+				setSvgSecurityHeaders(res as Response, filePath),
+		}),
+	);
 
 	router.get(
 		"/api/assets",
@@ -189,6 +207,7 @@ async function sendAssetVariant(
 		sendCachedAsset(res, cached, contentType);
 	} catch (err: any) {
 		log(`[variant] ${variant}/${file} failed: ${err.message}`);
+		setSvgSecurityHeaders(res, original);
 		res.sendFile(original);
 	}
 }
@@ -199,6 +218,7 @@ function sendCachedAsset(
 	contentType: string,
 ): void {
 	res.type(contentType || file);
+	setSvgSecurityHeaders(res, file);
 	res.setHeader("Cache-Control", "public, max-age=86400");
 	const stream = createReadStream(resolve(file));
 	stream.on("error", (error) => {
@@ -251,7 +271,9 @@ async function handleUpload(
 	try {
 		const upload = await readUpload(req, res);
 		if (!upload) return;
-		const invalid = validateUploadName(upload.cleanName);
+		const invalid =
+			validateUploadName(upload.cleanName) ??
+			validateUploadContent(upload.cleanName, upload.buf);
 		if (invalid) {
 			res.status(400).json({ error: invalid });
 			return;
@@ -386,4 +408,10 @@ function validateUploadName(cleanName: string): string | null {
 	if (!ALLOWED_IMG_EXTS.has(ext)) return `Extension "${ext}" not allowed`;
 	if (RESERVED_NAMES.has(cleanName.toLowerCase())) return "Reserved filename";
 	return null;
+}
+
+function validateUploadContent(cleanName: string, buf: Buffer): string | null {
+	if (extname(cleanName).toLowerCase() !== ".svg") return null;
+	const check = validateSvgBuffer(buf);
+	return check.valid ? null : (check.reason ?? "Invalid SVG");
 }
