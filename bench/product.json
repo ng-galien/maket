@@ -4,12 +4,56 @@
   "label": "Maket",
   "projects": ["maket"],
   "units": [
-    { "name": "shell-and-docs", "label": "Shell et documents", "ci": true },
-    { "name": "chartes-and-assets", "label": "Chartes et images", "ci": true },
-    { "name": "collections-and-state", "label": "Collections et état", "ci": true },
-    { "name": "messages-and-collab", "label": "Messages et collaboration", "ci": true },
-    { "name": "viewer-and-export", "label": "Visionneuse et export", "ci": true },
-    { "name": "http-and-mcp-api", "label": "API HTTP et MCP", "ci": true }
+    {
+      "name": "shell-and-docs",
+      "label": "Shell et documents",
+      "ci": true
+    },
+    {
+      "name": "chartes-and-assets",
+      "label": "Chartes et images",
+      "ci": true
+    },
+    {
+      "name": "collections-and-state",
+      "label": "Collections et état",
+      "ci": true
+    },
+    {
+      "name": "messages-and-collab",
+      "label": "Messages et collaboration",
+      "ci": true
+    },
+    {
+      "name": "viewer-and-export",
+      "label": "Visionneuse et export",
+      "ci": true
+    },
+    {
+      "name": "http-and-mcp-api",
+      "label": "API HTTP et MCP",
+      "ci": true
+    }
   ],
-  "projection": "bench/projected"
+  "projection": "bench/projected",
+  "concurrency": {
+    "ctb-api-document-lifecycle": {
+      "group": "bibliotheque"
+    },
+    "ctb-api-collection-merge": {
+      "group": "bibliotheque"
+    },
+    "ctb-api-charte-applied": {
+      "group": "bibliotheque"
+    },
+    "ctb-api-collection-lifecycle": {
+      "group": "bibliotheque"
+    },
+    "ctb-api-chartes-read": {
+      "group": "bibliotheque"
+    },
+    "ctb-api-assets-upload-security": {
+      "group": "bibliotheque"
+    }
+  }
 }

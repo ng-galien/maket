@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "description": "Règles d'affichage de Maket : téléphone, tablette, bureau.",
+  "widths": [390, 768, 1280],
+  "heights": { "touch": 844, "pointer": 800 },
+  "touchBelow": 768,
+  "thresholds": true,
+  "rules": {
+    "overlap": { "enabled": true, "params": { "minimum": 3 } },
+    "off-screen": { "enabled": true, "params": { "tolerance": 1 } },
+    "horizontal-scroll": { "enabled": true, "params": { "tolerance": 1 } },
+    "truncated-text": { "enabled": true, "params": { "tolerance": 1 } },
+    "clipped-content": { "enabled": true, "params": { "tolerance": 2 } },
+    "touch-target": { "enabled": true, "input": "touch", "params": { "minimum": 44 } },
+    "covered-target": { "enabled": true },
+    "text-size": { "enabled": true, "params": { "minimum": { "touch": 14, "pointer": 13 } } },
+    "icon-size": { "enabled": true, "params": { "minimum": 16 } },
+    "hidden-name": { "enabled": true, "params": { "minLength": 3, "minWidthFactor": 1.6 } },
+    "edge-margin": { "enabled": true, "params": { "minimum": 8 } },
+    "line-length": { "enabled": true, "params": { "minimum": 25, "lines": 3 } },
+    "nested-scroll": { "enabled": true },
+    "lone-wrap": { "enabled": true, "params": { "share": 0.6, "trailingPillMaxWidth": 760 } },
+    "chrome-height": {
+      "enabled": true,
+      "params": { "maximum": 25, "fullWidthRow": 0.6, "content": "p, ul, ol, table, img, dl, form, canvas, iframe" }
+    },
+    "chrome-rows": { "enabled": true, "params": { "maximum": 2, "fullWidthRow": 0.6 } },
+    "menu-line": { "enabled": true }
+  },
+  "design": [],
+  "exceptions": []
+}

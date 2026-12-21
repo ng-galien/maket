@@ -10,8 +10,12 @@
       "--require",
       "./bench/otel.cjs",
       "--import",
+      "./bench/client-build.ts",
+      "--import",
+      "./bench/seed.ts",
+      "--import",
       "tsx",
-      "--inspect=127.0.0.1:9345",
+      "--inspect-wait=127.0.0.1:9345",
       "packages/server/index.ts"
     ],
     "env": {
@@ -22,7 +26,8 @@
       "OTEL_SERVICE_NAME": "maket",
       "OTEL_METRICS_EXPORTER": "none",
       "OTEL_LOGS_EXPORTER": "none",
-      "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT": "${OTLP_TRACES_ENDPOINT}"
+      "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT": "${OTLP_TRACES_ENDPOINT}",
+      "MAKET_PUBLIC_DIR": ".ctb-maket/public"
     }
   },
   "traces": {
@@ -42,39 +47,47 @@
     {
       "dir": "packages/server/src",
       "side": "server",
-      "extensions": [".ts"]
+      "extensions": [".ts"],
+      "exclude": ["**/*.test.ts", "**/*.test.tsx", "**/__tests__/**"]
     },
     {
       "dir": "packages/shared/src",
       "side": "server",
-      "extensions": [".ts"]
+      "extensions": [".ts"],
+      "exclude": ["**/*.test.ts", "**/*.test.tsx", "**/__tests__/**"]
     },
     {
       "dir": "packages/runtime/src",
       "side": "server",
-      "extensions": [".ts"]
+      "extensions": [".ts"],
+      "exclude": ["**/*.test.ts", "**/*.test.tsx", "**/__tests__/**"]
     },
     {
       "dir": "packages/store/src",
       "side": "server",
-      "extensions": [".ts"]
+      "extensions": [".ts"],
+      "exclude": ["**/*.test.ts", "**/*.test.tsx", "**/__tests__/**"]
     },
     {
       "dir": "packages/store-sqlite/src",
       "side": "server",
-      "extensions": [".ts"]
+      "extensions": [".ts"],
+      "exclude": ["**/*.test.ts", "**/*.test.tsx", "**/__tests__/**"]
     },
     {
       "dir": "packages/store-postgres/src",
       "side": "server",
-      "extensions": [".ts"]
+      "extensions": [".ts"],
+      "exclude": ["**/*.test.ts", "**/*.test.tsx", "**/__tests__/**"]
     },
     {
       "dir": "packages/client/src",
       "side": "browser",
-      "extensions": [".ts", ".tsx", ".css"]
+      "extensions": [".ts", ".tsx", ".css"],
+      "exclude": ["**/*.test.ts", "**/*.test.tsx", "**/__tests__/**"]
     }
   ],
   "rules": "bench/rules.json",
-  "invariants": "bench/invariants.json"
+  "invariants": "bench/invariants.json",
+  "display": "bench/display.json"
 }

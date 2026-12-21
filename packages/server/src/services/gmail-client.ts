@@ -138,13 +138,15 @@ interface TokenResponse {
 }
 
 class GoogleApiError extends Error {
-	constructor(
-		readonly status: number,
-		readonly body: unknown,
-	) {
+	readonly status: number;
+	readonly body: unknown;
+
+	constructor(status: number, body: unknown) {
 		super(
 			`Google API returned ${status}: ${typeof body === "object" ? JSON.stringify(body) : String(body)}`,
 		);
+		this.status = status;
+		this.body = body;
 	}
 }
 
