@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "../i18n/useT";
+import { useMobileHistoryState } from "../lib/mobileHistory";
 import { useStore } from "../store/useStore";
 import {
 	sendDeleteStructuredWorkspace,
@@ -137,7 +138,11 @@ function useStructuredWorkspaceTree(
 	const openWorkspaceDocument = useStore(
 		(state) => state.openWorkspaceDocument,
 	);
-	const [query, setQuery] = useState("");
+	const [query, setQuery] = useMobileHistoryState(
+		"library:workspaces-search",
+		"",
+		"context",
+	);
 	const [workspaceScopeId, setWorkspaceScopeId] = useState<string | null>(null);
 	const filterRequest = useStore(
 		(state) => state.structuredWorkspaceFilterRequest,
@@ -237,7 +242,7 @@ function WorkspaceSearch({
 	return (
 		<LibraryToolbar>
 			<LibraryToolbarRow>
-				<div className="relative min-w-0 flex-1">
+				<div data-library-search className="relative min-w-0 flex-1">
 					<Search
 						size={14}
 						aria-hidden

@@ -2,6 +2,7 @@ import type { Collection } from "@maket/shared";
 import { Link2, Link2Off, Plus, Trash2 } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "../i18n/useT";
+import { useMobileHistoryState } from "../lib/mobileHistory";
 import { useStore } from "../store/useStore";
 import { wsSend } from "../store/ws";
 import { HoldToDelete } from "./shared/HoldToDelete";
@@ -31,7 +32,11 @@ export function CollectionsTab() {
 	const openWorkspaceDocument = useStore((s) => s.openWorkspaceDocument);
 	const [naming, setNaming] = useState(false);
 	const [deleting, setDeleting] = useState<string | null>(null);
-	const [search, setSearch] = useState("");
+	const [search, setSearch] = useMobileHistoryState(
+		"library:collections-search",
+		"",
+		"context",
+	);
 	const focusedDoc = focusedDocName ? docs.get(focusedDocName) : null;
 	const focusedPage = focusedDoc?.pages[focusedPageIndex];
 	const focusedPageCollection = focusedPage?.collection?.name ?? null;

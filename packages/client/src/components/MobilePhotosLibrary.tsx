@@ -272,6 +272,7 @@ export function MobilePhotosLibrary({ active }: { active: boolean }) {
 				)}
 				<button
 					type="button"
+					data-panel-scrim
 					aria-label={t("close_active_panel")}
 					disabled={uploading}
 					onClick={() => useStore.getState().closeLastPanel()}

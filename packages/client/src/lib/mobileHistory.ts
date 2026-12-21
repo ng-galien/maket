@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { MOBILE_READER_QUERY } from "./mobileReader";
 
 type Shell = Record<string, unknown>;
 type Snapshot = {
@@ -35,6 +36,29 @@ let pending = false;
 let override: Shell = {};
 let returning = false;
 let expectedDocument: unknown = null;
+/** Fields the reader set by itself, with their desktop values and its own. */
+let defaults = new Map<string, [unknown, unknown]>();
+let acted = false;
+let automatic = false;
+let visits = 0;
+let inReader = false;
+/** Counts reading intervals from the moment the window turns narrow, before
+ * React mounts the reader's components. */
+function markReader(reading: boolean) {
+	if (reading && !inReader) visits += 1;
+	inReader = reading;
+}
+const readerQuery =
+	typeof window !== "undefined"
+		? window.matchMedia?.(MOBILE_READER_QUERY)
+		: undefined;
+if (readerQuery) {
+	inReader = readerQuery.matches;
+	readerQuery.addEventListener?.("change", (event) =>
+		markReader(event.matches),
+	);
+}
+const writtenAt = new Map<string, number>();
 const selectors = [
 	"[data-mobile-explorer-scroll]",
 	"[data-messages-scroll]",
@@ -153,6 +177,7 @@ function commit() {
 /** Called by UI navigation commands, never by data/WS update handlers. */
 export function beginMobileNavigation(shellOverride: Shell = {}) {
 	if (!adapter || restoring) return;
+	if (!automatic) acted = true;
 	if (!pending) {
 		refresh();
 		returning = false;
@@ -169,6 +194,23 @@ export function beginMobileReturn() {
 	const alreadyPending = pending;
 	beginMobileNavigation();
 	if (!alreadyPending) returning = true;
+}
+/** A change the reader makes by itself, not counted as the person's action. */
+export function applyMobileDefault(change: () => void) {
+	const before = adapter?.read() ?? {};
+	automatic = true;
+	try {
+		change();
+	} finally {
+		automatic = false;
+	}
+	const after = adapter?.read() ?? {};
+	for (const [key, value] of Object.entries(after))
+		if (!Object.is(before[key], value))
+			defaults.set(key, [
+				defaults.has(key) ? defaults.get(key)?.[0] : before[key],
+				value,
+			]);
 }
 export function isRestoringMobileNavigation() {
 	return restoring;
@@ -202,10 +244,19 @@ function apply(next: Entry) {
 }
 export function installMobileHistory(nextAdapter: Adapter): () => void {
 	adapter = nextAdapter;
+	markReader(true);
 	const held = history.state?.[FIELD] as Entry | undefined;
-	if (held?.version === 1 && held.snapshot && typeof held.session === "string")
-		apply(held);
-	else {
+	if (
+		held?.version === 1 &&
+		held.snapshot &&
+		typeof held.session === "string"
+	) {
+		if (held.session === entry?.session) {
+			// Back from desktop in the same page: the desktop state is current.
+			const current = snapshot();
+			write({ ...held, snapshot: current, key: navigationKey(current) }, false);
+		} else apply(held);
+	} else {
 		const initial = snapshot();
 		const session = crypto.randomUUID();
 		const base = nextAdapter.base?.(initial.shell);
@@ -239,7 +290,10 @@ export function installMobileHistory(nextAdapter: Adapter): () => void {
 	}
 	const onPop = (event: PopStateEvent) => {
 		const next = event.state?.[FIELD] as Entry | undefined;
-		if (next?.version === 1 && next.session === entry?.session) apply(next);
+		if (next?.version === 1 && next.session === entry?.session) {
+			acted = true;
+			apply(next);
+		}
 	};
 	const onScroll = () => {
 		if (!pending && !restoring) {
@@ -256,6 +310,17 @@ export function installMobileHistory(nextAdapter: Adapter): () => void {
 	return () => {
 		refresh();
 		unsubscribe();
+		const shell = nextAdapter.read();
+		const forced = [...defaults].filter(([key, [, value]]) =>
+			Object.is(shell[key], value),
+		);
+		if (!acted && forced.length > 0)
+			nextAdapter.restore(
+				Object.fromEntries(forced.map(([key, [desktop]]) => [key, desktop])),
+			);
+		defaults = new Map();
+		acted = false;
+		markReader(readerQuery?.matches ?? false);
 		window.removeEventListener("popstate", onPop);
 		document.removeEventListener("scroll", onScroll, true);
 		clearTimeout(timer);
@@ -285,7 +350,14 @@ export function useMobileHistoryState<T>(
 	);
 	const value = useSyncExternalStore(subscribe, read);
 	const active = useSyncExternalStore(subscribe, () => adapter !== null);
-	const [fallback, setFallback] = useState({ key, value: initial });
+	const [fallback, setFallback] = useState(() => ({
+		key,
+		// A reading interval since the last desktop write gives that value back.
+		value:
+			values.has(key) && (writtenAt.get(key) ?? visits) < visits
+				? (values.get(key) as T)
+				: initial,
+	}));
 	useEffect(() => {
 		if (active) setFallback({ key, value });
 		else
@@ -293,6 +365,12 @@ export function useMobileHistoryState<T>(
 				previous.key === key ? previous : { key, value: initial },
 			);
 	}, [active, initial, key, value]);
+	useEffect(() => {
+		// Desktop changes become the state the reader starts from.
+		if (active || fallback.key !== key) return;
+		values.set(key, fallback.value);
+		writtenAt.set(key, visits);
+	}, [active, fallback, key]);
 	const set = useCallback(
 		(next: T | ((previous: T) => T)) => {
 			if (!adapter) {

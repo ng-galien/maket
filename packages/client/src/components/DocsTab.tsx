@@ -2,6 +2,7 @@ import { categoryPathContains, normalizeCategoryPath } from "@maket/shared";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useT } from "../i18n/useT";
+import { useMobileHistoryState } from "../lib/mobileHistory";
 import { pinnedDocuments } from "../lib/pinnedDocuments";
 import type { DocSummary } from "../store/types";
 import { useStore, useWorkspaceDocNames } from "../store/useStore";
@@ -228,7 +229,11 @@ function useDocumentFilters(
 	docList: ReturnType<typeof useStore.getState>["docList"],
 	collapsed: Set<string>,
 ) {
-	const [search, setSearch] = useState("");
+	const [search, setSearch] = useMobileHistoryState(
+		"library:docs-search",
+		"",
+		"context",
+	);
 	const [categoryScope, setCategoryScope] = useState<string | null>(null);
 	const request = useStore((state) => state.documentCategoryFilterRequest);
 	const clearRequest = useStore(

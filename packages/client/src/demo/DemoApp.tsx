@@ -182,7 +182,10 @@ function DemoCaption({
 	const t = useT();
 	const step = scenario.steps[stepIndex];
 	return (
-		<div className="fixed top-4 left-1/2 z-50 w-[min(40rem,92%)] -translate-x-1/2">
+		<div
+			data-demo-player
+			className="fixed top-4 left-1/2 z-50 w-[min(40rem,92%)] -translate-x-1/2"
+		>
 			<div className="rounded-2xl border border-border bg-panel px-5 py-3 shadow-lg">
 				<div className="mb-2 flex flex-wrap gap-1.5">
 					{SCENARIOS.map((candidate) => (
@@ -249,7 +252,10 @@ function PlaybackBar({
 }) {
 	const t = useT();
 	return (
-		<div className="fixed right-2 bottom-2 left-2 z-50 flex items-center justify-center gap-2 rounded-full border border-border bg-panel px-3 py-2 shadow-lg sm:right-auto sm:bottom-4 sm:left-1/2 sm:w-auto sm:-translate-x-1/2 sm:px-4">
+		<div
+			data-demo-player
+			className="fixed right-2 bottom-2 left-2 z-50 flex items-center justify-center gap-2 rounded-full border border-border bg-panel px-3 py-2 shadow-lg sm:right-auto sm:bottom-4 sm:left-1/2 sm:w-auto sm:-translate-x-1/2 sm:px-4"
+		>
 			<span className="mr-1 hidden text-sm font-bold text-text-1 sm:inline">
 				{t("demo_title")}
 			</span>

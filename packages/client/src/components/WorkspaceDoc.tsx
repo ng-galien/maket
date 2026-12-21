@@ -468,6 +468,7 @@ export const WorkspaceDoc = memo(function WorkspaceDoc({
 					{showPageLabels && (pageViews.length > 1 || view.generatedLabel) && (
 						<span
 							data-reader-page-title={surface === "reader" ? "" : undefined}
+							data-page-label
 							title={surface === "reader" ? undefined : pageLabel(doc, view)}
 							className={
 								surface === "reader"

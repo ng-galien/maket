@@ -179,6 +179,7 @@ export function MobileExplorer() {
 					</button>
 					<button
 						type="button"
+						data-panel-scrim
 						aria-label={t("close_active_panel")}
 						onClick={() => useStore.getState().closeLastPanel()}
 						className="grid size-12 shrink-0 place-items-center"

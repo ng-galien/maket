@@ -262,6 +262,7 @@ function DropZone({
 			}}
 		>
 			<div
+				data-viewer-landing
 				className={`mx-4 flex flex-col items-center gap-4 rounded-2xl border-2 border-dashed px-8 py-12 transition-colors sm:px-16 sm:py-14 ${
 					dragOver ? "border-accent bg-accent/5" : "border-border bg-panel"
 				}`}

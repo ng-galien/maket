@@ -31,6 +31,7 @@ import {
 } from "../desktopUpdates";
 import { getLang, setLang, useT } from "../i18n/useT";
 import type { ThemeMode } from "../lib/colorScheme";
+import { useMobileHistoryState } from "../lib/mobileHistory";
 import {
 	promptPwaInstall,
 	usePwaInstallStatus,
@@ -101,8 +102,16 @@ function PwaSettings() {
 	const status = usePwaInstallStatus();
 	const registrationError = usePwaRegistrationError();
 	const [checking, setChecking] = useState(false);
-	const [checked, setChecked] = useState(false);
-	const [installError, setInstallError] = useState<string | null>(null);
+	const [checked, setChecked] = useMobileHistoryState(
+		"settings:pwa-checked",
+		false,
+		"context",
+	);
+	const [installError, setInstallError] = useMobileHistoryState<string | null>(
+		"settings:pwa-error",
+		null,
+		"context",
+	);
 	const fail = (error: unknown) =>
 		setInstallError(error instanceof Error ? error.message : String(error));
 	if (window.maketDesktop) return null;

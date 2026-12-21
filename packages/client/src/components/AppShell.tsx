@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../i18n/useT";
+import { applyMobileDefault } from "../lib/mobileHistory";
 import { useMobileReader } from "../lib/mobileReader";
 import { useMobileNavigation } from "../lib/useMobileNavigation";
 import { useStore } from "../store/useStore";
@@ -36,7 +37,9 @@ export function AppShell({ locked }: { locked: boolean }) {
 	}, [composerDocName, focusedDocName]);
 	useEffect(() => {
 		if (mobileReader && !focusedDocName && !useStore.getState().libraryOpen)
-			useStore.getState().setLibraryView("structured-workspaces");
+			applyMobileDefault(() =>
+				useStore.getState().setLibraryView("structured-workspaces"),
+			);
 	}, [mobileReader, focusedDocName]);
 	const canvasRef = useRef<HTMLDivElement>(null);
 	const [libraryOverlay, setLibraryOverlay] = useState(false);
@@ -78,6 +81,7 @@ export function AppShell({ locked }: { locked: boolean }) {
 				{libraryOpen && (mobileReader || !libraryPinned || libraryOverlay) && (
 					<button
 						type="button"
+						data-panel-scrim
 						aria-label={t("close_active_panel")}
 						onClick={closeLastPanel}
 						className={`absolute inset-0 z-[calc(var(--z-panel)-1)] bg-black/15 backdrop-blur-[1px] ${libraryOverlay ? "" : "hidden max-[959px]:block"}`}

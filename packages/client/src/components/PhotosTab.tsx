@@ -15,6 +15,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useT } from "../i18n/useT";
 import { browserPath } from "../lib/browserBasePath";
+import { useMobileHistoryState } from "../lib/mobileHistory";
 import { photoMatchesQuery } from "../lib/photoQuery";
 import type { PendingMessage } from "../store/useStore";
 import { useStore } from "../store/useStore";
@@ -257,7 +258,11 @@ function usePhotosTabModel() {
 		requests.reportError,
 	);
 	const [selected, setSelected] = useState<ImageAsset | null>(null);
-	const [search, setSearch] = useState("");
+	const [search, setSearch] = useMobileHistoryState(
+		"library:photos-search",
+		"",
+		"context",
+	);
 	const [menuFor, setMenuFor] = useState<string | null>(null);
 	const [modeFor, setModeFor] = useState<{
 		file: string;

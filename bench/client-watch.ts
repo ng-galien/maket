@@ -10,7 +10,8 @@ await build({
   root: path.resolve("packages/client"),
   configFile: path.resolve("packages/client/vite.config.ts"),
   logLevel: "warn",
-  build: { outDir, emptyOutDir: true, watch: once ? null : {} },
+  // Inline maps: a chunk never reaches the browser before its source map.
+  build: { outDir, emptyOutDir: true, sourcemap: "inline", watch: once ? null : {} },
 });
 
 if (!once) {

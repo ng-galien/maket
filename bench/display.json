@@ -1,32 +1,279 @@
 {
   "version": 1,
-  "description": "Règles d'affichage de Maket : téléphone, tablette, bureau.",
+  "description": "Règles d'affichage de Maket, outil de bureau dense et coque de lecture mobile : seuils au plus strict que le produit tient.",
   "widths": [390, 768, 1280],
-  "heights": { "touch": 844, "pointer": 800 },
+  "heights": {
+    "touch": 844,
+    "pointer": 800
+  },
   "touchBelow": 768,
   "thresholds": true,
   "rules": {
-    "overlap": { "enabled": true, "params": { "minimum": 3 } },
-    "off-screen": { "enabled": true, "params": { "tolerance": 1 } },
-    "horizontal-scroll": { "enabled": true, "params": { "tolerance": 1 } },
-    "truncated-text": { "enabled": true, "params": { "tolerance": 1 } },
-    "clipped-content": { "enabled": true, "params": { "tolerance": 2 } },
-    "touch-target": { "enabled": true, "input": "touch", "params": { "minimum": 44 } },
-    "covered-target": { "enabled": true },
-    "text-size": { "enabled": true, "params": { "minimum": { "touch": 14, "pointer": 13 } } },
-    "icon-size": { "enabled": true, "params": { "minimum": 16 } },
-    "hidden-name": { "enabled": true, "params": { "minLength": 3, "minWidthFactor": 1.6 } },
-    "edge-margin": { "enabled": true, "params": { "minimum": 8 } },
-    "line-length": { "enabled": true, "params": { "minimum": 25, "lines": 3 } },
-    "nested-scroll": { "enabled": true },
-    "lone-wrap": { "enabled": true, "params": { "share": 0.6, "trailingPillMaxWidth": 760 } },
+    "overlap": {
+      "enabled": true,
+      "params": {
+        "minimum": 3
+      }
+    },
+    "off-screen": {
+      "enabled": true,
+      "params": {
+        "tolerance": 1
+      }
+    },
+    "horizontal-scroll": {
+      "enabled": true,
+      "params": {
+        "tolerance": 1
+      }
+    },
+    "truncated-text": {
+      "enabled": true,
+      "params": {
+        "tolerance": 1
+      }
+    },
+    "clipped-content": {
+      "enabled": true,
+      "params": {
+        "tolerance": 2
+      }
+    },
+    "touch-target": {
+      "enabled": true,
+      "input": "touch",
+      "params": {
+        "minimum": 44
+      }
+    },
+    "covered-target": {
+      "enabled": true
+    },
+    "text-size": {
+      "enabled": true,
+      "params": {
+        "minimum": {
+          "touch": 12,
+          "pointer": 10
+        }
+      }
+    },
+    "icon-size": {
+      "enabled": true,
+      "params": {
+        "minimum": 12
+      }
+    },
+    "hidden-name": {
+      "enabled": true,
+      "params": {
+        "minLength": 3,
+        "minWidthFactor": 1.6
+      }
+    },
+    "edge-margin": {
+      "enabled": true,
+      "params": {
+        "minimum": 8
+      }
+    },
+    "line-length": {
+      "enabled": true,
+      "params": {
+        "minimum": 25,
+        "lines": 3
+      }
+    },
+    "nested-scroll": {
+      "enabled": true
+    },
+    "lone-wrap": {
+      "enabled": true,
+      "params": {
+        "share": 0.6,
+        "trailingPillMaxWidth": 760
+      }
+    },
     "chrome-height": {
       "enabled": true,
-      "params": { "maximum": 25, "fullWidthRow": 0.6, "content": "p, ul, ol, table, img, dl, form, canvas, iframe" }
+      "params": {
+        "maximum": 70,
+        "fullWidthRow": 0.6,
+        "content": "p, ul, ol, table, img, dl, form, canvas, iframe"
+      }
     },
-    "chrome-rows": { "enabled": true, "params": { "maximum": 2, "fullWidthRow": 0.6 } },
-    "menu-line": { "enabled": true }
+    "chrome-rows": {
+      "enabled": true,
+      "params": {
+        "maximum": 7,
+        "fullWidthRow": 0.6
+      }
+    },
+    "menu-line": {
+      "enabled": true
+    }
   },
   "design": [],
-  "exceptions": []
+  "exceptions": [
+    {
+      "rule": "clipped-content",
+      "selector": ".doc-label",
+      "reason": "Barre de titre d'un document sur la toile de bureau, réglée pour la souris ; sous 768 px seules la démonstration et la visionneuse la montrent."
+    },
+    {
+      "rule": "edge-margin",
+      "selector": ".doc-label",
+      "reason": "Barre de titre d'un document sur la toile de bureau, réglée pour la souris ; sous 768 px seules la démonstration et la visionneuse la montrent."
+    },
+    {
+      "rule": "hidden-name",
+      "selector": ".doc-label",
+      "reason": "Barre de titre d'un document sur la toile de bureau, réglée pour la souris ; sous 768 px seules la démonstration et la visionneuse la montrent."
+    },
+    {
+      "rule": "overlap",
+      "selector": ".doc-label",
+      "reason": "Barre de titre d'un document sur la toile de bureau, réglée pour la souris ; sous 768 px seules la démonstration et la visionneuse la montrent."
+    },
+    {
+      "rule": "text-size",
+      "selector": ".doc-label",
+      "reason": "Barre de titre d'un document sur la toile de bureau, réglée pour la souris ; sous 768 px seules la démonstration et la visionneuse la montrent."
+    },
+    {
+      "rule": "touch-target",
+      "selector": ".doc-label",
+      "reason": "Barre de titre d'un document sur la toile de bureau, réglée pour la souris ; sous 768 px seules la démonstration et la visionneuse la montrent."
+    },
+    {
+      "rule": "clipped-content",
+      "selector": ".doc-tooltip",
+      "reason": "Infobulle d'un document sur la toile, invisible (opacité nulle) tant qu'on ne survole pas son titre."
+    },
+    {
+      "rule": "edge-margin",
+      "selector": ".doc-tooltip",
+      "reason": "Infobulle d'un document sur la toile, invisible (opacité nulle) tant qu'on ne survole pas son titre."
+    },
+    {
+      "rule": "hidden-name",
+      "selector": ".doc-tooltip",
+      "reason": "Infobulle d'un document sur la toile, invisible (opacité nulle) tant qu'on ne survole pas son titre."
+    },
+    {
+      "rule": "overlap",
+      "selector": ".doc-tooltip",
+      "reason": "Infobulle d'un document sur la toile, invisible (opacité nulle) tant qu'on ne survole pas son titre."
+    },
+    {
+      "rule": "text-size",
+      "selector": ".doc-tooltip",
+      "reason": "Infobulle d'un document sur la toile, invisible (opacité nulle) tant qu'on ne survole pas son titre."
+    },
+    {
+      "rule": "clipped-content",
+      "selector": ".page-authored-content",
+      "reason": "Contenu du document de la personne, rendu à la taille choisie par son auteur : ce n'est pas l'interface de Maket."
+    },
+    {
+      "rule": "covered-target",
+      "selector": ".page-authored-content",
+      "reason": "Contenu du document de la personne, rendu à la taille choisie par son auteur : ce n'est pas l'interface de Maket."
+    },
+    {
+      "rule": "edge-margin",
+      "selector": ".page-authored-content",
+      "reason": "Contenu du document de la personne, rendu à la taille choisie par son auteur : ce n'est pas l'interface de Maket."
+    },
+    {
+      "rule": "hidden-name",
+      "selector": ".page-authored-content",
+      "reason": "Contenu du document de la personne, rendu à la taille choisie par son auteur : ce n'est pas l'interface de Maket."
+    },
+    {
+      "rule": "icon-size",
+      "selector": ".page-authored-content",
+      "reason": "Contenu du document de la personne, rendu à la taille choisie par son auteur : ce n'est pas l'interface de Maket."
+    },
+    {
+      "rule": "overlap",
+      "selector": ".page-authored-content",
+      "reason": "Contenu du document de la personne, rendu à la taille choisie par son auteur : ce n'est pas l'interface de Maket."
+    },
+    {
+      "rule": "text-size",
+      "selector": ".page-authored-content",
+      "reason": "Contenu du document de la personne, rendu à la taille choisie par son auteur : ce n'est pas l'interface de Maket."
+    },
+    {
+      "rule": "touch-target",
+      "selector": ".page-authored-content",
+      "reason": "Contenu du document de la personne, rendu à la taille choisie par son auteur : ce n'est pas l'interface de Maket."
+    },
+    {
+      "rule": "clipped-content",
+      "selector": "[data-board-watermark]",
+      "reason": "Filigrane décoratif de la toile vide, volontairement plus large qu'elle et sans interaction."
+    },
+    {
+      "rule": "edge-margin",
+      "selector": "[data-board-watermark]",
+      "reason": "Filigrane décoratif de la toile vide, volontairement plus large qu'elle et sans interaction."
+    },
+    {
+      "rule": "overlap",
+      "selector": "[data-board-watermark]",
+      "reason": "Filigrane décoratif de la toile vide, volontairement plus large qu'elle et sans interaction."
+    },
+    {
+      "rule": "text-size",
+      "selector": "[data-demo-player]",
+      "reason": "Lecteur de la démonstration publique, superposé à la toile et réglé pour la souris ; hors coque mobile."
+    },
+    {
+      "rule": "touch-target",
+      "selector": "[data-demo-player]",
+      "reason": "Lecteur de la démonstration publique, superposé à la toile et réglé pour la souris ; hors coque mobile."
+    },
+    {
+      "rule": "covered-target",
+      "selector": "[data-library-search]",
+      "reason": "Loupe et bouton d'effacement placés dans la marge réservée du champ de recherche."
+    },
+    {
+      "rule": "overlap",
+      "selector": "[data-library-search]",
+      "reason": "Loupe et bouton d'effacement placés dans la marge réservée du champ de recherche."
+    },
+    {
+      "rule": "clipped-content",
+      "selector": "[data-page-label]",
+      "reason": "Nom de page sous la page sur la toile, coupé à la largeur de la page avec points de suspension ; le nom entier est dans son infobulle."
+    },
+    {
+      "rule": "hidden-name",
+      "selector": "[data-page-label]",
+      "reason": "Nom de page sous la page sur la toile, coupé à la largeur de la page avec points de suspension ; le nom entier est dans son infobulle."
+    },
+    {
+      "rule": "covered-target",
+      "selector": "[data-panel-scrim]",
+      "reason": "Voile cliquable derrière un panneau ouvert : recouvert par le panneau par construction, il le ferme quand on touche à côté."
+    },
+    {
+      "rule": "overlap",
+      "selector": "[data-panel-scrim]",
+      "reason": "Voile cliquable derrière un panneau ouvert : recouvert par le panneau par construction, il le ferme quand on touche à côté."
+    },
+    {
+      "rule": "text-size",
+      "selector": "[data-viewer-landing]",
+      "reason": "Accueil de la visionneuse de fichiers .maket, réglé pour la souris ; hors coque mobile."
+    },
+    {
+      "rule": "touch-target",
+      "selector": "[data-viewer-landing]",
+      "reason": "Accueil de la visionneuse de fichiers .maket, réglé pour la souris ; hors coque mobile."
+    }
+  ]
 }

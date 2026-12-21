@@ -36,7 +36,10 @@ const DOC_GAP = 80;
 function Watermark() {
 	const t = useT();
 	return (
-		<div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none select-none z-0">
+		<div
+			data-board-watermark
+			className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none select-none z-0"
+		>
 			<div
 				style={{
 					fontFamily: "var(--font-display)",

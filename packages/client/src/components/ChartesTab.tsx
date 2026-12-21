@@ -16,6 +16,7 @@ import {
 import { Fragment, useEffect, useRef, useState } from "react";
 import { getLang, useT } from "../i18n/useT";
 import { browserPath } from "../lib/browserBasePath";
+import { useMobileHistoryState } from "../lib/mobileHistory";
 import { useStore } from "../store/useStore";
 import { wsSend } from "../store/ws";
 import { copyToClipboard } from "../utils";
@@ -103,7 +104,11 @@ function useChartesTabModel() {
 	const [preview, setPreview] = useState<Charte | null>(null);
 	const [editing, setEditing] = useState<Charte | null>(null);
 	const [loading, setLoading] = useState(true);
-	const [search, setSearch] = useState("");
+	const [search, setSearch] = useMobileHistoryState(
+		"library:chartes-search",
+		"",
+		"context",
+	);
 	const [menuFor, setMenuFor] = useState<string | null>(null);
 	const [view, setView] = useState<View>(() => {
 		const stored = localStorage.getItem(VIEW_KEY);
