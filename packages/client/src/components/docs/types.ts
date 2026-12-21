@@ -213,6 +213,8 @@ export interface InlineNameEditorProps {
 	placeholder: string;
 	onCommit: (value: string) => void;
 	onCancel: () => void;
+	/** Keeps the typed name across a layout change (mobile reader and back). */
+	draftKey?: string;
 }
 
 export interface MenuItemProps {

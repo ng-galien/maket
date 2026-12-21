@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../../i18n/useT";
+import { useMobileHistoryState } from "../../lib/mobileHistory";
 import {
 	sendDeleteDoc,
 	sendDuplicateDoc,
@@ -178,13 +179,47 @@ function changeDocMenuMode(actions: DocItemActions, kind: RowMode["kind"]) {
 	actions.changeMode({ kind } as RowMode);
 }
 
-export function InlineNameEditor({
+export function InlineNameEditor(props: InlineNameEditorProps) {
+	return props.draftKey ? (
+		<KeptNameEditor {...props} draftKey={props.draftKey} />
+	) : (
+		<LocalNameEditor {...props} />
+	);
+}
+
+function LocalNameEditor(props: InlineNameEditorProps) {
+	const draft = useState(props.initial);
+	return <NameEditor {...props} draft={draft} />;
+}
+
+function KeptNameEditor(props: InlineNameEditorProps & { draftKey: string }) {
+	const draft = useMobileHistoryState(props.draftKey, props.initial, "context");
+	const reset = () => draft[1](props.initial);
+	return (
+		<NameEditor
+			{...props}
+			draft={draft}
+			onCommit={(value) => {
+				reset();
+				props.onCommit(value);
+			}}
+			onCancel={() => {
+				reset();
+				props.onCancel();
+			}}
+		/>
+	);
+}
+
+function NameEditor({
 	initial,
 	placeholder,
 	onCommit,
 	onCancel,
-}: InlineNameEditorProps) {
-	const [value, setValue] = useState(initial);
+	draft: [value, setValue],
+}: InlineNameEditorProps & {
+	draft: [string, (value: string) => void];
+}) {
 	const inputRef = useRef<HTMLInputElement>(null);
 
 	useEffect(() => {
@@ -217,6 +252,7 @@ export function InlineNameEditor({
 				}}
 				onBlur={() => onCancel()}
 				placeholder={placeholder}
+				aria-label={placeholder}
 				className="flex-1 min-w-0 bg-transparent outline-hidden text-base font-medium text-text-1 placeholder:text-text-3"
 			/>
 		</div>

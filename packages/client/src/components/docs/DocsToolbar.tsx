@@ -2,6 +2,7 @@ import { FilePlus, FolderOpen, Upload, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { translate, useT } from "../../i18n/useT";
+import { useMobileHistoryState } from "../../lib/mobileHistory";
 import { useStore } from "../../store/useStore";
 import { sendCreateDocument } from "../../store/ws";
 import { LibrarySearchField } from "../shared/LibrarySearchField";
@@ -87,7 +88,11 @@ function handleImportDrop(
 export function DocsToolbar({ model }: { model: DocsToolbarModel }) {
 	const t = useT();
 	const readOnly = useStore((state) => state.readOnly);
-	const [creating, setCreating] = useState(false);
+	const [creating, setCreating] = useMobileHistoryState(
+		"library:docs-creating",
+		false,
+		"context",
+	);
 	return (
 		<div className="flex flex-col gap-1.5">
 			<LibraryToolbarRow>
@@ -125,6 +130,7 @@ export function DocsToolbar({ model }: { model: DocsToolbarModel }) {
 				<InlineNameEditor
 					initial=""
 					placeholder={t("doc_new_placeholder")}
+					draftKey="library:docs-new-name"
 					onCommit={(value) => {
 						const name = value.trim();
 						if (name)
