@@ -98,6 +98,17 @@ function seedDemoCursors(
 	);
 }
 
+/** `?step=N` (1-based) opens the replay paused on that step: a link to one
+ * moment of the session. */
+function linkedStepIndex(scenario: DemoScenario): number | null {
+	const requested = Number(new URLSearchParams(location.search).get("step"));
+	return Number.isInteger(requested) &&
+		requested >= 1 &&
+		requested <= scenario.steps.length
+		? requested - 1
+		: null;
+}
+
 function useDemoPlayback() {
 	const [scenarioId, setScenarioId] = useState<string>(() => {
 		const requested = new URLSearchParams(location.search).get("scenario");
@@ -107,8 +118,9 @@ function useDemoPlayback() {
 	});
 	const scenario =
 		SCENARIOS.find((s) => s.id === scenarioId) ?? productCatalogScenario;
-	const [stepIndex, setStepIndex] = useState(0);
-	const [playing, setPlaying] = useState(true);
+	const [linkedStep] = useState(() => linkedStepIndex(scenario));
+	const [stepIndex, setStepIndex] = useState(linkedStep ?? 0);
+	const [playing, setPlaying] = useState(linkedStep === null);
 	const darkMode = useStore((s) => s.darkMode);
 	const step = scenario.steps[stepIndex];
 	const isLast = stepIndex === scenario.steps.length - 1;
