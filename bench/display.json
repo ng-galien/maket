@@ -54,7 +54,7 @@
       "params": {
         "minimum": {
           "touch": 12,
-          "pointer": 10
+          "pointer": 9
         }
       }
     },

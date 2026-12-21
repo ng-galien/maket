@@ -497,18 +497,6 @@ function spawnToast(text: string, level: string, duration: number): void {
 		region.setAttribute("aria-label", "Notifications");
 		document.body.appendChild(region);
 	}
-	Object.assign(region.style, {
-		position: "fixed",
-		top: "64px",
-		bottom: "auto",
-		right: "72px",
-		display: "flex",
-		flexDirection: "column",
-		gap: "8px",
-		alignItems: "flex-end",
-		pointerEvents: "none",
-		zIndex: "var(--z-toast, 9999)",
-	});
 	const toast = document.createElement("div");
 	toast.setAttribute("role", level === "error" ? "alert" : "status");
 	const message = document.createElement("span");

@@ -843,3 +843,26 @@ input.category-picker-search-input:focus-visible {
 .page-canvas[data-hand-placement],
 .page-canvas[data-hand-placement] [data-id] { cursor: crosshair; }
 .page-canvas[data-hand-placement] [data-id]:hover { outline-color: transparent; }
+
+/* Notifications: top right on desktop; at the bottom above the tab bar and reader controls on phones. */
+#maket-toast-region {
+ position: fixed;
+ top: 64px;
+ right: 72px;
+ display: flex;
+ flex-direction: column;
+ gap: 8px;
+ align-items: flex-end;
+ pointer-events: none;
+ z-index: var(--z-toast, 9999);
+}
+@media (max-width: 959px), (pointer: coarse) {
+ #maket-toast-region {
+  top: auto;
+  right: 12px;
+  left: 12px;
+  bottom: calc(7.75rem + env(safe-area-inset-bottom));
+  align-items: center;
+ }
+ #maket-toast-region button { min-width: 44px; min-height: 44px; }
+}
