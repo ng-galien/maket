@@ -283,7 +283,7 @@ function CollectionRow(props: CollectionRowProps) {
 					<button
 						type="button"
 						title={t("delete")}
-						aria-label={t("delete")}
+						aria-label={t("collection_delete_named", { name: collection.name })}
 						onClick={onAskDelete}
 						className="mr-2 flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-text-3 opacity-0 transition-[color,background-color,opacity] duration-100 hover:bg-danger-soft hover:text-danger focus-visible:opacity-100 group-focus-within/collection:opacity-100 group-hover/collection:opacity-100 [@media(hover:none)]:opacity-100"
 					>
@@ -378,6 +378,7 @@ function NewCollectionForm({
 					if (event.key === "Escape") onDone();
 				}}
 				placeholder={t("collection_name_placeholder")}
+				aria-label={t("collection_name_label")}
 				className="h-8 min-w-0 flex-1 rounded-md bg-input px-2 text-sm text-text-1 outline-hidden focus:ring-2 focus:ring-accent/25"
 			/>
 			<button

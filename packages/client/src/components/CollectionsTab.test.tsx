@@ -56,7 +56,7 @@ describe("CollectionsTab", () => {
 			container.querySelector("[data-collection-row]")?.className,
 		).not.toContain("border-b");
 
-		await user.click(screen.getByRole("button", { name: /Beta/ }));
+		await user.click(screen.getByRole("button", { name: /^Beta/ }));
 		expect(useStore.getState()).toMatchObject({
 			focusedCollectionName: "Beta",
 			dataDockMode: "expanded",

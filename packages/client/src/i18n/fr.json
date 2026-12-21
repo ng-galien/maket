@@ -234,6 +234,8 @@
 	"collection_search_hint": "Rechercher une collection…",
 	"collection_no_match": "Aucune collection ne correspond",
 	"collection_open_document": "Ouvrir {name}",
+	"collection_delete_named": "Supprimer {name}",
+	"collection_name_label": "Nom de la collection",
 	"collection_name_placeholder": "nom_collection",
 	"collection_delete_hold": "Maintenir pour supprimer « {name} »",
 	"collection_field_type": "Type",
