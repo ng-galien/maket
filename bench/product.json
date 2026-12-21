@@ -61,9 +61,7 @@
     "ctb-shell-language-toggle": "exclusive",
     "ctb-shell-theme-prefs": "exclusive",
     "ctb-shell-workspace-settings": "exclusive",
-    "ctb-collab-exchange-note": {
-      "group": "echanges"
-    },
+    "ctb-collab-exchange-note": "exclusive",
     "ctb-data-document-lifecycle": {
       "group": "bibliotheque"
     }
