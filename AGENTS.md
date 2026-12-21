@@ -36,6 +36,14 @@ Node `>=22`. The server must already be running before Codex connects; the human
 - Coverage configuration lives in `packages/server/vitest.config.ts` and `packages/client/vitest.config.ts`.
 - Run commands that require npm registry access, global installation, loopback listeners, or Chromium outside the sandbox from the outset. In particular, request escalation directly for `npm install`, `npm install -g`, `npm run test:package`, package-install smoke tests, `npm run quality`, and `maket start`/`maket doctor`; do not first retry these known-incompatible commands inside the sandbox. Use an isolated writable cache such as `npm_config_cache=/private/tmp/maket-npm-cache` instead of the user npm cache when it contains root-owned files.
 
+### Continuous test bench
+
+- Interface, display, responsive and end-to-end checks go through the continuous test bench (CTB). Its files live in `bench/`: `contract.json` (how the bench starts Maket on `127.0.0.1:4465` with data in `.ctb-maket`), `seed.ts`, `client-build.ts` and `client-watch.ts` (client built with inline source maps), `product.json` (units and journey concurrency), `display.json`, `invariants.json` and `rules.json`. Do not add ad-hoc Playwright scripts as interface proof.
+- A journey is judged by its description: a precise business intent, each step named. It creates its own data under a `${variable}` and deletes it before ending, so two replays in a row are clean.
+- Journeys that change a global setting (language, theme, workspace settings) restore the initial value in their last steps, are declared `"exclusive"` in `product.json`, and mark those steps with `ctb restore`.
+- `display.json` holds Maket's display thresholds at the strictest values the product meets, and named exceptions, each with its reason. A deviation is fixed in the product or declared; it is never hidden by a raised threshold or a broad exception.
+- A display measurement switches the page between desktop and the mobile reader. State the person set (open panels, searches, drafts, check results) must survive that round trip: keep it in `useMobileHistoryState`, and register what the reader sets by itself with `applyMobileDefault`.
+
 ## Architecture boundaries
 
 - **Server composition and DI** → `packages/server/src/bootstrap.ts`
