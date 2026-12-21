@@ -64,6 +64,8 @@
     "ctb-collab-exchange-note": "exclusive",
     "ctb-data-document-lifecycle": {
       "group": "bibliotheque"
-    }
+    },
+    "ctb-data-collection-lifecycle": "exclusive",
+    "ctb-data-image-lifecycle": "exclusive"
   }
 }

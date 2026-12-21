@@ -79,9 +79,7 @@ describe("PhotosTab insertion availability", () => {
 		expect(useStore.getState().addPending).not.toHaveBeenCalled();
 
 		await user.keyboard("{Escape}");
-		await user.click(
-			screen.getByRole("button", { name: "sample.png sample.png" }),
-		);
+		await user.click(screen.getByRole("button", { name: "sample.png" }));
 		await waitFor(() =>
 			expect(
 				screen.getByRole("button", {
@@ -152,7 +150,7 @@ describe("PhotosTab insertion availability", () => {
 			name: "Search images or @category…",
 		});
 		await user.type(search, "@Work");
-		expect(screen.getByRole("button", { name: "Office Office" })).toBeVisible();
+		expect(screen.getByRole("button", { name: "Office" })).toBeVisible();
 		expect(screen.queryByRole("button", { name: /^Forest/ })).toBeNull();
 		await user.click(screen.getByRole("button", { name: "Clear search" }));
 		const workCategory = screen.getByRole("button", {
@@ -160,9 +158,9 @@ describe("PhotosTab insertion availability", () => {
 		});
 		expect(workCategory).toHaveAttribute("aria-expanded", "true");
 		await user.click(workCategory);
-		expect(screen.queryByRole("button", { name: "Office Office" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "Office" })).toBeNull();
 		await user.click(workCategory);
-		expect(screen.getByRole("button", { name: "Office Office" })).toBeVisible();
+		expect(screen.getByRole("button", { name: "Office" })).toBeVisible();
 		await user.click(
 			screen.getByRole("button", { name: "Actions for Nature" }),
 		);
@@ -186,7 +184,7 @@ describe("PhotosTab insertion availability", () => {
 		fireEvent.click(screen.getByRole("button", { name: /^Forest/ }), {
 			ctrlKey: true,
 		});
-		fireEvent.click(screen.getByRole("button", { name: "Sea Sea" }), {
+		fireEvent.click(screen.getByRole("button", { name: "Sea" }), {
 			shiftKey: true,
 		});
 		expect(screen.getByText("2 selected")).toBeVisible();
@@ -246,7 +244,7 @@ describe("PhotosTab insertion availability", () => {
 		vi.stubGlobal("fetch", fetchMock);
 		render(<PhotosTab />);
 
-		await screen.findByRole("button", { name: "Forest Forest" });
+		await screen.findByRole("button", { name: "Forest" });
 		const source = document.querySelector<HTMLElement>(
 			'[data-photo-file="forest.png"]',
 		);

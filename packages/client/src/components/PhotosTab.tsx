@@ -1188,15 +1188,10 @@ function PhotoTile({ model, actions }: PhotoTileProps) {
 			onDragEnd={actions.dragEnd}
 			data-photo-file={img.file}
 		>
-			<PhotoTileThumbnail
-				img={img}
-				checked={checked}
-				confirming={confirming}
-				onClick={actions.click}
-			/>
+			<PhotoTileThumbnail img={img} checked={checked} onClick={actions.click} />
 
-			{confirming && (
-				<div className="absolute inset-0 flex items-center rounded-md bg-panel/95 p-1 backdrop-blur-sm">
+			{confirming ? (
+				<div className="mt-1">
 					<HoldToDelete
 						label={t("photo_delete_hold")}
 						onConfirm={() => {
@@ -1206,19 +1201,25 @@ function PhotoTile({ model, actions }: PhotoTileProps) {
 						onCancel={() => actions.changeMode({ kind: "idle" })}
 					/>
 				</div>
-			)}
-
-			{!confirming && (
-				<PhotoTileControls
-					hasDoc={hasDoc}
-					inserting={inserting}
-					menuOpen={menuOpen}
-					menuButtonRef={menuBtnRef}
-					onFullscreen={() => setFullscreen(true)}
-					onInsert={onInsert}
-					onOpenMenu={actions.openMenu}
-					onCloseMenu={actions.closeMenu}
-				/>
+			) : (
+				<div className="mt-1 flex min-w-0 items-center gap-1">
+					<span
+						className="min-w-0 flex-1 truncate text-2xs font-semibold text-text-2"
+						title={img.title || img.file}
+					>
+						{img.title || img.file}
+					</span>
+					<PhotoTileControls
+						hasDoc={hasDoc}
+						inserting={inserting}
+						menuOpen={menuOpen}
+						menuButtonRef={menuBtnRef}
+						onFullscreen={() => setFullscreen(true)}
+						onInsert={onInsert}
+						onOpenMenu={actions.openMenu}
+						onCloseMenu={actions.closeMenu}
+					/>
+				</div>
 			)}
 
 			{menuOpen && (
@@ -1248,12 +1249,10 @@ function PhotoTile({ model, actions }: PhotoTileProps) {
 function PhotoTileThumbnail({
 	img,
 	checked,
-	confirming,
 	onClick,
 }: {
 	img: ImageAsset;
 	checked: boolean;
-	confirming: boolean;
 	onClick: (event: React.MouseEvent) => void;
 }) {
 	return (
@@ -1296,13 +1295,6 @@ function PhotoTileThumbnail({
 						: img.orientation}
 				</span>
 			) : null}
-			{!confirming && (
-				<div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 to-transparent px-2 py-1.5 opacity-0 transition-opacity group-hover/tile:opacity-100 group-focus-within/tile:opacity-100 [@media(hover:none)]:opacity-100">
-					<span className="block truncate text-2xs font-semibold text-white">
-						{img.title || img.file}
-					</span>
-				</div>
-			)}
 		</button>
 	);
 }
@@ -1331,7 +1323,7 @@ function PhotoTileControls(props: PhotoTileControlsProps) {
 	} = props;
 	const t = useT();
 	return (
-		<div className="absolute right-1.5 top-1.5 flex gap-1 opacity-0 transition-opacity group-hover/tile:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
+		<div className="flex shrink-0 gap-0.5">
 			<button
 				type="button"
 				onClick={(event) => {
@@ -1340,7 +1332,7 @@ function PhotoTileControls(props: PhotoTileControlsProps) {
 				}}
 				aria-label={t("photo_fullscreen")}
 				title={t("photo_fullscreen")}
-				className="flex h-7 w-7 items-center justify-center rounded-md bg-black/55 text-white backdrop-blur-sm transition hover:bg-black/70 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-white"
+				className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-text-3 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent hover:bg-input hover:text-text-1"
 			>
 				<Maximize2 size={13} aria-hidden="true" />
 			</button>
@@ -1355,7 +1347,7 @@ function PhotoTileControls(props: PhotoTileControlsProps) {
 					aria-busy={inserting}
 					aria-label={t("photo_ask_agent_add")}
 					title={t("photo_ask_agent_add")}
-					className="flex h-7 w-7 items-center justify-center rounded-md bg-black/55 text-white backdrop-blur-sm transition hover:bg-accent hover:text-accent-contrast focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-white"
+					className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-text-3 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent hover:bg-accent-soft hover:text-accent"
 				>
 					<MessageCircle size={13} aria-hidden="true" />
 				</button>
@@ -1371,8 +1363,8 @@ function PhotoTileControls(props: PhotoTileControlsProps) {
 					if (menuOpen) onCloseMenu();
 					else onOpenMenu();
 				}}
-				className={`flex h-7 w-7 items-center justify-center rounded-md text-white backdrop-blur-sm transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-white ${
-					menuOpen ? "bg-black/70" : "bg-black/55 hover:bg-black/70"
+				className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-text-3 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent ${
+					menuOpen ? "bg-input text-text-1" : "hover:bg-input hover:text-text-1"
 				}`}
 			>
 				<MoreVertical size={13} aria-hidden="true" />

@@ -233,7 +233,7 @@ function CollectionRow(props: CollectionRowProps) {
 			{active && (
 				<span className="absolute inset-y-2 left-0 w-0.5 rounded-r bg-accent" />
 			)}
-			<div className="flex min-w-0 items-center">
+			<div className="flex min-w-0 items-center pr-2">
 				<button
 					type="button"
 					onClick={onOpen}
@@ -285,7 +285,7 @@ function CollectionRow(props: CollectionRowProps) {
 						title={t("delete")}
 						aria-label={t("collection_delete_named", { name: collection.name })}
 						onClick={onAskDelete}
-						className="mr-2 flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-text-3 opacity-0 transition-[color,background-color,opacity] duration-100 hover:bg-danger-soft hover:text-danger focus-visible:opacity-100 group-focus-within/collection:opacity-100 group-hover/collection:opacity-100 [@media(hover:none)]:opacity-100"
+						className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-text-3 opacity-0 transition-[color,background-color,opacity] duration-100 hover:bg-danger-soft hover:text-danger focus-visible:opacity-100 group-focus-within/collection:opacity-100 group-hover/collection:opacity-100 [@media(hover:none)]:opacity-100"
 					>
 						<Trash2 size={13} aria-hidden="true" />
 					</button>

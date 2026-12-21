@@ -422,6 +422,7 @@ function MessageCard({
 			onMouseLeave={() => highlightElement(msg, false)}
 		>
 			<div data-message-heading className="flex min-w-0 items-start gap-2">
+				<TypeBadge type={msg.type} />
 				<MessageHeading
 					msg={msg}
 					hasTarget={hasTarget}
@@ -497,27 +498,24 @@ function MessageCard({
 					</button>
 				</div>
 			</div>
-			<div className="mt-2 flex items-start gap-2">
-				<TypeBadge type={msg.type} />
-				<div className="min-w-0 flex-1 text-[0.9375rem] leading-[1.3125rem]">
-					{mode === "edit" && editable ? (
-						<MessageEditor
-							documentName={msg.docName ?? t("pending_general_scope")}
-							context={
-								typeof msg.pageIndex === "number"
-									? `${t("page")} ${msg.pageIndex + 1}${msg.elementId ? ` · ${msg.elementId}` : ""}`
-									: undefined
-							}
-							error={error}
-							initial={msg.text ?? ""}
-							saving={busy === "saving"}
-							onSave={saveEdit}
-							onCancel={() => setMode("view")}
-						/>
-					) : (
-						<MessageBody msg={msg} />
-					)}
-				</div>
+			<div className="mt-2 min-w-0 text-[0.9375rem] leading-[1.3125rem]">
+				{mode === "edit" && editable ? (
+					<MessageEditor
+						documentName={msg.docName ?? t("pending_general_scope")}
+						context={
+							typeof msg.pageIndex === "number"
+								? `${t("page")} ${msg.pageIndex + 1}${msg.elementId ? ` · ${msg.elementId}` : ""}`
+								: undefined
+						}
+						error={error}
+						initial={msg.text ?? ""}
+						saving={busy === "saving"}
+						onSave={saveEdit}
+						onCancel={() => setMode("view")}
+					/>
+				) : (
+					<MessageBody msg={msg} />
+				)}
 			</div>
 			{mode === "delete" && (
 				<div className="mt-2">

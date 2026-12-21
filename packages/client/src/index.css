@@ -789,7 +789,8 @@ input.category-picker-search-input:focus-visible {
 
 /* Keep the connected phone libraries tactile without changing desktop panels. */
 [data-mobile-reader] #panel-exchange [data-message-heading] { flex-wrap: wrap; }
-[data-mobile-reader] #panel-exchange [data-message-heading] > button { flex-basis: 100%; min-height: 44px; }
+[data-mobile-reader] #panel-exchange [data-message-heading] > button { flex: 1 1 0%; min-height: 44px; }
+[data-mobile-reader] #panel-exchange [data-message-heading] > button + div { flex-basis: 100%; justify-content: flex-end; }
 [data-mobile-reader] #panel-exchange [data-message-heading] > button span { font-size: 1rem; line-height: 1.5; }
 [data-mobile-reader] #panel-exchange button { min-width: 44px; min-height: 44px; }
 [data-mobile-reader] #panel-exchange button svg { width: 20px; height: 20px; }
