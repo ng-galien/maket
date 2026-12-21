@@ -275,5 +275,6 @@
       "selector": "[data-viewer-landing]",
       "reason": "Accueil de la visionneuse de fichiers .maket, réglé pour la souris ; hors coque mobile."
     }
-  ]
+  ],
+  "transientSelectors": ["#maket-toast-region"]
 }

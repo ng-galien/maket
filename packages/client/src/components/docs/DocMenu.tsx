@@ -73,7 +73,7 @@ export function DocMenuButton({
 		<button
 			ref={anchorRef}
 			type="button"
-			aria-label={t("doc_menu")}
+			aria-label={t("doc_menu_for", { name: model.doc.name })}
 			aria-haspopup="menu"
 			aria-expanded={model.menuOpen}
 			onClick={(event) => toggleDocMenu(event, model, actions)}

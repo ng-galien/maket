@@ -62,6 +62,7 @@
 	"search_suggestion_rating": "note",
 	"search_suggestion_keys": "↑↓ naviguer · Entrée appliquer · Tab compléter · Échap fermer",
 	"doc_menu": "Actions",
+	"doc_menu_for": "Actions pour {name}",
 	"doc_locked": "Document verrouillé",
 	"doc_pinned": "Document épinglé",
 	"pin_document": "Épingler {name}",

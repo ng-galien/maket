@@ -62,6 +62,7 @@
 	"search_suggestion_rating": "rating",
 	"search_suggestion_keys": "↑↓ navigate · Enter apply · Tab complete · Escape close",
 	"doc_menu": "Actions",
+	"doc_menu_for": "Actions for {name}",
 	"doc_locked": "Locked document",
 	"doc_pinned": "Pinned document",
 	"pin_document": "Pin {name}",
