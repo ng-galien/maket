@@ -43,36 +43,47 @@ export function useMobileNavigation(active: boolean) {
 						: undefined,
 				};
 			},
-			restore: (shell) => {
-				const state = useStore.getState();
-				const restored = Object.fromEntries(
-					fields.filter((key) => key in shell).map((key) => [key, shell[key]]),
-				) as Partial<typeof state>;
-				const currentDocument = state.docList.find(
-					(doc) => doc.id === shell.focusedDocId,
-				);
-				if (
-					currentDocument &&
-					restored.focusedDocName !== currentDocument.name
-				) {
-					const previousName = restored.focusedDocName;
-					restored.focusedDocName = currentDocument.name;
-					restored.workspaceDocNames = restored.workspaceDocNames?.map(
-						(name) => (name === previousName ? currentDocument.name : name),
-					);
-				}
-				useStore.setState({
-					...restored,
-					selectedIds: restored.messageAnchor?.elementId
-						? [restored.messageAnchor.elementId]
-						: [],
-				});
-				loadRestoredDocument(restored);
+			restore,
+			undo: (shell) => {
+				restore(shell);
+				persistLibrary(shell);
 			},
 			subscribe: useStore.subscribe,
 			base: catalogueBeneathReading,
 		});
 	}, [active, ready]);
+}
+
+function restore(shell: Record<string, unknown>) {
+	const state = useStore.getState();
+	const restored = Object.fromEntries(
+		fields.filter((key) => key in shell).map((key) => [key, shell[key]]),
+	) as Partial<typeof state>;
+	const currentDocument = state.docList.find(
+		(doc) => doc.id === shell.focusedDocId,
+	);
+	if (currentDocument && restored.focusedDocName !== currentDocument.name) {
+		const previousName = restored.focusedDocName;
+		restored.focusedDocName = currentDocument.name;
+		restored.workspaceDocNames = restored.workspaceDocNames?.map((name) =>
+			name === previousName ? currentDocument.name : name,
+		);
+	}
+	useStore.setState({
+		...restored,
+		selectedIds: restored.messageAnchor?.elementId
+			? [restored.messageAnchor.elementId]
+			: [],
+	});
+	loadRestoredDocument(restored);
+}
+
+/** The library panel choice is remembered across reloads, as setLibraryView does. */
+function persistLibrary(shell: Record<string, unknown>) {
+	if (typeof shell.libraryView === "string")
+		localStorage.setItem("maket-library-view", shell.libraryView);
+	if (typeof shell.libraryOpen === "boolean")
+		localStorage.setItem("maket-library-open", String(shell.libraryOpen));
 }
 
 function loadRestoredDocument(

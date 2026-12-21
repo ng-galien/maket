@@ -54,6 +54,12 @@
     },
     "ctb-api-assets-upload-security": {
       "group": "bibliotheque"
-    }
+    },
+    "ctb-api-structured-workspace": {
+      "group": "bibliotheque"
+    },
+    "ctb-shell-language-toggle": "exclusive",
+    "ctb-shell-theme-prefs": "exclusive",
+    "ctb-shell-workspace-settings": "exclusive"
   }
 }

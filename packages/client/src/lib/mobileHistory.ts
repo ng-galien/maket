@@ -20,6 +20,8 @@ type Adapter = {
 	subscribe: (listener: () => void) => () => void;
 	/** Shell of an entry placed beneath the first one of a new session. */
 	base?: (shell: Shell) => Shell | null;
+	/** Gives back the desktop values of what the reader set by itself. */
+	undo?: (shell: Shell) => void;
 };
 const FIELD = "maketMobileNavigation";
 const values = new Map<string, unknown>();
@@ -255,7 +257,7 @@ export function installMobileHistory(nextAdapter: Adapter): () => void {
 			// Back from desktop in the same page: the desktop state is current.
 			const current = snapshot();
 			write({ ...held, snapshot: current, key: navigationKey(current) }, false);
-		} else apply(held);
+		} else applyMobileDefault(() => apply(held));
 	} else {
 		const initial = snapshot();
 		const session = crypto.randomUUID();
@@ -315,7 +317,7 @@ export function installMobileHistory(nextAdapter: Adapter): () => void {
 			Object.is(shell[key], value),
 		);
 		if (!acted && forced.length > 0)
-			nextAdapter.restore(
+			(nextAdapter.undo ?? nextAdapter.restore)(
 				Object.fromEntries(forced.map(([key, [desktop]]) => [key, desktop])),
 			);
 		defaults = new Map();

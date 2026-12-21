@@ -66,9 +66,11 @@ describe("mobile history across a desktop interval", () => {
 		vi.resetModules();
 		const reloaded = await import("./mobileHistory");
 		const after = shellStore({ libraryView: "docs", libraryOpen: true });
-		reloaded.installMobileHistory(after.adapter())();
+		const uninstall = reloaded.installMobileHistory(after.adapter());
 
 		expect(after.get().libraryView).toBe("photos");
+		uninstall();
+		expect(after.get().libraryView).toBe("docs");
 	});
 
 	it("keeps a panel state opened on desktop when the reader comes back", async () => {
@@ -182,5 +184,23 @@ describe("mobile history across a desktop interval", () => {
 			useMobileHistoryState("messages:compose", false),
 		);
 		expect(back.result.current[0]).toBe(true);
+	});
+
+	it("gives the reader's own changes back through undo when given", async () => {
+		const { applyMobileDefault, installMobileHistory } = await import(
+			"./mobileHistory"
+		);
+		const store = shellStore({ libraryView: "docs", libraryOpen: false });
+		const undo = vi.fn();
+		const uninstall = installMobileHistory({ ...store.adapter(), undo });
+		applyMobileDefault(() =>
+			store.set({ libraryView: "structured-workspaces", libraryOpen: true }),
+		);
+		uninstall();
+
+		expect(undo).toHaveBeenCalledWith({
+			libraryView: "docs",
+			libraryOpen: false,
+		});
 	});
 });
